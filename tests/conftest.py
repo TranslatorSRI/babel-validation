@@ -145,13 +145,13 @@ _ALLOWLIST_KEY = pytest.StashKey[list]()
 def _repositories_allowlist(config):
     """
     The targets.ini Repositories allowlist, read once per process. Empty (so no Source URL is
-    shown) if targets.ini can't be found, rather than an error in the middle of reporting a
-    failure.
+    shown) if targets.ini can't be found or parsed, rather than an error in the middle of
+    reporting a failure.
     """
     if _ALLOWLIST_KEY not in config.stash:
         try:
             config.stash[_ALLOWLIST_KEY] = read_report_targets(get_targets_ini_path(config))[1]
-        except RuntimeError:
+        except (RuntimeError, configparser.Error):
             config.stash[_ALLOWLIST_KEY] = []
     return config.stash[_ALLOWLIST_KEY]
 
