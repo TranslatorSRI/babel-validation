@@ -135,10 +135,14 @@ def test_makereport_adds_the_section_only_to_real_failures(tmp_path, monkeypatch
                 name = report.nodeid.split("::")[-1]
                 reports[name] = (report.outcome, dict(report.sections))
 
-    pytest.main(
+    exit_code = pytest.main(
         [str(tmp_path), "-q", "-p", "no:cacheprovider", "--import-mode=importlib"],
         plugins=[Recorder()],
     )
+    # Two of the inner tests fail by design. Anything else (a collection or usage error, say)
+    # would leave `reports` empty, and the KeyErrors below would hide why.
+    assert exit_code == pytest.ExitCode.TESTS_FAILED, f"inner run exited {exit_code!r}"
+    assert len(reports) == 5, sorted(reports)
 
     assert reports["test_fails"][0] == "failed"
     assert "Category:    'Unit Tests'" in reports["test_fails"][1]["Google Sheet row"]
