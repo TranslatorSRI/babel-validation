@@ -20,7 +20,7 @@ def test_sheet_row_section():
     assert sheet_row_section(props, ["ncatstranslator/babel"]).splitlines() == [
         "Category:    'Unit Tests'",
         "Source:      'NodeNorm issue'",
-        "Source URL:  'https://github.com/NCATSTranslator/Babel/issues/1'",
+        "Source URL:  https://github.com/NCATSTranslator/Babel/issues/1",
         "Query ID:    'MESH:D014867'",
         "Query label: ''",
     ]
@@ -41,6 +41,17 @@ def test_sheet_row_section_hides_source_urls_off_the_allowlist(url):
     )
     assert url not in section
     assert "Source URL:  (not shown" in section
+
+
+def test_sheet_row_section_prints_an_allowlisted_url_whole():
+    # validate_source_url accepts up to 512 characters of a safe alphabet, so the URL is
+    # printed as it is: cut at 200, or wrapped in quotes a terminal may take into the link, it
+    # would no longer open the page.
+    url = "https://github.com/NCATSTranslator/Babel/issues/1#issuecomment-" + "1" * 300
+    section = sheet_row_section(
+        [("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"]
+    )
+    assert f"Source URL:  {url}\n" in section
 
 
 def test_sheet_row_section_hides_every_source_url_without_an_allowlist():
