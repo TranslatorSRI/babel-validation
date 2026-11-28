@@ -1,8 +1,11 @@
 """Unit tests for the "Google Sheet row" failure-report section (sheet_row_section in tests/_pytest_helpers.py). No network."""
 
+import types
+
 import pytest
 
 from tests._pytest_helpers import sheet_row_section
+from tests.conftest import _repositories_allowlist
 
 pytestmark = pytest.mark.unit
 
@@ -20,7 +23,7 @@ def test_sheet_row_section():
     assert sheet_row_section(props, ["ncatstranslator/babel"]).splitlines() == [
         "Category:    'Unit Tests'",
         "Source:      'NodeNorm issue'",
-        "Source URL:  'https://github.com/NCATSTranslator/Babel/issues/1'",
+        "Source URL:  https://github.com/NCATSTranslator/Babel/issues/1",
         "Query ID:    'MESH:D014867'",
         "Query label: ''",
     ]
@@ -41,6 +44,17 @@ def test_sheet_row_section_hides_source_urls_off_the_allowlist(url):
     )
     assert url not in section
     assert "Source URL:  (not shown" in section
+
+
+def test_sheet_row_section_prints_an_allowlisted_url_whole():
+    # validate_source_url accepts up to 512 characters of a safe alphabet, so the URL is
+    # printed as it is: cut at 200, or wrapped in quotes a terminal may take into the link, it
+    # would no longer open the page.
+    url = "https://github.com/NCATSTranslator/Babel/issues/1#issuecomment-" + "1" * 300
+    section = sheet_row_section(
+        [("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"]
+    )
+    assert f"Source URL:  {url}\n" in section
 
 
 def test_sheet_row_section_hides_every_source_url_without_an_allowlist():
@@ -121,10 +135,14 @@ def test_makereport_adds_the_section_only_to_real_failures(tmp_path, monkeypatch
                 name = report.nodeid.split("::")[-1]
                 reports[name] = (report.outcome, dict(report.sections))
 
-    pytest.main(
+    exit_code = pytest.main(
         [str(tmp_path), "-q", "-p", "no:cacheprovider", "--import-mode=importlib"],
         plugins=[Recorder()],
     )
+    # Two of the inner tests fail by design. Anything else (a collection or usage error, say)
+    # would leave `reports` empty, and the KeyErrors below would hide why.
+    assert exit_code == pytest.ExitCode.TESTS_FAILED, f"inner run exited {exit_code!r}"
+    assert len(reports) == 5, sorted(reports)
 
     assert reports["test_fails"][0] == "failed"
     assert "Category:    'Unit Tests'" in reports["test_fails"][1]["Google Sheet row"]
@@ -133,3 +151,30 @@ def test_makereport_adds_the_section_only_to_real_failures(tmp_path, monkeypatch
     assert reports["test_known_failure"][0] == "skipped"
     for name in ("test_known_failure", "test_passes", "test_fails_without_a_row"):
         assert "Google Sheet row" not in reports[name][1], name
+
+
+def _config(rootpath):
+    return types.SimpleNamespace(rootpath=rootpath, stash=pytest.Stash())
+
+
+def test_repositories_allowlist_reads_targets_ini_once(tmp_path):
+    (tmp_path / "targets.ini").write_text(
+        "[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n    Org/Repo\n"
+    )
+    config = _config(tmp_path)
+    assert _repositories_allowlist(config) == ["ncatstranslator/babel", "org/repo"]
+    # Read once per process: the sheet tests ask for it on every row.
+    (tmp_path / "targets.ini").unlink()
+    assert _repositories_allowlist(config) == ["ncatstranslator/babel", "org/repo"]
+
+
+def test_repositories_allowlist_is_empty_without_targets_ini(tmp_path):
+    # Empty hides every Source URL, rather than raising while a failure is being reported.
+    assert _repositories_allowlist(_config(tmp_path)) == []
+
+
+def test_repositories_allowlist_is_empty_for_a_malformed_targets_ini(tmp_path):
+    # configparser raises its own errors (here DuplicateSectionError), which would otherwise
+    # surface as an INTERNALERROR from pytest_runtest_makereport.
+    (tmp_path / "targets.ini").write_text("[dev]\nA = 1\n[dev]\nA = 2\n")
+    assert _repositories_allowlist(_config(tmp_path)) == []

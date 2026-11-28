@@ -130,6 +130,10 @@ def pytest_runtest_makereport(item, call):
     test's report, which pytest prints in that test's failure details. The test IDs stay
     `gsheet:row=N`: the dashboard's history and the rerun command in AGENTS.md are keyed on
     them, and a category edited in the sheet would otherwise turn into a new test.
+
+    Like any report section, pytest prints it only under the default --show-capture=all:
+    the terminal reporter skips a section whose name does not contain the --show-capture
+    value, and "Google Sheet row" contains none of no/stdout/stderr/log.
     """
     report = yield
     if report.when == 'call' and report.failed:
@@ -145,13 +149,13 @@ _ALLOWLIST_KEY = pytest.StashKey[list]()
 def _repositories_allowlist(config):
     """
     The targets.ini Repositories allowlist, read once per process. Empty (so no Source URL is
-    shown) if targets.ini can't be found, rather than an error in the middle of reporting a
-    failure.
+    shown) if targets.ini can't be found or parsed, rather than an error in the middle of
+    reporting a failure.
     """
     if _ALLOWLIST_KEY not in config.stash:
         try:
             config.stash[_ALLOWLIST_KEY] = read_report_targets(get_targets_ini_path(config))[1]
-        except RuntimeError:
+        except (RuntimeError, configparser.Error):
             config.stash[_ALLOWLIST_KEY] = []
     return config.stash[_ALLOWLIST_KEY]
 
