@@ -130,6 +130,10 @@ def pytest_runtest_makereport(item, call):
     test's report, which pytest prints in that test's failure details. The test IDs stay
     `gsheet:row=N`: the dashboard's history and the rerun command in AGENTS.md are keyed on
     them, and a category edited in the sheet would otherwise turn into a new test.
+
+    Like any report section, pytest prints it only under the default --show-capture=all:
+    the terminal reporter skips a section whose name does not contain the --show-capture
+    value, and "Google Sheet row" contains none of no/stdout/stderr/log.
     """
     report = yield
     if report.when == 'call' and report.failed:
