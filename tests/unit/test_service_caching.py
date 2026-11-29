@@ -130,6 +130,17 @@ def test_params_are_part_of_the_cache_key(nodenorm):
     assert recorder.call_count == 2, "a different params combination must not reuse the cached response"
 
 
+def test_list_valued_params_are_cached(nodenorm):
+    nn, recorder = nodenorm
+
+    # frozenset(params.items()) used to raise TypeError here, before any request.
+    nn.normalize_curie("MONDO:0005148", extra=["a", "b"])
+    nn.normalize_curie("MONDO:0005148", extra=["a", "b"])
+    nn.normalize_curie("MONDO:0005148", extra=["b", "a"])
+
+    assert recorder.call_count == 2, "an equal list should hit the cache, a reordered one should not"
+
+
 def test_unresolvable_curie_caches_none(nodenorm, monkeypatch):
     nn, _ = nodenorm
     # NodeNorm omits CURIEs it cannot resolve rather than returning null for them.
@@ -214,6 +225,34 @@ def test_bulk_lookup_posts_strings_to_the_bulk_endpoint(nameres):
     # bulk-lookup takes a JSON body keyed `strings`; `lookup` differs on both counts.
     assert kwargs["json"] == {"limit": 5, "strings": ["diabetes"]}
     assert "params" not in kwargs
+
+
+def test_bulk_lookup_accepts_a_list_of_biolink_types(nameres):
+    nr, recorder = nameres
+
+    # /bulk-lookup takes its type filter as a list. Building the cache key from
+    # frozenset(params.items()) raised TypeError on it before anything was sent.
+    types = ["biolink:Disease", "biolink:PhenotypicFeature"]
+    first = nr.bulk_lookup(["diabetes"], biolink_types=types)
+    second = nr.bulk_lookup(["diabetes"], biolink_types=list(types))
+
+    assert first == second
+    assert recorder.call_count == 1
+    assert recorder.calls[0][1]["json"]["biolink_types"] == types, "the list must be sent as given"
+
+
+def test_lookup_accepts_a_list_valued_param(monkeypatch):
+    recorder = Recorder([{"curie": "MONDO:0005148"}])
+    monkeypatch.setattr(nameres_module.requests, "post", recorder)
+    nr = CachedNameRes("https://nameres.example/")
+
+    # The form tests/nameres/test_nameres_from_gsheet.py sends: a repeated query parameter.
+    nr.lookup("diabetes", biolink_type=["biolink:Disease"])
+    nr.lookup("diabetes", biolink_type=["biolink:Disease"])
+    nr.lookup("diabetes", biolink_type=["biolink:Gene"])
+
+    assert recorder.call_count == 2
+    assert recorder.calls[0][1]["params"]["biolink_type"] == ["biolink:Disease"]
 
 
 def test_lookup_sends_a_query_string_to_the_lookup_endpoint(monkeypatch):

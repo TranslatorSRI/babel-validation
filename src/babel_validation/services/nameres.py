@@ -4,7 +4,8 @@ Cached client for the NameRes ``bulk-lookup`` and ``lookup`` APIs.
 Caching model
 -------------
 Each response is stored under the key
-``(endpoint, query, frozenset(params.items()))``.  Entries are never evicted
+``(endpoint, query, params_key(params))``, where ``params_key()`` freezes any
+list-valued parameter so it can be hashed.  Entries are never evicted
 automatically; call ``invalidate_query()`` to force a fresh lookup for a
 specific query string.
 
@@ -45,6 +46,8 @@ import time
 from typing import Protocol
 
 import requests
+
+from babel_validation.services import params_key
 
 cached_nameres_by_url = {}
 
@@ -106,9 +109,9 @@ class CachedNameRes:
             raise ValueError(f"queries must be a list when calling bulk_lookup({queries}, {params}) on {self}")
 
         time_started = time.time_ns()
-        params_key = frozenset(params.items())
+        key = params_key(params)
         queries_set = set(queries)
-        cached_queries = {q for q in queries_set if (BULK_LOOKUP, q, params_key) in self.cache}
+        cached_queries = {q for q in queries_set if (BULK_LOOKUP, q, key) in self.cache}
         queries_to_be_queried = queries_set - cached_queries
 
         result = {}
@@ -129,10 +132,10 @@ class CachedNameRes:
                 self.logger.warning("NameRes %s returned no result for %d of %d strings, e.g. %r; not caching them",
                                     self, len(missing), len(queries_to_be_queried), sorted(missing)[0][:100])
             for query in queries_to_be_queried - missing:
-                self.cache[(BULK_LOOKUP, query, params_key)] = result[query]
+                self.cache[(BULK_LOOKUP, query, key)] = result[query]
 
         for query in cached_queries:
-            result[query] = self.cache[(BULK_LOOKUP, query, params_key)]
+            result[query] = self.cache[(BULK_LOOKUP, query, key)]
 
         time_taken_sec = (time.time_ns() - time_started) / 1E9
         self.logger.info("Looked up %d queries (with %d cached) with params %s on %s in %.3fs",
@@ -153,7 +156,7 @@ class CachedNameRes:
         This method does NOT delegate to ``bulk_lookup()``, for the same
         reason.  To cache-warm for single lookups, call this method upfront.
         """
-        cache_key = (LOOKUP, query, frozenset(params.items()))
+        cache_key = (LOOKUP, query, params_key(params))
         if cache_key in self.cache:
             return self.cache[cache_key]
 
