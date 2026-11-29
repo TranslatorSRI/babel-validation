@@ -13,8 +13,8 @@ the end-of-run summary that the root conftest prints.
 
 from dataclasses import dataclass
 
-from src.babel_validation.core import cache_dir
-from src.babel_validation.tools.generate_report import (
+from babel_validation.core import cache_dir
+from babel_validation.tools.generate_report import (
     OUTCOME_SEVERITY,
     annotate_result,
     classify_record,

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, fields
 from enum import Enum
 
-from src.babel_validation.tools.generate_report import validate_source_url
+from babel_validation.tools.generate_report import validate_source_url
 
 
 # Repositories that most Source URLs in the Google Sheet still cite under their old TranslatorSRI

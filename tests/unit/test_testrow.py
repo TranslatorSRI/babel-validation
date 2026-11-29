@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from src.babel_validation.core.testrow import TestRow, current_source_url
-from src.babel_validation.tools.generate_report import read_targets, validate_source_url
+from babel_validation.core.testrow import TestRow, current_source_url
+from babel_validation.tools.generate_report import read_targets, validate_source_url
 
 pytestmark = pytest.mark.unit
 
