@@ -64,8 +64,10 @@ markers = [
 # the repository root on sys.path, where src/ counts as a namespace package), so a test using it
 # passes. But it loads a second copy of every module, with its own from_url() singletons and
 # caches, and the same import fails with "No module named 'src'" anywhere outside pytest. Banning
-# `src` catches every form: `from src.babel_validation.x import y`, `import src.babel_validation.x`
-# and `from src import ...`.
+# `src` catches every import statement: `from src.babel_validation.x import y`,
+# `import src.babel_validation.x` and `from src import ...`. It cannot see the dotted path written
+# as a string (`monkeypatch.setattr("src.babel_validation...")`, `mock.patch(...)`,
+# `importlib.import_module(...)`); tests/unit/test_no_src_prefix.py catches those.
 [tool.ruff]
 # log-analysis/ holds exploratory notebooks, not maintained code: one cell does not even parse.
 extend-exclude = ["*.ipynb"]

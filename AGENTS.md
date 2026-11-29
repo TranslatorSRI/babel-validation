@@ -101,8 +101,12 @@ because `tests/__init__.py` makes pytest put the repository root on `sys.path` a
 counts as a namespace package, so a test using it passes. But it loads a second copy of each
 module, so `from_url()` hands out a different instance with its own cache, and the same import
 fails with "No module named 'src'" from anywhere else, including `python -m` from outside the
-repository. `ruff check` rejects it (TID251, configured in `pyproject.toml`), and CI runs that on
-every pull request. To fix a branch cut before the rename, run
+repository. `ruff check` rejects it in an import statement (TID251, configured in
+`pyproject.toml`), and CI runs that on every pull request. Ruff cannot see it written as a
+string, as in `monkeypatch.setattr("src.babel_validation...")` or `mock.patch(...)`, which is
+worse: the patch lands on the second copy, so the code under test never sees it. The unit test
+`tests/unit/test_no_src_prefix.py` fails on any `.py` file under `src/` or `tests/` that mentions
+it. To fix a branch cut before the rename, run
 `git grep -l 'src\.babel_validation' -- '*.py' | xargs perl -pi -e 's/src\.babel_validation/babel_validation/g'`
 (Perl because `sed -i` takes different arguments on macOS and Linux), then fix by hand anything
 `git grep 'src\.babel_validation'` still finds outside the documentation of this rule, such as a
