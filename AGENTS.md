@@ -272,7 +272,7 @@ the two halves of the codebase disagreed about where the cache was.
 ## Key Dependencies
 
 - Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, black, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
-- `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml); older versions reject `uv.lock`'s format (revision 5)
+- `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
 
