@@ -214,18 +214,21 @@ def parse_babel_version(url, status_json):
     return babel_version
 
 
-def get_status(target_info):
+def get_status(target_info, url_key='NodeNormURL'):
     """
-    GET a target's NodeNorm /status, and return its URL and the JSON object it returned.
+    GET a target's NodeNorm (or NameRes) /status, and return its URL and the JSON object it
+    returned.
 
     Fails the calling test if /status cannot be fetched or is not a JSON object. A
     successful response is cached per URL for the process, so every test that asks costs
     one request per target; callers must not modify the returned dict.
 
     :param target_info: The target information for this set of tests.
+    :param url_key: The targets.ini key giving the service's base URL: 'NameResURL' for
+        NameRes's /status.
     :return: A tuple of the /status URL and its parsed response.
     """
-    status_url = urllib.parse.urljoin(target_info['NodeNormURL'], 'status')
+    status_url = urllib.parse.urljoin(target_info[url_key], 'status')
     return status_url, _fetch_json(status_url)
 
 
