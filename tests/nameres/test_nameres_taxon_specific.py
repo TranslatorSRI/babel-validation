@@ -15,7 +15,7 @@ import re
 import pytest
 import requests
 
-from tests._service_helpers import truncated_repr
+from src.babel_validation.services.service_checks import truncated_repr
 
 DIABETES_MELLITUS = 'MONDO:0005015'
 HUMAN = 'NCBITaxon:9606'
