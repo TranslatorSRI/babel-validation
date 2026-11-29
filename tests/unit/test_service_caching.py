@@ -185,7 +185,9 @@ def test_normalize_curies_rejects_bad_input(nodenorm, bad):
     assert recorder.call_count == 0
 
 
-def test_from_url_returns_a_shared_instance():
+def test_from_url_returns_a_shared_instance(monkeypatch):
+    # An empty registry, so the fake URL is not left behind for later tests.
+    monkeypatch.setattr(nodenorm_module, "cached_node_norms_by_url", {})
     url = "https://nodenorm-singleton.example/"
     assert CachedNodeNorm.from_url(url) is CachedNodeNorm.from_url(url)
     assert CachedNodeNorm.from_url(url) is not CachedNodeNorm(url)
@@ -348,6 +350,7 @@ def test_bulk_lookup_rejects_bad_input(nameres, bad):
     assert recorder.call_count == 0
 
 
-def test_from_url_returns_a_shared_instance_for_nameres():
+def test_from_url_returns_a_shared_instance_for_nameres(monkeypatch):
+    monkeypatch.setattr(nameres_module, "cached_nameres_by_url", {})
     url = "https://nameres-singleton.example/"
     assert CachedNameRes.from_url(url) is CachedNameRes.from_url(url)

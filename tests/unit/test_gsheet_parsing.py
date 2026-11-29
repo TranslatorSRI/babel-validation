@@ -147,7 +147,7 @@ def test_rows_not_expected_to_pass_are_marked_strict_xfail(gsheet):
     assert "row 3" in mark.kwargs["reason"]
 
 
-def test_nodenorm_and_nameres_select_different_rows(gsheet):
+def test_nodenorm_and_nameres_mark_rows_differently(gsheet):
     nodenorm_ids = [p.id for p in gsheet.test_rows("gsheet", test_nodenorm=True)]
     nameres_ids = [p.id for p in gsheet.test_rows("gsheet", test_nameres=True)]
 
