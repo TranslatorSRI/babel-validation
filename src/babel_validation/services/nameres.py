@@ -64,6 +64,8 @@ class NameResService(Protocol):
     changes.
     """
 
+    # The mapping can lack a query that NameRes left out of its response; see
+    # CachedNameRes.bulk_lookup().
     def bulk_lookup(self, queries: list[str], **params) -> dict[str, dict]: ...
     def lookup(self, query: str, **params) -> list[dict]: ...
     def invalidate_query(self, query: str) -> None: ...
@@ -99,6 +101,15 @@ class CachedNameRes:
 
         *queries* must be a non-empty list — the NameRes API rejects empty
         requests, so this method raises ``ValueError`` immediately.
+
+        The mapping can lack some of *queries*: a string NameRes leaves out of
+        its response is logged as a warning and left out of the result, so use
+        ``result.get(query)`` rather than ``result[query]`` unless you have
+        checked.  Such a string is not cached either, so every later call asks
+        NameRes for it again (and warns again).  ``/bulk-lookup`` answers every
+        string it is sent, so this should not happen; caching it as ``None``
+        instead used to hand ``None`` back forever to callers expecting a list
+        of hits.
 
         Use this as the cache-warming call; subsequent ``bulk_lookup()`` calls
         for any subset of these queries will be free.
