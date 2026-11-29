@@ -241,8 +241,9 @@ system over the next few months, at which point it can be removed from this repo
 The exception is a row's **Source URL**, a free-text cell that could link to another sheet.
 A test's own output reaches public Actions logs and the `raw-jsonl` artifact without going
 through the generator, so a test uses it only after `validate_source_url()` with the
-`repositories_allowlist` fixture, and `TestRow` leaves it out of its repr and str: pytest's
-long traceback prints `test_row = TestRow(...)` for every failure (#197).
+`repositories_allowlist` fixture, and `TestRow`'s repr and str show it only if it links into
+one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
+traceback prints `test_row = TestRow(...)` for every failure (#197).
 
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,

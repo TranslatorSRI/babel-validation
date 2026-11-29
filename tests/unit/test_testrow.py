@@ -1,7 +1,10 @@
 """TestRow.from_data_row keeps the sheet's order for the fields the sheet tests loop over."""
+import os
+
 import pytest
 
 from src.babel_validation.core.testrow import TestRow
+from src.babel_validation.tools.generate_report import read_targets
 
 pytestmark = pytest.mark.unit
 
@@ -33,16 +36,57 @@ def test_prefixes_drop_empty_entries(cell, expected):
 
 
 SHEET_LINK = "https://docs.google.com/spreadsheets/d/ANOTHER_SHEET_ID/edit"
+PUBLIC_LINK = "https://github.com/NCATSTranslator/Babel/issues/525#issuecomment-1"
 
 
-def test_repr_and_str_leave_out_the_source_url():
+@pytest.mark.parametrize(
+    "url",
+    [
+        SHEET_LINK,
+        # In targets.ini's Repositories, but not one of the four TestRow knows about.
+        "https://github.com/TranslatorSRI/babel-explorer/issues/ANOTHER_SHEET_ID",
+        # Opens github.com/evil/ANOTHER_SHEET_ID in a browser.
+        "https://github.com/NCATSTranslator/Babel/../../evil/ANOTHER_SHEET_ID",
+        "https://github.com/NCATSTranslator/Babel/issues/1\nANOTHER_SHEET_ID",
+    ],
+)
+def test_repr_and_str_leave_out_other_source_urls(url):
     # Pytest prints a failing test's arguments (test_row = TestRow(...)) and the sheet tests
     # format {test_row} into their messages, both into public Actions logs. The Source URL is
     # free text and could be a link to another sheet, whose ID is its capability (#197).
-    row = TestRow.from_data_row({"Source": "An issue", "Source URL": SHEET_LINK})
+    row = TestRow.from_data_row({"Source": "An issue", "Source URL": url})
     assert "ANOTHER_SHEET_ID" not in repr(row)
     assert "ANOTHER_SHEET_ID" not in str(row)
-    assert "'An issue'" in str(row)
+    assert "SourceURL=<not shown: not a link into PUBLIC_SOURCE_REPOSITORIES>" in repr(row)
+    assert str(row).endswith("from source 'An issue'")
+
+
+def test_repr_and_str_show_a_public_source_url():
+    row = TestRow.from_data_row({"Source": "An issue", "Source URL": PUBLIC_LINK})
+    assert row.public_source_url == PUBLIC_LINK
+    assert f"SourceURL={PUBLIC_LINK!r}, Notes=''" in repr(row)
+    # Bare, so a terminal or the Actions log viewer makes it a link.
+    assert str(row).endswith(f"from source 'An issue' ({PUBLIC_LINK})")
+
+
+def test_repr_of_an_empty_source_url_is_empty():
+    row = TestRow.from_data_row({})
+    assert row.public_source_url is None
+    assert "SourceURL=''" in repr(row)
+
+
+def test_repr_is_otherwise_the_dataclass_repr():
+    row = TestRow.from_data_row({"Category": "\x1b[2J", "Flags": "a", "Source URL": PUBLIC_LINK})
+    assert repr(row).startswith("TestRow(Category='\\x1b[2J', ExpectPassInNodeNorm=False, ")
+    assert "Flags={'a'}" in repr(row)
+
+
+def test_public_source_repositories_are_in_targets_ini():
+    # TestRow can't read targets.ini, so it has its own list; it must not show a link the
+    # dashboard and the end-of-run summary would refuse.
+    targets_ini = os.path.join(os.path.dirname(__file__), "..", "targets.ini")
+    allowlist = read_targets(targets_ini)[1]
+    assert TestRow.PUBLIC_SOURCE_REPOSITORIES <= set(allowlist)
 
 
 def test_str_escapes_cells():
