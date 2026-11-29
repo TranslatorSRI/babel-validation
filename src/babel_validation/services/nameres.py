@@ -52,8 +52,8 @@ from babel_validation.services import params_key
 cached_nameres_by_url = {}
 
 # The first element of every cache key, recording which endpoint produced the entry.
-LOOKUP = 'lookup'
-BULK_LOOKUP = 'bulk-lookup'
+LOOKUP = "lookup"
+BULK_LOOKUP = "bulk-lookup"
 
 
 class NameResService(Protocol):
@@ -140,8 +140,13 @@ class CachedNameRes:
             # None, which would be handed back forever as if it were a list of hits.
             missing = queries_to_be_queried - result.keys()
             if missing:
-                self.logger.warning("NameRes %s returned no result for %d of %d strings, e.g. %r; not caching them",
-                                    self, len(missing), len(queries_to_be_queried), sorted(missing)[0][:100])
+                self.logger.warning(
+                    "NameRes %s returned no result for %d of %d strings, e.g. %r; not caching them",
+                    self,
+                    len(missing),
+                    len(queries_to_be_queried),
+                    sorted(missing)[0][:100],
+                )
             for query in queries_to_be_queried - missing:
                 self.cache[(BULK_LOOKUP, query, key)] = result[query]
 

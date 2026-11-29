@@ -176,9 +176,7 @@ def validate_issue_id(issue_id, allowlist):
 # summary prints the URL as it is into public Actions logs, where a newline
 # followed by "::error::" forges a workflow command and an ESC is a terminal
 # escape. No backslash either, which browsers read as "/" in an https URL.
-SOURCE_URL_RE = re.compile(
-    r"https://github\.com/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*"
-)
+SOURCE_URL_RE = re.compile(r"https://github\.com/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*")
 SOURCE_URL_MAX_LENGTH = 512
 
 
