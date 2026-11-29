@@ -3,7 +3,6 @@ from enum import Enum
 
 from babel_validation.tools.generate_report import validate_source_url
 
-
 # Repositories that most Source URLs in the Google Sheet still cite under their old TranslatorSRI
 # names. Only links into the targets.ini Repositories list are published (generate_report.py's
 # validate_source_url()), and that list has the NCATSTranslator names, so without this rewrite

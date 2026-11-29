@@ -1,6 +1,7 @@
 #
 # conftest.py - pytest configuration settings
 #
+import configparser
 import glob
 import json
 import logging
@@ -9,7 +10,6 @@ import os.path
 from pathlib import Path
 
 import pytest
-import configparser
 
 from babel_validation.core import cache_dir
 from babel_validation.tools.generate_report import read_targets as read_report_targets
