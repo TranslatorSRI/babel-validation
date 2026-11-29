@@ -113,7 +113,13 @@ def test_missing_columns_become_empty_rather_than_raising():
 
 def test_empty_multi_value_cells_yield_one_empty_entry():
     # "".split("|") == [""], so an empty cell is a one-element collection
-    # holding "", not an empty one. Consumers have to treat "" as absent.
+    # holding "", not an empty one. That is safe only where every consumer
+    # skips "", as test_nodenorm_from_gsheet.py does for these two columns.
+    # It is not safe in general: {""} is truthy, so on this branch an empty
+    # Prefixes cell still makes test_label send only_prefixes= and
+    # exclude_prefixes= with every lookup. main fixed that in 2325a9f
+    # (merged in #194) by dropping empty Prefixes entries, so this test
+    # deliberately leaves Prefixes out.
     tr = TestRow.from_data_row({"Flags": "", "Additional IDs": ""})
     assert tr.Flags == {""}
     assert tr.AdditionalIDs == [""]
