@@ -87,8 +87,8 @@ def test_from_data_row_maps_every_column():
     assert tr.PreferredLabel == "diabetes mellitus"
     assert tr.AdditionalLabels == ["DM", "diabetes"]
     assert tr.Conflations == {"GeneProtein"}
-    assert tr.BiolinkClasses == {"biolink:Disease"}
-    assert tr.Prefixes == {"MONDO", "DOID"}
+    assert tr.BiolinkClasses == ["biolink:Disease"]
+    assert tr.Prefixes == ["MONDO", "DOID"]
     assert tr.Source == "Handmade"
     assert tr.SourceURL == "https://example.org/1"
     assert tr.Notes == "a note"
@@ -115,11 +115,11 @@ def test_empty_multi_value_cells_yield_one_empty_entry():
     # "".split("|") == [""], so an empty cell is a one-element collection
     # holding "", not an empty one. That is safe only where every consumer
     # skips "", as test_nodenorm_from_gsheet.py does for these two columns.
-    # It is not safe in general: {""} is truthy, so on this branch an empty
-    # Prefixes cell still makes test_label send only_prefixes= and
-    # exclude_prefixes= with every lookup. main fixed that in 2325a9f
-    # (merged in #194) by dropping empty Prefixes entries, so this test
-    # deliberately leaves Prefixes out.
+    # It is not safe in general: {""} is truthy, and an empty Prefixes cell
+    # once made test_label send empty only_prefixes/exclude_prefixes filters
+    # with every lookup. Prefixes now drops empty entries, and Biolink Classes
+    # keeps [""] on purpose to mean "no type filter"; test_testrow.py covers
+    # both, so they are left out here.
     tr = TestRow.from_data_row({"Flags": "", "Additional IDs": ""})
     assert tr.Flags == {""}
     assert tr.AdditionalIDs == [""]
