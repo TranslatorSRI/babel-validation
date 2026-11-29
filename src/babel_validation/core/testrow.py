@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import Enum
+
+from src.babel_validation.tools.generate_report import validate_source_url
 
 
 # Repositories that most Source URLs in the Google Sheet still cite under their old TranslatorSRI
@@ -56,16 +58,54 @@ class TestRow:
     # Empty entries dropped, so an empty cell is [] and test_label sends no prefix filter.
     Prefixes: list[str]
     Source: str
+    # Free text in the sheet, so it could link anywhere, including to another Google Sheet, whose
+    # ID is its capability. pytest prints a failing test's arguments (`test_row = TestRow(...)`)
+    # and its message into public Actions logs, so repr() and str() show it only if it links into
+    # PUBLIC_SOURCE_REPOSITORIES. A test that records or prints it passes it through
+    # validate_source_url() with the targets.ini allowlist first (#197).
     SourceURL: str
     Notes: str
 
     # Mark as not a test despite starting with Test*.
     __test__ = False
 
-    # A string representation of this test row.
+    # The repositories whose links repr() and str() show: Babel, the two services built from it,
+    # and this one. Hard-coded because the library can't see tests/targets.ini; all four are in
+    # its Repositories list (test_public_source_repositories_are_in_targets_ini), so this shows
+    # nothing the dashboard doesn't. Not a dataclass field, having no annotation.
+    PUBLIC_SOURCE_REPOSITORIES = frozenset({
+        'ncatstranslator/babel',
+        'ncatstranslator/nodenormalization',
+        'ncatstranslator/nameresolution',
+        'translatorsri/babel-validation',
+    })
+
+    @property
+    def public_source_url(self):
+        """The Source URL if it links into PUBLIC_SOURCE_REPOSITORIES, otherwise None."""
+        return validate_source_url(self.SourceURL, self.PUBLIC_SOURCE_REPOSITORIES)
+
+    # The dataclass repr, except for SourceURL (see its comment). @dataclass keeps a __repr__
+    # defined here rather than generating its own.
+    def __repr__(self):
+        cells = []
+        for f in fields(self):
+            if f.name == 'SourceURL' and self.SourceURL and not self.public_source_url:
+                shown = '<not shown: not a link into PUBLIC_SOURCE_REPOSITORIES>'
+            else:
+                shown = repr(getattr(self, f.name))
+            cells.append(f"{f.name}={shown}")
+        return f"{type(self).__name__}({', '.join(cells)})"
+
+    # A string representation of this test row, for failure messages. Every cell is !r-escaped,
+    # since the sheet is untrusted and the message reaches terminals, except a public Source URL,
+    # which is left bare so it stays a working link: validate_source_url() only passes characters
+    # that need no escaping.
     def __str__(self):
-        return f"TestRow of category {self.Category} for preferred {self.PreferredID} ({self.PreferredLabel}) with " + \
-            f"query {self.QueryID} ({self.QueryLabel}) from source {self.Source} ({self.SourceURL})"
+        source_url = self.public_source_url
+        return f"TestRow of category {self.Category!r} for preferred {self.PreferredID!r} ({self.PreferredLabel!r}) " + \
+            f"with query {self.QueryID!r} ({self.QueryLabel!r}) from source {self.Source!r}" + \
+            (f" ({source_url})" if source_url else "")
 
 
     @staticmethod
