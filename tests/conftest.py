@@ -12,7 +12,14 @@ import pytest
 import configparser
 
 from src.babel_validation.core import cache_dir
-from tests._pytest_helpers import GITHUB_ISSUES_CACHE_FILE
+from src.babel_validation.tools.generate_report import read_targets as read_report_targets
+from tests._pytest_helpers import (
+    GITHUB_ISSUES_CACHE_FILE,
+    SUMMARY_DEFAULT_MAX_LISTED,
+    build_summary,
+    render_summary,
+    sheet_row_section,
+)
 
 
 def get_targets_ini_path(config):
@@ -69,6 +76,12 @@ def unlink_if_exists(path) -> None:
 # needs to write.
 _report_file = None
 
+# Every record pytest_runtest_logreport builds, kept in memory for the end-of-run summary
+# (pytest_terminal_summary). Only the controller keeps or prints them, for the same reason as
+# above: a worker's list would hold a record (message up to 2000 characters) for every phase
+# it ran, and nothing would ever read it.
+_summary_records = []
+
 
 def pytest_configure(config):
     global _report_file
@@ -94,11 +107,75 @@ def pytest_configure(config):
         unlink_if_exists(GITHUB_ISSUES_CACHE_FILE)
 
 
+def pytest_itemcollected(item):
+    """
+    Record the target a test runs against as its "target" user property, so the end-of-run
+    summary knows which tests are per-target. Guessing from the node ID took a unit test
+    parametrized with '2026sep24-dev' to be a test of dev. Done at collection, in whichever
+    process collects, so it is on every phase's report (even a setup error) and xdist
+    forwards it to the controller.
+    """
+    params = getattr(getattr(item, 'callspec', None), 'params', {})
+    if 'target' in params:
+        item.user_properties.append(('target', params['target']))
+    elif 'target_info' in params:
+        # The parameter is the targets.ini section, whose name is the target.
+        item.user_properties.append(('target', params['target_info'].name))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """
+    Add a "Google Sheet row" section (category, source, query) to a failing Google Sheet
+    test's report, which pytest prints in that test's failure details. The test IDs stay
+    `gsheet:row=N`: the dashboard's history and the rerun command in AGENTS.md are keyed on
+    them, and a category edited in the sheet would otherwise turn into a new test.
+
+    Like any report section, pytest prints it only under the default --show-capture=all:
+    the terminal reporter skips a section whose name does not contain the --show-capture
+    value, and "Google Sheet row" contains none of no/stdout/stderr/log.
+    """
+    report = yield
+    if report.when == 'call' and report.failed:
+        section = sheet_row_section(item.user_properties, _repositories_allowlist(item.config))
+        if section:
+            report.sections.append(("Google Sheet row", section))
+    return report
+
+
+_ALLOWLIST_KEY = pytest.StashKey[list]()
+
+
+def _repositories_allowlist(config):
+    """
+    The targets.ini Repositories allowlist, read once per process. Empty (so no Source URL is
+    shown) if targets.ini can't be found or parsed, rather than an error in the middle of
+    reporting a failure.
+    """
+    if _ALLOWLIST_KEY not in config.stash:
+        try:
+            config.stash[_ALLOWLIST_KEY] = read_report_targets(get_targets_ini_path(config))[1]
+        except (RuntimeError, configparser.Error):
+            config.stash[_ALLOWLIST_KEY] = []
+    return config.stash[_ALLOWLIST_KEY]
+
+
+@pytest.fixture
+def repositories_allowlist(request):
+    """
+    The targets.ini Repositories allowlist, for a test to pass anything it prints or records
+    through validate_source_url() (or validate_issue_id()) first: its output reaches public
+    Actions logs and the raw-jsonl artifact.
+    """
+    return _repositories_allowlist(request.config)
+
+
 def pytest_runtest_logreport(report):
     """
-    When --report-jsonl is set, write one JSON line per test phase: every 'call'
-    report, plus setup/teardown reports that did not pass (setup skips and
-    errors). Raw pytest facts only — classification into
+    Record one entry per test phase: every 'call' report, plus setup/teardown
+    reports that did not pass (setup skips and errors). They feed the
+    end-of-run summary and, when --report-jsonl is set, are written one JSON
+    line each. Raw pytest facts only — classification into
     passed/failed/xfailed/xpassed/skipped/error happens in
     src.babel_validation.tools.generate_report, where it is unit-testable.
 
@@ -106,9 +183,9 @@ def pytest_runtest_logreport(report):
     responses); it is truncated here and repr-escaped by the report generator
     before it is displayed anywhere.
     """
-    if _report_file is None:
-        return
     if report.when != 'call' and report.outcome == 'passed':
+        return
+    if os.environ.get('PYTEST_XDIST_WORKER'):
         return
     # Prefer the one-line crash message ("AssertionError: ...") over the full
     # traceback with source and locals; skips have a (path, line, reason) tuple
@@ -126,8 +203,54 @@ def pytest_runtest_logreport(report):
         "props": dict(report.user_properties or []),
         "msg": msg[:2000] if msg else None,
     }
-    _report_file.write(json.dumps(record) + "\n")
-    _report_file.flush()
+    _summary_records.append(record)
+    if _report_file is not None:
+        _report_file.write(json.dumps(record) + "\n")
+        _report_file.flush()
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_terminal_summary(terminalreporter, config):
+    """
+    Print a summary at the end of the run, so nobody has to scroll back through thousands of
+    lines of output: what was tested (targets and category filters), a one-line result per
+    service, and a pass-rate table with a row per service and target and one per remaining
+    directory of tests/. Then list every test that failed, errored or xpassed on any target
+    (even with a single --target) and, with several, every test whose outcome differs between
+    targets, grouped by their pattern of outcomes and each with an allowlisted link to its
+    issue or Source URL where there is one. --summary-max-listed caps how many are listed.
+    build_summary and render_summary in tests/_pytest_helpers.py do the work.
+
+    This is a tryfirst wrapper so that it is the outermost one and prints after everything
+    else, just above the final "N passed, M failed" line. A plain hook prints *before*
+    pytest's "short test summary info" list, because the terminal reporter's own wrapper
+    prints that after its yield, and on a run with 1500 failing sheet rows that buried the
+    summary 1500 lines up.
+    """
+    result = yield
+    if not _summary_records:
+        return result
+    targets = get_targets(config)
+    # Not get_target(), which raises on an unknown --target: that run has already failed at
+    # collection, and the summary shouldn't add a second traceback.
+    # Read the way the dashboard's report generator reads it, for the Repositories allowlist;
+    # its ConfigParser holds every section, and build_summary skips targets that have none.
+    _, allowlist, sections = read_report_targets(get_targets_ini_path(config))
+    summary = build_summary(
+        _summary_records,
+        targets,
+        sections,
+        set(config.getoption('--category')),
+        set(config.getoption('--category-exclude')),
+        allowlist,
+    )
+    terminalreporter.write_sep("=", "Babel Validation summary")
+    for line in render_summary(summary, config.getoption('--summary-max-listed')):
+        # TerminalWriter drops the markup itself for --color=no, NO_COLOR or a non-terminal.
+        for text, markup in line:
+            terminalreporter.write(text, **markup)
+        terminalreporter.line("")
+    return result
 
 
 def pytest_addoption(parser):
@@ -158,6 +281,15 @@ def pytest_addoption(parser):
         default=None,
         help="Append raw per-test outcome records (JSONL) to this file, for "
              "src.babel_validation.tools.generate_report."
+    )
+
+    parser.addoption(
+        '--summary-max-listed',
+        type=int,
+        default=SUMMARY_DEFAULT_MAX_LISTED,
+        help="How many failing tests, and tests whose outcome differs between targets, to list "
+             f"in the end-of-run summary (default {SUMMARY_DEFAULT_MAX_LISTED}); 0 lists only "
+             "how many there are of each kind, and -1 lists them all."
     )
 
     # Only test particular GitHub issues.

@@ -2,6 +2,7 @@ import urllib.parse
 import requests
 import pytest
 from src.babel_validation.sources.google_sheets.google_sheet_test_cases import GoogleSheetTestCases
+from src.babel_validation.tools.generate_report import validate_source_url
 from tests._pytest_helpers import deselected_by_markexpr
 
 # Configuration options
@@ -33,7 +34,7 @@ def pytest_generate_tests(metafunc):
     )
 
 
-def test_label(target_info, test_row, test_category, record_property):
+def test_label(target_info, test_row, test_category, record_property, repositories_allowlist):
     nameres_url = target_info['NameResURL']
     limit = target_info['NameResLimit']
     nameres_xfail_if_in_top = int(target_info['NameResXFailIfInTop'])
@@ -42,7 +43,10 @@ def test_label(target_info, test_row, test_category, record_property):
     # to the controller by xdist as user_properties.
     record_property("category", test_row.Category)
     record_property("source", test_row.Source)
-    record_property("source_url", test_row.SourceURL)
+    # Only an allowlisted Source URL is recorded or printed: the cell is free text and could link
+    # to another Google Sheet, and the raw records and messages reach public logs and artifacts (#197).
+    source_url = validate_source_url(test_row.SourceURL, repositories_allowlist)
+    record_property("source_url", source_url)
     record_property("query_id", test_row.QueryID)
     record_property("query_label", test_row.QueryLabel)
 
@@ -50,24 +54,24 @@ def test_label(target_info, test_row, test_category, record_property):
     if not test_category(category):
         pytest.skip(f"Skipping category {category} because of the category filter.")
 
-    source = test_row.Source
-    source_url = test_row.SourceURL
-    source_info = f"{source} ({source_url})"
+    source_info = f"{test_row.Source!r} ({source_url or 'no allowlisted Source URL'})"
 
+    # A row is queried without a Biolink class only if its cell is empty or has an empty entry.
+    # The `biolink_classes.update('')` that was here to add a class-less query for every row never
+    # did anything (updating a set from '' adds nothing); #176 adds that query.
     biolink_classes = test_row.BiolinkClasses
-    # Make sure we test this without Biolink classes as well
-    if '' not in biolink_classes:
-        biolink_classes.update('')
 
+    # Query in sheet order, dropping repeats (dict.fromkeys keeps the first). The loop stops at the
+    # first label that misses, xfailing or failing by how far down the expected CURIE is, so a
+    # set's per-process iteration order made the outcome depend on the hash seed (#193).
     expected_id = test_row.PreferredID
-    query_labels = {test_row.QueryLabel}
-    query_labels.add(test_row.PreferredLabel)
-    query_labels.update(test_row.AdditionalLabels)
+    query_labels = list(dict.fromkeys(
+        label.strip() for label in [test_row.QueryLabel, test_row.PreferredLabel, *test_row.AdditionalLabels]
+    ))
 
     # Test these labels against NameRes
     count_tested_labels = 0
-    for query_label in query_labels:
-        label = query_label.strip()
+    for label in query_labels:
         if not label:
             continue
 
@@ -97,8 +101,10 @@ def test_label(target_info, test_row, test_category, record_property):
                         exclude_prefixes.append(prefix[1:])
                     else:
                         only_prefixes.append(prefix)
-                request['only_prefixes'] = "|".join(only_prefixes)
-                request['exclude_prefixes'] = "|".join(exclude_prefixes)
+                if only_prefixes:
+                    request['only_prefixes'] = "|".join(only_prefixes)
+                if exclude_prefixes:
+                    request['exclude_prefixes'] = "|".join(exclude_prefixes)
 
             test_summary = f"querying {nameres_url_lookup} with label '{label}' and biolink_type {biolink_class}"
             if not test_row.PreferredID:
