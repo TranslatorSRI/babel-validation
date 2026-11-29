@@ -45,6 +45,7 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from
 # With -n (xdist), always pass the tests path explicitly (`pytest tests -n 8 ...`):
 # without it, workers do not load tests/conftest.py early enough to know the
 # custom options, and every worker dies at argparse — or collects nothing.
+pytest -m unit                         # Offline unit tests only — no network, no live services (what CI runs)
 pytest --target dev                    # Run all tests against dev environment (default if no --target)
 pytest --target prod                   # Run against production
 pytest --target dev --target prod      # Run against multiple targets
@@ -56,6 +57,10 @@ pytest tests/nodenorm/test_nodenorm_from_gsheet.py  # Run a specific test file
 # (the target name's position in the parametrize id varies; ask pytest with --collect-only -q)
 pytest "tests/nodenorm/test_nodenorm_from_gsheet.py::test_normalization[test_nodenorm_from_gsheet.test_row:row=42-dev]"
 ```
+
+`-m unit` and `--category "Unit Tests"` are unrelated despite the names. `-m unit` selects the
+offline tests marked `unit`; `--category "Unit Tests"` selects Google Sheet rows whose Category
+column says "Unit Tests", and those still call a live NodeNorm or NameRes.
 
 ### Code Formatting
 
@@ -87,6 +92,21 @@ Beware: the root `.gitignore`'s Python-template `lib/` pattern matches *any* dir
 `lib`, anywhere in the tree, including `website/src/lib/` — a file there builds locally but
 never reaches CI. Check `git status` shows new files as tracked.
 
+### Open pull requests
+
+A dozen or more PRs are usually open, many stacked on one another, so before changing a file
+look for open PRs that touch it:
+
+```bash
+gh pr list --state open --limit 100 --json number,title,files \
+  --jq '.[] | select([.files[].path] | index("<path>")) | "#\(.number) \(.title)"'
+```
+
+A change that reshapes what another PR also edits (a field's type, a file both create) needs a
+note on both PRs saying how to reconcile them, whichever merges second. #194 changed
+`TestRow.BiolinkClasses` from a set to a list without this check, and found only afterwards
+that #175 and #176 both build on it as a set.
+
 ## Architecture
 
 ### Library (`src/babel_validation/`)
@@ -97,9 +117,17 @@ because `tests/__init__.py` makes pytest put the repository root on `sys.path` a
 counts as a namespace package, so a test using it passes. But it loads a second copy of each
 module, so `from_url()` hands out a different instance with its own cache, and the same import
 fails with "No module named 'src'" from anywhere else, including `python -m` from outside the
-repository. `ruff check` rejects it (TID251, configured in `pyproject.toml`), and CI runs that on
-every pull request; a branch cut before the rename needs
-`git grep -l 'src\.babel_validation' | xargs sed -i '' 's/src\.babel_validation/babel_validation/g'`.
+repository. `ruff check` rejects it in an import statement (TID251, configured in
+`pyproject.toml`), and CI runs that on every pull request. Ruff cannot see it written as a
+string, as in `monkeypatch.setattr("src.babel_validation...")` or `mock.patch(...)`, which is
+worse: the patch lands on the second copy, so the code under test never sees it. The unit test
+`tests/unit/test_no_src_prefix.py` fails on any `.py` file under `src/` or `tests/` that mentions
+it. To fix a branch cut before the rename, run
+`git grep -l 'src\.babel_validation' -- '*.py' | xargs perl -pi -e 's/src\.babel_validation/babel_validation/g'`
+(Perl because `sed -i` takes different arguments on macOS and Linux), then fix by hand anything
+`git grep 'src\.babel_validation'` still finds outside the documentation of this rule, such as a
+`python -m src.babel_validation...` in a workflow, which ruff does not check. Limit the rewrite to
+`*.py`: this file, `pyproject.toml` and `tests.yaml` mention `src.babel_validation` on purpose.
 
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
@@ -124,13 +152,16 @@ The core of this project. Tests validate NodeNorm and NameRes services across mu
 Google Sheet. Its ID comes from the `BABEL_VALIDATION_SHEET_ID` environment variable (`.env`
 locally, a repository secret in Actions) and is deliberately not checked in.
 `src/babel_validation/sources/google_sheets/google_sheet_test_cases.py` fetches and parses
-the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`.
+the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`. A failing row's report gets a "Google Sheet row" section with its category, source and query (`pytest_runtest_makereport` in `conftest.py`, from the properties the test records; like any report section, it is printed only under the default `--show-capture=all`); the ID deliberately stays the row number, since the dashboard's history is keyed on it. Most rows cite their Source URL under the old `TranslatorSRI/{Babel,NodeNormalization,NameResolution}` names, which aren't in the `Repositories` allowlist, so `TestRow.from_data_row` rewrites them to `NCATSTranslator` (`current_source_url()` in `core/testrow.py`); GitHub redirects the result, including to issues since transferred to Babel.
 
 **Category filtering:** Google Sheet rows have a Category column. The `test_category` fixture (from conftest.py) returns a callable that tests use to `pytest.skip()` rows not matching `--category`/`--category-exclude` filters.
+
+**End-of-run summary:** after pytest's own list of failed tests and just above its final counts line, `pytest_terminal_summary` in `conftest.py` (a `tryfirst` wrapper, so it prints last: a plain hook would land above that list) prints the targets and category filters, a one-line result per service (NodeNorm, NameRes, Other), and a table with a row per target under each service, then under "Other" one per remaining directory of `tests/` with the files it holds. Skipped and xfailed tests (category-filtered rows, known failures) are left out of the rate, which `pass_rate()` keeps to 1–99% unless everything or nothing passed, so 100% means nothing failed; a strict XPASS counts as a failure. It then lists every test that failed, errored or xpassed anywhere, and (with several `--target`s) every test whose outcome differs between targets, grouped by pattern ("failed on dev; passed on prod"), failures first, with each test's full node ID from the target where it went wrong (so it can be found in the log or rerun) and, when there is one, an allowlisted link to the GitHub issue or sheet Source URL behind it. Links come from the dashboard's `annotate_result` in `generate_report.py`, so the two agree: a GitHub issue test links to its issue and a Google Sheet row (`*_from_gsheet.py`, `:row=N`) to its recorded `source_url`, each only if it points into a `Repositories` repo, because this output lands in public Actions logs. `--summary-max-listed` sets how many tests it lists (0 for counts only, -1 for all). `build_summary` in `tests/_pytest_helpers.py` does the counting, reusing `classify_record`/`parse_nodeid` from `generate_report.py` so outcomes are counted the way the dashboard counts them; `render_summary` returns lines of `(text, markup)` segments, which conftest writes through `terminalreporter.write()` so pytest drops the colour for `--color=no`, `NO_COLOR` and piped output. Unit tests compare `plain_text()` of the rendering.
 
 **Test modules:**
 - `tests/nodenorm/` — NodeNorm tests (normalization accuracy, preferred IDs/labels, Biolink types, conflation, descriptions, OpenAPI spec, setid endpoint)
 - `tests/nameres/` — NameRes tests (label lookup, autocomplete, Biolink type filtering, blocklist, taxon_specific flag)
+- `tests/unit/` (and `tests/github_issues/unit/`) — Offline tests for the library in `src/babel_validation/`: service caching, Google Sheet parsing and downloading, the report generator, the issue parser. Marked `unit`. CI runs `pytest -m unit` on every PR, so it is the marker that makes a test offline, not the directory: `tests/test_cache_dir.py`, `tests/test_environment/test_assertions_docs.py` and the `unit`-marked tests in `tests/test_environment/test_assertions.py` run there too, while the rest of `tests/test_environment/` is live
 - `tests/nodenorm/by_issue/` — Per-issue regression tests for NodeNorm, one or more GitHub issues each; `by_issue/biothings/` holds those for NodeNorm ES bugs filed in `biothings/NodeNormalizationAPI` and `biothings/pending.api`
 
 ### Dashboard Website
@@ -210,7 +241,7 @@ responses through a key whitelist, only emits issue ids and source URLs that mat
 `targets.ini` `Repositories` allowlist, and withholds blocklist test details entirely (that
 sheet may not be public — do not add `ids=` to the blocklist parametrize or link to it).
 Anything that aggregates over `results`, in Python or in the website, must exclude blocklist
-rows the same way. The Vue components that render the report have rules of their own, in
+rows the same way (in Python, with `is_blocklist()`). The Vue components that render the report have rules of their own, in
 `website/AGENTS.md`.
 
 **Never leak the Google Sheet ID or the GitHub token.** The report, the website, and any
@@ -225,6 +256,13 @@ and repository secrets in Actions), resolved through
 labels, category, source — often a GitHub issue link) is fine to publish once it passes the
 generator's validation. The sheet is expected to be fully replaced by the GitHub issue
 system over the next few months, at which point it can be removed from this repo entirely.
+
+The exception is a row's **Source URL**, a free-text cell that could link to another sheet.
+A test's own output reaches public Actions logs and the `raw-jsonl` artifact without going
+through the generator, so a test uses it only after `validate_source_url()` with the
+`repositories_allowlist` fixture, and `TestRow`'s repr and str show it only if it links into
+one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
+traceback prints `test_row = TestRow(...)` for every failure (#197).
 
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,
@@ -259,8 +297,8 @@ the two halves of the codebase disagreed about where the cache was.
 
 ## Key Dependencies
 
-- Python >=3.11, pytest, requests, pygithub, pyyaml (runtime); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
-- `uv` for Python dependency management (no requirements.txt — uses pyproject.toml)
+- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
+- `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
 
@@ -310,3 +348,10 @@ issue, so they stay here:
   `FileLock`, rather than calling `requests.get` from a generate-tests hook. The same failure
   mode reappears if a cache's TTL can expire *during* a run, which is why
   `pytest_configure` deletes `gsheet_*.csv` before collection starts.
+- **To tell what a branch changes from what the services did, run it and `main` back to back**
+  against the same target, each with `--report-jsonl`, and compare per-test outcomes: the
+  live services change between runs, so a result from an earlier day is not a baseline. Run
+  `main` from a worktree (`git worktree add <dir> origin/main`) with
+  `uv run --env-file <this checkout>/.env pytest tests ...`, because a worktree outside the
+  checkout has no `.env` of its own, and `--env-file` loads it without printing it. Give both
+  runs the same `PYTHONHASHSEED`: a test that iterates a set can change outcome with it (#193).

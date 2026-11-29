@@ -1,5 +1,38 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import Enum
+
+from babel_validation.tools.generate_report import validate_source_url
+
+
+# Repositories that most Source URLs in the Google Sheet still cite under their old TranslatorSRI
+# names. Only links into the targets.ini Repositories list are published (generate_report.py's
+# validate_source_url()), and that list has the NCATSTranslator names, so without this rewrite
+# about 1,300 of the sheet's 2,076 rows got no link. GitHub redirects both the rename and later
+# issue transfers (most NodeNormalization issues the sheet cites are now in Babel), so the
+# rewritten link still lands on the right issue. This is deliberately not an alias in the
+# allowlist: Repositories also decides which repos the GitHub issue tests scan, and the rewrite
+# goes away with the sheet (#184).
+RENAMED_SOURCE_REPOS = {
+    'translatorsri/babel': 'NCATSTranslator/Babel',
+    'translatorsri/nodenormalization': 'NCATSTranslator/NodeNormalization',
+    'translatorsri/nameresolution': 'NCATSTranslator/NameResolution',
+}
+
+
+def current_source_url(url):
+    """
+    Return a sheet Source URL with an old TranslatorSRI repository name replaced by its
+    NCATSTranslator one (RENAMED_SOURCE_REPOS); any other URL is returned unchanged.
+    """
+    prefix = 'https://github.com/'
+    if not url.startswith(prefix):
+        return url
+    org, _, rest = url[len(prefix):].partition('/')
+    repo, sep, path = rest.partition('/')
+    renamed = RENAMED_SOURCE_REPOS.get(f"{org}/{repo}".lower())
+    if renamed is None:
+        return url
+    return f"{prefix}{renamed}{sep}{path}"
 
 
 @dataclass(frozen=True)
@@ -7,7 +40,6 @@ class TestRow:
     """
     A TestRow models a single row from a GoogleSheet.
     """
-
     Category: str
     ExpectPassInNodeNorm: bool
     ExpectPassInNameRes: bool
@@ -19,43 +51,83 @@ class TestRow:
     PreferredID: str
     AdditionalIDs: list[str]
     Conflations: set[str]
-    BiolinkClasses: set[str]
-    Prefixes: set[str]
+    # Lists in sheet order, not sets: a set's per-process iteration order made test_label's outcome
+    # (it stops at the first class that misses) and its request's prefix order depend on the hash
+    # seed (#193).
+    BiolinkClasses: list[str]
+    # Empty entries dropped, so an empty cell is [] and test_label sends no prefix filter.
+    Prefixes: list[str]
     Source: str
+    # Free text in the sheet, so it could link anywhere, including to another Google Sheet, whose
+    # ID is its capability. pytest prints a failing test's arguments (`test_row = TestRow(...)`)
+    # and its message into public Actions logs, so repr() and str() show it only if it links into
+    # PUBLIC_SOURCE_REPOSITORIES. A test that records or prints it passes it through
+    # validate_source_url() with the targets.ini allowlist first (#197).
     SourceURL: str
     Notes: str
 
     # Mark as not a test despite starting with Test*.
     __test__ = False
 
-    # A string representation of this test row.
+    # The repositories whose links repr() and str() show: Babel, the two services built from it,
+    # and this one. Hard-coded because the library can't see tests/targets.ini; all four are in
+    # its Repositories list (test_public_source_repositories_are_in_targets_ini), so this shows
+    # nothing the dashboard doesn't. Not a dataclass field, having no annotation.
+    PUBLIC_SOURCE_REPOSITORIES = frozenset({
+        'ncatstranslator/babel',
+        'ncatstranslator/nodenormalization',
+        'ncatstranslator/nameresolution',
+        'translatorsri/babel-validation',
+    })
+
+    @property
+    def public_source_url(self):
+        """The Source URL if it links into PUBLIC_SOURCE_REPOSITORIES, otherwise None."""
+        return validate_source_url(self.SourceURL, self.PUBLIC_SOURCE_REPOSITORIES)
+
+    # The dataclass repr, except for SourceURL (see its comment). @dataclass keeps a __repr__
+    # defined here rather than generating its own.
+    def __repr__(self):
+        cells = []
+        for f in fields(self):
+            if f.name == 'SourceURL' and self.SourceURL and not self.public_source_url:
+                shown = '<not shown: not a link into PUBLIC_SOURCE_REPOSITORIES>'
+            else:
+                shown = repr(getattr(self, f.name))
+            cells.append(f"{f.name}={shown}")
+        return f"{type(self).__name__}({', '.join(cells)})"
+
+    # A string representation of this test row, for failure messages. Every cell is !r-escaped,
+    # since the sheet is untrusted and the message reaches terminals, except a public Source URL,
+    # which is left bare so it stays a working link: validate_source_url() only passes characters
+    # that need no escaping.
     def __str__(self):
-        return (
-            f"TestRow of category {self.Category} for preferred {self.PreferredID} ({self.PreferredLabel}) with "
-            + f"query {self.QueryID} ({self.QueryLabel}) from source {self.Source} ({self.SourceURL})"
-        )
+        source_url = self.public_source_url
+        return f"TestRow of category {self.Category!r} for preferred {self.PreferredID!r} ({self.PreferredLabel!r}) " + \
+            f"with query {self.QueryID!r} ({self.QueryLabel!r}) from source {self.Source!r}" + \
+            (f" ({source_url})" if source_url else "")
+
 
     @staticmethod
     def from_data_row(row):
         return TestRow(
-            Category=row.get("Category", ""),
-            ExpectPassInNodeNorm=row.get("Passes in NodeNorm", "").strip().lower() == "y",
-            ExpectPassInNameRes=row.get("Passes in NameRes", "").strip().lower() == "y",
-            Flags=set(row.get("Flags", "").split("|")),
-            QueryLabel=row.get("Query Label", ""),
-            QueryID=row.get("Query ID", ""),
-            PreferredID=row.get("Preferred ID", ""),
-            AdditionalIDs=row.get("Additional IDs", "").split("|"),
-            PreferredLabel=row.get("Preferred Label", ""),
-            AdditionalLabels=row.get("Additional Labels", "").split("|"),
-            Conflations=set(row.get("Conflations", "").split("|")),
-            BiolinkClasses=set(row.get("Biolink Classes", "").split("|")),
-            Prefixes=set(row.get("Prefixes", "").split("|")),
-            Source=row.get("Source", ""),
-            SourceURL=row.get("Source URL", ""),
-            Notes=row.get("Notes", ""),
+            Category=row.get('Category', ''),
+            ExpectPassInNodeNorm=row.get('Passes in NodeNorm', '').strip().lower() == 'y',
+            ExpectPassInNameRes=row.get('Passes in NameRes', '').strip().lower() == 'y',
+            Flags=set(row.get('Flags', '').split('|')),
+            QueryLabel=row.get('Query Label', ''),
+            QueryID=row.get('Query ID', ''),
+            PreferredID=row.get('Preferred ID', ''),
+            AdditionalIDs=row.get('Additional IDs', '').split('|'),
+            PreferredLabel=row.get('Preferred Label', ''),
+            AdditionalLabels=row.get('Additional Labels', '').split('|'),
+            Conflations=set(row.get('Conflations', '').split('|')),
+            BiolinkClasses=row.get('Biolink Classes', '').split('|'),
+            Prefixes=[p for p in row.get('Prefixes', '').split('|') if p],
+            Source=row.get('Source', ''),
+            SourceURL=current_source_url(row.get('Source URL', '')),
+            Notes=row.get('Notes', '')
         )
-
 
 class TestStatus(Enum):
     Passed = "pass"
@@ -65,7 +137,6 @@ class TestStatus(Enum):
     # Mark as not a test despite starting with Test*.
     __test__ = False
 
-
 @dataclass
 class TestResult:
     status: TestStatus
@@ -73,3 +144,4 @@ class TestResult:
 
     # Mark as not a test despite starting with Test*.
     __test__ = False
+

@@ -54,8 +54,10 @@ testpaths = ["tests"]
 # until `uv sync` was re-run. This also lets a bare `pytest` run with no install at all.
 pythonpath = ["src"]
 timeout = 300
+# Canonical marker definitions. Every test that talks to a live service or downloads the
+# Google Sheet is unmarked, so `pytest -m unit` is the offline subset CI can run on every PR.
 markers = [
-    "unit: unit tests that do not require network access",
+    "unit: fast offline tests with no external dependencies",
 ]
 
 # Linting and formatting, with NCATSTranslator/Babel's settings so the two repositories format
@@ -85,7 +87,10 @@ unfixable = []
 # Under pytest, `src.babel_validation` still resolves (tests/__init__.py puts the repository root
 # on sys.path, where src/ counts as a namespace package), so a test using it passes. But it loads a
 # second copy of every module, with its own from_url() singletons and caches, and the same import
-# fails with "No module named 'src'" anywhere outside pytest. Banning `src` catches every form:
-# `from src.babel_validation.x import y`, `import src.babel_validation.x` and `from src import ...`.
+# fails with "No module named 'src'" anywhere outside pytest. Banning `src` catches every import
+# statement: `from src.babel_validation.x import y`, `import src.babel_validation.x` and
+# `from src import ...`. It cannot see the dotted path written as a string
+# (`monkeypatch.setattr("src.babel_validation...")`, `mock.patch(...)`,
+# `importlib.import_module(...)`); tests/unit/test_no_src_prefix.py catches those.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "src" = { msg = "Import babel_validation, not src.babel_validation (see AGENTS.md, 'Library')" }

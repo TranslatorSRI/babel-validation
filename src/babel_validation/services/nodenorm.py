@@ -3,7 +3,7 @@ Cached client for the NodeNorm ``get_normalized_nodes`` API.
 
 Caching model
 -------------
-Each response is stored under the key ``(curie, frozenset(params.items()))``.
+Each response is stored under the key ``(curie, params_key(params))``.
 Entries are never evicted automatically; call ``invalidate_curie()`` to force
 a fresh lookup for a specific identifier.
 
@@ -21,6 +21,8 @@ import time
 from typing import Protocol
 
 import requests
+
+from babel_validation.services import params_key
 
 cached_node_norms_by_url = {}
 
@@ -82,9 +84,9 @@ class CachedNodeNorm:
             raise ValueError(f"curies must be a list when calling normalize_curies({curies}, {params}) on {self}")
 
         time_started = time.time_ns()
-        params_key = frozenset(params.items())
+        key = params_key(params)
         curies_set = set(curies)
-        cached_curies = {c for c in curies_set if (c, params_key) in self.cache}
+        cached_curies = {c for c in curies_set if (c, key) in self.cache}
         curies_to_be_queried = curies_set - cached_curies
 
         # Make query.
@@ -98,7 +100,7 @@ class CachedNodeNorm:
             result = response.json()
 
             for curie in curies_to_be_queried:
-                self.cache[(curie, params_key)] = result.get(curie, None)
+                self.cache[(curie, key)] = result.get(curie, None)
 
         time_taken_sec = (time.time_ns() - time_started) / 1e9
         self.logger.info(
@@ -115,7 +117,7 @@ class CachedNodeNorm:
         # silently omit a requested CURIE, and a missing key is invisible to a
         # caller that iterates the returned dict. Every CURIE is in the cache by
         # this point, either from a previous call or from the loop above.
-        return {curie: self.cache[(curie, params_key)] for curie in curies}
+        return {curie: self.cache[(curie, key)] for curie in curies}
 
     def normalize_curie(self, curie: str, **params) -> dict | None:
         """Normalize a single *curie*, returning the NodeNorm result or ``None``.
@@ -129,7 +131,7 @@ class CachedNodeNorm:
         that silently omits a requested CURIE returns ``None`` instead of
         raising ``KeyError``.
         """
-        cache_key = (curie, frozenset(params.items()))
+        cache_key = (curie, params_key(params))
         if cache_key in self.cache:
             return self.cache[cache_key]
         return self.normalize_curies([curie], **params).get(curie)
