@@ -5,7 +5,7 @@ import pickle
 import pytest
 import yaml
 
-from babel_validation.sources.github.github_issues_test_cases import Assertion, GitHubIssueTest
+from babel_validation.sources.github.github_issues_test_cases import Assertion
 from tests.github_issues.unit._helpers import _mock_issue
 
 pytestmark = pytest.mark.unit
@@ -39,10 +39,6 @@ def test_assertion_pickles_and_builds_without_an_issue():
 def test_is_known():
     assert Assertion("resolves").is_known
     assert not Assertion("NotARealAssertion").is_known
-
-
-def test_old_name_still_works():
-    assert GitHubIssueTest is Assertion
 
 
 def test_parse_babel_tests_reads_text_as_an_issue_body_is_read(github_issues_test_cases):

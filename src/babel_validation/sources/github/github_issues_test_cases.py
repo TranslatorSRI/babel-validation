@@ -211,10 +211,6 @@ class Assertion:
         )
 
 
-# The name this class had while it held a live PyGithub Issue.
-GitHubIssueTest = Assertion
-
-
 def parse_babel_tests(text: str, *, source_id: str = "", issue_url: str = "", issue_state: str = "") -> list[Assertion]:
     """
     Extract the BabelTest assertions from a GitHub issue body, or any other Markdown text.
