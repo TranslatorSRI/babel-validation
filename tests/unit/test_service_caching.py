@@ -392,3 +392,34 @@ def test_synonyms_leaves_out_a_curie_missing_from_the_response(monkeypatch):
     assert nr.synonyms(["X:1"]) == {}
     nr.synonyms(["X:1"])
     assert recorder.call_count == 2, "a CURIE missing from the response must not be cached"
+
+
+@pytest.mark.parametrize(
+    "response, complaint",
+    [
+        (["X:1"], "returned a list, not an object of records"),
+        ({"X:1": "oops"}, "returned a str for 'X:1', not a record"),
+        ({"X:1": {"names": "x one"}}, "'names' for 'X:1' that is not a list of strings"),
+        ({"X:1": {"names": ["x one", 1]}}, "'names' for 'X:1' that is not a list of strings"),
+    ],
+)
+def test_synonyms_rejects_a_malformed_response_and_caches_nothing(monkeypatch, response, complaint):
+    """A string of names would make a caller's `in` check match substrings, not whole names."""
+    recorder = Recorder(response)
+    monkeypatch.setattr(nameres_module.requests, "post", recorder)
+    nr = CachedNameRes("https://nameres.example/")
+
+    with pytest.raises(ValueError, match=complaint):
+        nr.synonyms(["X:1"])
+    assert nr.cache == {}
+
+
+def test_invalidate_query_drops_a_curies_synonyms_record(monkeypatch):
+    recorder = Recorder(echo_synonyms)
+    monkeypatch.setattr(nameres_module.requests, "post", recorder)
+    nr = CachedNameRes("https://nameres.example/")
+
+    nr.synonyms(["X:1"])
+    nr.invalidate_query("X:1")
+    nr.synonyms(["X:1"])
+    assert recorder.call_count == 2

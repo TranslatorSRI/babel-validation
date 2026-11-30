@@ -208,6 +208,12 @@ class CachedNameRes:
         Records are cached per CURIE (``{}`` included), and only the uncached CURIEs are sent,
         in one POST. As with ``bulk_lookup()``, a CURIE missing from the response is warned
         about and left out of both the result and the cache, so use ``result.get(curie)``.
+
+        The response's shape is checked before anything is cached: it must be an object, each
+        record an object, and each record's ``names`` (when present) a list of strings. Anything
+        else raises ``ValueError`` and caches nothing. Otherwise a stray ``"names": "abc"``
+        would turn a caller's ``in`` check into a substring match, and a malformed record would
+        be handed back from the cache for the rest of the run.
         """
         if not curies:
             raise ValueError(f"curies must not be empty when calling synonyms({curies}) on {self}")
@@ -221,6 +227,7 @@ class CachedNameRes:
             response = requests.post(self.nameres_url + "synonyms", json={"preferred_curies": to_query}, timeout=30)
             response.raise_for_status()
             result = response.json()
+            self._check_synonyms_response(result)
 
             missing = set(to_query) - result.keys()
             if missing:
@@ -236,11 +243,32 @@ class CachedNameRes:
 
         return {c: self.cache[(SYNONYMS, c, key)] for c in curies if (SYNONYMS, c, key) in self.cache}
 
+    def _check_synonyms_response(self, result) -> None:
+        """Raise ValueError if a ``/synonyms`` response is not ``{curie: record}`` as documented.
+
+        The messages name only types and our own (already validated) CURIEs, never the
+        service's text, so nothing it returned reaches a log or a pytest report unescaped.
+        """
+        if not isinstance(result, dict):
+            raise ValueError(f"NameRes {self} /synonyms returned a {type(result).__name__}, not an object of records")
+        for curie, record in result.items():
+            if not isinstance(record, dict):
+                raise ValueError(
+                    f"NameRes {self} /synonyms returned a {type(record).__name__} for {curie[:100]!r}, not a record"
+                )
+            names = record.get("names")
+            if names is not None and not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
+                raise ValueError(
+                    f"NameRes {self} /synonyms returned 'names' for {curie[:100]!r} that is not a list of strings"
+                )
+
     def invalidate_query(self, query: str) -> None:
         """Remove all cached results for *query* (across every param variant and every endpoint).
 
-        The next call to ``lookup()`` or ``bulk_lookup()`` for this query will
-        issue a fresh HTTP request.
+        The next call to ``lookup()`` or ``bulk_lookup()`` for this query string, or to
+        ``synonyms()`` for it as a CURIE, will issue a fresh HTTP request. Lookup queries and
+        ``/synonyms`` CURIEs share the second slot of the cache key, so invalidating a string
+        that is both (a CURIE someone also searched for) drops both.
         """
         keys_to_delete = [k for k in self.cache if k[1] == query]
         for k in keys_to_delete:
