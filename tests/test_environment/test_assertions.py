@@ -126,6 +126,58 @@ def test_search_by_name_survives_node_without_label(nodenorm):
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
 
 
+class FakeSynonymsNameRes:
+    """Answers /synonyms for A:1 only, as NameRes answers for a clique's preferred CURIE."""
+
+    def __init__(self):
+        self.asked = []
+
+    def synonyms(self, curies):
+        self.asked.extend(curies)
+        return {c: ({"curie": "A:1", "names": ["alpha", "''alpha"]} if c == "A:1" else {}) for c in curies}
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_checks_each_synonym_exactly(nodenorm):
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "''alpha", "beta", "Alpha"]], nodenorm, nameres, 5, "test"))
+    # "Alpha" passes: the comparison is exact, so a case variant is not the synonym.
+    assert [status for status, _ in _messages(results)] == [
+        TestStatus.Failed,
+        TestStatus.Passed,
+        TestStatus.Passed,
+    ], _messages(results)
+    assert "\"''alpha\"" in results[0].message
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_asks_nameres_for_the_normalized_curie(nodenorm):
+    """NameRes answers {} for a non-preferred CURIE, which would make every synonym 'absent'."""
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["B:1", "''alpha"]], nodenorm, nameres, 5, "test"))
+    assert nameres.asked == ["A:1"]
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "normalized to 'A:1'" in results[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "curie, asks_nameres",
+    [
+        ("C:1", True),  # NodeNorm knows it, NameRes has no record: {}
+        ("D:1", False),  # NodeNorm leaves it out, so there is nothing to ask NameRes about
+    ],
+)
+def test_should_not_have_synonym_fails_rather_than_passing_on_nothing(nodenorm, curie, asks_nameres):
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([[curie, "anything"]], nodenorm, nameres, 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert bool(nameres.asked) == asks_nameres
+
+
 @pytest.mark.unit
 def test_resolves_with_type_survives_node_without_type(nodenorm):
     handler = ASSERTION_HANDLERS["resolveswithtype"]
@@ -189,7 +241,7 @@ def test_registration_rejects_a_duplicate_name():
 @pytest.mark.unit
 def test_registered_handlers_satisfy_those_rules():
     assert all(name == name.lower() for name in ASSERTION_HANDLERS)
-    assert len(ASSERTION_HANDLERS) == 8
+    assert len(ASSERTION_HANDLERS) == 9
 
 
 @pytest.mark.unit
@@ -200,12 +252,13 @@ def test_registered_handlers_satisfy_those_rules():
         ("haslabel", ["CHEBI:15365"]),  # exactly two
         ("resolveswith", ["A:1"]),  # at least two
         ("resolveswithtype", ["biolink:Gene"]),  # at least two
+        ("shouldnothavesynonym", ["A:1"]),  # at least two
     ],
 )
 def test_wrong_arity_is_rejected_without_calling_nodenorm(nodenorm, handler_name, params):
     """A params_list that can never pass must not cost a NodeNorm lookup first."""
     handler = ASSERTION_HANDLERS[handler_name]
-    if handler_name == "searchbyname":
+    if handler_name in ("searchbyname", "shouldnothavesynonym"):
         results = list(handler.test_with_nameres([params], nodenorm, None, 5, "test"))
     else:
         results = list(handler.test_with_nodenorm([params], nodenorm, "test"))

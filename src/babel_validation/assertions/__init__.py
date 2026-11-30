@@ -367,7 +367,7 @@ class NameResTest(AssertionHandler):
 
 # Registry — import submodules after base classes are defined to avoid circular imports.
 from babel_validation.assertions.common import NeededHandler  # noqa: E402
-from babel_validation.assertions.nameres import SearchByNameHandler  # noqa: E402
+from babel_validation.assertions.nameres import SearchByNameHandler, ShouldNotHaveSynonymHandler  # noqa: E402
 from babel_validation.assertions.nodenorm import (  # noqa: E402
     DoesNotResolveHandler,
     DoesNotResolveWithHandler,
@@ -411,6 +411,7 @@ ASSERTION_HANDLERS: dict[str, AssertionHandler] = _register(
         HasLabelHandler(),
         ResolvesWithTypeHandler(),
         SearchByNameHandler(),
+        ShouldNotHaveSynonymHandler(),
         NeededHandler(),
     ]
 )
