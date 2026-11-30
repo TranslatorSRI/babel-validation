@@ -54,15 +54,11 @@ def _records():
         _record(f"{GSHEET}[ci-es-gsheet:row=2]", target="ci-es"),
         # Skipped by category filter: not counted towards the pass rate.
         _record(f"{GSHEET}[dev-gsheet:row=3]", "skipped", when="setup", target="dev"),
-        _record(
-            f"{GSHEET}[ci-es-gsheet:row=3]", "skipped", when="setup", target="ci-es"
-        ),
+        _record(f"{GSHEET}[ci-es-gsheet:row=3]", "skipped", when="setup", target="ci-es"),
         # Fails in call and errors in teardown: counted once, as its worst outcome.
         _record(f"{GSHEET}[dev-gsheet:row=4]", "failed", target="dev"),
         _record(f"{GSHEET}[dev-gsheet:row=4]", "failed", when="teardown", target="dev"),
-        _record(
-            f"{GSHEET}[ci-es-gsheet:row=4]", "skipped", wasxfail=True, target="ci-es"
-        ),
+        _record(f"{GSHEET}[ci-es-gsheet:row=4]", "skipped", wasxfail=True, target="ci-es"),
         # A strict XPASS counts against the pass rate; an xfail (above) doesn't.
         _record(
             f"{GSHEET}[ci-es-gsheet:row=5]",
@@ -73,9 +69,7 @@ def _records():
         # A test name carrying a control character is printed escaped.
         _record(f"{GSHEET}[dev-gsheet:row=\x1b[2J]", target="dev"),
         _record(f"{GSHEET}[ci-es-gsheet:row=\x1b[2J]", "failed", target="ci-es"),
-        _record(
-            "tests/nameres/test_nameres_api.py::test_openapi_json[dev]", target="dev"
-        ),
+        _record("tests/nameres/test_nameres_api.py::test_openapi_json[dev]", target="dev"),
         # A parameter that looks like a target doesn't make a test per-target: only the
         # "target" property does.
         _record("tests/unit/test_babel_release.py::test_name[2026sep24-dev]"),
@@ -193,23 +187,15 @@ def test_single_target_lists_only_failures():
 
 
 def test_other_group_with_targets_and_many_files():
-    records = [
-        _record(f"tests/github_issues/test_{i}.py::test_it[dev]", target="dev")
-        for i in range(7)
-    ]
-    records.append(
-        _record(
-            "tests/github_issues/test_0.py::test_it[ci-es]", "failed", target="ci-es"
-        )
-    )
+    records = [_record(f"tests/github_issues/test_{i}.py::test_it[dev]", target="dev") for i in range(7)]
+    records.append(_record("tests/github_issues/test_0.py::test_it[ci-es]", "failed", target="ci-es"))
     # Untargeted tests that fail are named as such in the result line.
     records.append(_record("tests/unit/test_x.py::test_it", "failed"))
     lines = plain_text(render_summary(_summary(records)))
     assert lines[2] == "Result: Other ✗ ci-es, untargeted"
     assert lines[5:10] == [
         "Other",
-        "  github_issues  (test_0.py: 1, test_1.py: 1, test_2.py: 1, test_3.py: 1, "
-        "test_4.py: 1, … 2 more files)",
+        "  github_issues  (test_0.py: 1, test_1.py: 1, test_2.py: 1, test_3.py: 1, test_4.py: 1, … 2 more files)",
         "    dev    100%     7/7       ·      ·      ·  │      ·     ·",
         "    ci-es    0%     0/1       1      ·      ·  │      ·     ·",
         "  unit       0%     0/1       1      ·      ·  │      ·     ·  (test_x.py: 1)",
@@ -226,9 +212,7 @@ def _differing_records():
     ]:
         for i in range(n):
             records.append(_record(f"{GSHEET}[dev-{name}{i:02}]", target="dev"))
-            records.append(
-                _record(f"{GSHEET}[ci-es-{name}{i:02}]", target="ci-es", **ci_es)
-            )
+            records.append(_record(f"{GSHEET}[ci-es-{name}{i:02}]", target="ci-es", **ci_es))
     return records
 
 
@@ -246,9 +230,7 @@ def _differing_records():
 def test_listed_tests_are_grouped_and_capped(max_listed, listed, more_lines):
     lines = plain_text(render_summary(_summary(_differing_records()), max_listed))
     diff = lines[lines.index("Failures and differences between targets: 17") + 1 :]
-    headings = [
-        line for line in diff if line.startswith("  ") and not line.startswith("    ")
-    ]
+    headings = [line for line in diff if line.startswith("  ") and not line.startswith("    ")]
     assert headings[:3] == [
         "  passed on dev; failed on ci-es (12):",
         "  passed on dev; xfailed on ci-es (3):",
@@ -299,9 +281,7 @@ def test_failures_on_one_target_and_their_links():
         # Untargeted failures are listed too, without a target.
         _record("tests/unit/test_x.py::test_it", "failed"),
     ]
-    summary = build_summary(
-        records, ["dev"], _sections(), set(), set(), allowlist=["translatorsri/babel"]
-    )
+    summary = build_summary(records, ["dev"], _sections(), set(), set(), allowlist=["translatorsri/babel"])
     lines = plain_text(render_summary(summary))
     assert lines[lines.index("Failures: 7") :] == [
         "Failures: 7",
@@ -323,15 +303,10 @@ def test_failures_on_one_target_and_their_links():
 def test_equal_groups_follow_target_order(targets):
     # Two tests that each ran on only one target and failed there: groups of the same tier and
     # size, which are listed in --target order rather than by target name.
-    records = [
-        _record(f"{GSHEET}[{t}-gsheet:row={row}]", "failed", target=t)
-        for row, t in enumerate(targets)
-    ]
+    records = [_record(f"{GSHEET}[{t}-gsheet:row={row}]", "failed", target=t) for row, t in enumerate(targets)]
     summary = build_summary(records, targets, _sections(), set(), set())
     lines = plain_text(render_summary(summary))
-    assert [line for line in lines if line.endswith("(1):")] == [
-        f"  failed on {t} (1):" for t in targets
-    ]
+    assert [line for line in lines if line.endswith("(1):")] == [f"  failed on {t} (1):" for t in targets]
 
 
 @pytest.mark.parametrize(
