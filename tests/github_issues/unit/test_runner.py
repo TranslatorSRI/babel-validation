@@ -7,7 +7,15 @@ from the top-level ``babel_validation`` package, so these also check that public
 import pytest
 import requests
 
-from babel_validation import Assertion, IssueReport, ResultRecord, TestStatus, run_assertions, run_issue_tests
+from babel_validation import (
+    Assertion,
+    IssueReport,
+    ResultRecord,
+    TestResult,
+    TestStatus,
+    run_assertions,
+    run_issue_tests,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -104,6 +112,18 @@ def test_an_issue_that_tested_nothing_says_so_whatever_its_state(state):
     assert report.tested_nothing
     assert not report.closeable and not report.reopened
     assert not _run(state, [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=resolves()).tested_nothing
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_an_issue_whose_results_were_all_skipped_tested_nothing(state):
+    """A skip is neither a pass nor a failure, so an all-skipped issue is not closeable."""
+    report = IssueReport("org/repo#1", "https://example/1", state)
+    report.results.append(ResultRecord("Resolves", TestResult(status=TestStatus.Skipped, message="skipped")))
+    assert not report.all_passed and report.tested_nothing
+    assert not report.closeable and not report.reopened
+
+    report.results.append(ResultRecord("Resolves", TestResult(status=TestStatus.Passed, message="passed")))
+    assert report.all_passed and not report.tested_nothing
 
 
 def test_every_result_names_its_assertion_and_each_assertion_is_one_request():

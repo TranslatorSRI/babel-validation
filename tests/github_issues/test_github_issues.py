@@ -75,7 +75,7 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
     # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
     if report.tested_nothing:
         pytest.fail(
-            f"Issue {github_issue_id} ({github_issue.state}) produced no test results — check assertion configuration"
+            f"Issue {github_issue_id} ({github_issue.state}) produced no passing or failing results — check assertion configuration"
         )
 
     # For open issues: xfail so the result stays in the xfail family. Don't assert inside

@@ -86,18 +86,20 @@ class IssueReport:
 
     @property
     def all_passed(self) -> bool:
-        """True if something ran and nothing failed. Skipped results count as neither."""
-        return bool(self.results) and not self.has_failures
+        """True if something passed and nothing failed. Skipped results count as neither, so
+        an issue whose results were all skipped has not passed."""
+        return any(r.status == TestStatus.Passed for r in self.results) and not self.has_failures
 
     @property
     def tested_nothing(self) -> bool:
-        """True if no assertion produced a result, so the report says nothing about the issue.
+        """True if no assertion passed or failed, so the report says nothing about the issue.
 
         Neither ``closeable`` nor ``reopened`` can be true then, so a caller that checks only
         those would pass over it in silence. Usually a handler that yields nothing for these
-        params, or an issue whose only assertions are unknown names.
+        params, an issue whose only assertions are unknown names, or one whose every result
+        was skipped.
         """
-        return not self.results
+        return not any(r.status in (TestStatus.Passed, TestStatus.Failed) for r in self.results)
 
     @property
     def closeable(self) -> bool:

@@ -79,9 +79,9 @@ def github_issues_test_cases():
         # An outage is not the issue's bug, so it must not read as XFAIL.
         ("open", "raises", {"failed": 1}, "*ConnectionError: NodeNorm is down*"),
         # Nothing was checked, so it must not read as the expected XFAIL...
-        ("open", "empty", {"failed": 1}, "*produced no test results*"),
+        ("open", "empty", {"failed": 1}, "*produced no passing or failing results*"),
         # ...or, for a closed issue, as a pass.
-        ("closed", "empty", {"failed": 1}, "*produced no test results*"),
+        ("closed", "empty", {"failed": 1}, "*produced no passing or failing results*"),
         ("closed", "passes", {"passed": 1}, None),
     ],
 )
