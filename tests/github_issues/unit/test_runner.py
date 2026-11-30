@@ -152,13 +152,66 @@ def test_search_by_name_runs_against_nameres():
     assert report.all_passed
 
 
-def test_a_service_error_propagates_rather_than_becoming_a_result():
-    class DownNodeNorm(FakeNodeNorm):
-        def normalize_curies(self, curies, **kwargs):
-            raise requests.ConnectionError("NodeNorm is down")
+class DownNodeNorm(FakeNodeNorm):
+    """Answers for the CURIEs it was given, and is down for any other."""
 
-    with pytest.raises(requests.ConnectionError):
-        _run("open", [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=DownNodeNorm())
+    def normalize_curies(self, curies, **kwargs):
+        if any(c not in self.resolved for c in curies):
+            raise requests.ConnectionError("NodeNorm is down")
+        return super().normalize_curies(curies, **kwargs)
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_a_service_error_is_kept_as_the_error_never_as_a_result(state):
+    report = _run(state, [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=DownNodeNorm())
+    assert isinstance(report.error, requests.ConnectionError)
+    assert report.results == []
+    # Not a pass, not a failure, and not "tested nothing", which would hide the outage's cause.
+    assert not report.closeable and not report.reopened and not report.tested_nothing
+
+
+def test_results_before_an_error_are_kept():
+    report = _run(
+        "open",
+        [
+            Assertion("Resolves", [["CHEBI:15365"]]),
+            Assertion("Resolves", [["CHEBI:404"]]),
+            Assertion("NotARealAssertion", [["CHEBI:1"]]),
+        ],
+        nodenorm=DownNodeNorm({"CHEBI:15365": _node("CHEBI:15365")}),
+    )
+    assert [r.status for r in report.results] == [TestStatus.Passed]
+    assert isinstance(report.error, requests.ConnectionError)
+    # Found before anything ran, so the error did not hide it.
+    assert report.unknown_assertions == ["NotARealAssertion"]
+    assert report.all_passed and not report.closeable
+
+
+def test_one_bad_issue_does_not_stop_the_others(github_issues_test_cases, monkeypatch):
+    """Anyone who can file an issue could otherwise empty every report with one bad body."""
+    from tests.github_issues.unit._helpers import _mock_issue
+
+    malformed = _mock_issue("{{BabelTest| |CHEBI:15365}}", number=1)
+    malformed.state = "open"
+    down = _mock_issue("{{BabelTest|Resolves|CHEBI:404}}", number=2)
+    down.state = "closed"
+    good = _mock_issue("{{BabelTest|Resolves|CHEBI:15365}}", number=3)
+    good.state = "open"
+    monkeypatch.setattr(
+        github_issues_test_cases, "get_issues_with_tests", lambda repos=None: iter([malformed, down, good])
+    )
+
+    reports = run_issue_tests(
+        github_issues_test_cases,
+        nodenorm=DownNodeNorm({"CHEBI:15365": _node("CHEBI:15365")}),
+        nameres=FakeNameRes(),
+    )
+    assert [(r.issue_id, type(r.error), r.closeable) for r in reports] == [
+        ("test-org/test-repo#1", ValueError, False),
+        ("test-org/test-repo#2", requests.ConnectionError, False),
+        ("test-org/test-repo#3", type(None), True),
+    ]
+    assert "Missing assertion name" in str(reports[0].error)
 
 
 def test_run_issue_tests_reports_each_issue(github_issues_test_cases, monkeypatch):

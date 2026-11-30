@@ -70,6 +70,12 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
         pass_if_found_in_top=pass_if_found_in_top,
     )
 
+    # run_assertions keeps an exception (an outage, a bug in a handler) rather than raising it,
+    # so the results before it survive. An open issue's results go no further than the xfail
+    # summary, so raise it now; the marker's raises= lets it through as a failure.
+    if report.error is not None and report.is_open:
+        raise report.error
+
     # An issue whose assertions produced no results tested nothing, open or closed, so it
     # fails rather than passing (closed) or reading as the expected XFAIL (open). pytest.fail
     # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
@@ -111,3 +117,7 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
 
                 case _:
                     assert False, f"Unknown result from {github_issue_id}: {record.result}"
+
+    # Only now, so that the results recorded before it are reported as subtests too.
+    if report.error is not None:
+        raise report.error

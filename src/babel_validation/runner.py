@@ -9,6 +9,8 @@ pair. It owns the expectation rules:
 - An issue whose assertions produce no results **tested nothing**, whatever its state. That is
   neither a pass nor a failure, so neither rule above fires: check it separately. The pytest
   suite fails such an issue.
+- An issue that could not be parsed or run (a malformed body, a service outage) has an
+  **error**, and the results gathered before it. One such issue does not stop the others.
 
 Typical use::
 
@@ -71,6 +73,10 @@ class IssueReport:
     results: list[ResultRecord] = field(default_factory=list)
     # Assertion names that match no handler: a mistake in the issue, never a pass.
     unknown_assertions: list[str] = field(default_factory=list)
+    # Why the issue could not be parsed or run to the end, if it could not: a ValueError for a
+    # malformed body, or whatever a service or handler raised. Results gathered before it are
+    # kept. Its message may quote the issue body, so format it with !r.
+    error: Exception | None = None
 
     @property
     def is_open(self) -> bool:
@@ -97,14 +103,14 @@ class IssueReport:
         Neither ``closeable`` nor ``reopened`` can be true then, so a caller that checks only
         those would pass over it in silence. Usually a handler that yields nothing for these
         params, an issue whose only assertions are unknown names, or one whose every result
-        was skipped.
+        was skipped. False when there is an ``error``, which is the better explanation.
         """
-        return not any(r.status in (TestStatus.Passed, TestStatus.Failed) for r in self.results)
+        return self.error is None and not any(r.status in (TestStatus.Passed, TestStatus.Failed) for r in self.results)
 
     @property
     def closeable(self) -> bool:
-        """An open issue whose tests all pass, with no unknown assertion names."""
-        return self.is_open and self.all_passed and not self.unknown_assertions
+        """An open issue whose tests all pass, with no unknown assertion names or error."""
+        return self.is_open and self.all_passed and not self.unknown_assertions and self.error is None
 
     @property
     def reopened(self) -> bool:
@@ -125,17 +131,27 @@ def run_assertions(
     """Run every assertion from one issue and collect the results into an IssueReport.
 
     An unknown assertion name is recorded in ``unknown_assertions`` rather than raised, so the
-    caller decides how loudly to report it: the pytest suite fails the issue's test. An
-    exception from a service (an outage, an HTTP error) is not caught: a report built around one
-    would read as the issue's own result.
+    caller decides how loudly to report it: the pytest suite fails the issue's test.
+
+    An exception from a service (an outage, an HTTP error) or a handler stops the run and is
+    kept in ``error``, alongside the results gathered before it, rather than raised: the
+    results already in hand say something, and a caller running many issues should not lose
+    the rest to one. It never becomes a result, so it cannot read as the issue's own failure,
+    and ``closeable`` is false while there is one. The pytest suite re-raises it, after
+    recording the results.
     """
+    assertions = list(assertions)
     report = IssueReport(issue_id=issue_id, url=url, state=state)
-    for assertion in assertions:
-        if not assertion.is_known:
-            report.unknown_assertions.append(assertion.assertion)
-            continue
-        for result in assertion.run(nodenorm, nameres, pass_if_found_in_top):
-            report.results.append(ResultRecord(assertion=assertion.assertion, result=result))
+    # Before running anything, so that an error cannot hide a later unknown name.
+    report.unknown_assertions = [a.assertion for a in assertions if not a.is_known]
+    try:
+        for assertion in assertions:
+            if not assertion.is_known:
+                continue
+            for result in assertion.run(nodenorm, nameres, pass_if_found_in_top):
+                report.results.append(ResultRecord(assertion=assertion.assertion, result=result))
+    except Exception as e:
+        report.error = e
     return report
 
 
@@ -156,21 +172,34 @@ def run_issue_tests(
     :param issue_ids: specific issues ("org/repo#N"), which skips the search and with it the
         search index's lag. They must be in a repository test_cases was configured with. An
         empty list runs nothing: it is a selection of no issues, not the absence of one.
+
+    An issue whose body cannot be parsed, or whose run raises, gets a report with ``error`` set,
+    and the other issues are still run: anyone who can file an issue in a configured repository
+    could otherwise stop every report with one malformed body. Failing to find or fetch the
+    issues at all (a bad issue ID, a GitHub outage) still raises, because a partial list of
+    reports would look complete.
     """
     if issue_ids is not None:
         issues = test_cases.get_issues_by_ids(issue_ids)
     else:
         issues = test_cases.get_issues_with_tests(repos)
 
-    return [
-        run_assertions(
-            issue_id(issue),
-            issue.html_url,
-            issue.state,
-            test_cases.get_test_issues_from_issue(issue),
-            nodenorm=nodenorm,
-            nameres=nameres,
-            pass_if_found_in_top=pass_if_found_in_top,
+    reports = []
+    for issue in issues:
+        try:
+            assertions = test_cases.get_test_issues_from_issue(issue)
+        except Exception as e:
+            reports.append(IssueReport(issue_id(issue), issue.html_url, issue.state, error=e))
+            continue
+        reports.append(
+            run_assertions(
+                issue_id(issue),
+                issue.html_url,
+                issue.state,
+                assertions,
+                nodenorm=nodenorm,
+                nameres=nameres,
+                pass_if_found_in_top=pass_if_found_in_top,
+            )
         )
-        for issue in issues
-    ]
+    return reports
