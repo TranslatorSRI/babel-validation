@@ -9,6 +9,21 @@ from babel_validation.services.nameres import CachedNameRes
 from babel_validation.services.nodenorm import CachedNodeNorm
 
 
+class OpenIssueMarkerAbsorbsNothing(AssertionError):
+    """
+    Never raised: the ``raises=`` for the strict xfail on an open issue.
+
+    That marker has one job, turning an open issue whose assertions all pass into a strict
+    XPASS failure, which says the issue looks closeable. An open issue whose assertions fail
+    is reported by the imperative ``pytest.xfail()`` at the end of the test, which pytest
+    handles before it looks at the marker's ``raises=``. Without ``raises=``, a strict xfail
+    also absorbs any exception, so a NodeNorm outage, an HTTP 500 or a bug in an assertion
+    handler reported XFAIL, and every open issue went green. (Parsing the issue was never
+    absorbed: it runs before the marker is added.) Naming an exception that nothing raises
+    lets every such exception fail the test.
+    """
+
+
 def test_github_issue(request, target_info, github_issue_id, github_issue, github_issues_test_cases, subtests):
     nodenorm = CachedNodeNorm.from_url(target_info["NodeNormURL"])
     nameres = CachedNameRes.from_url(target_info["NameResURL"])
@@ -32,11 +47,13 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
         )
 
     # Open issues are assumed to fail, so we set an xfail marker (but we set it to strict so
-    # that XPASSes are reported loudly).
+    # that XPASSes are reported loudly). raises= keeps it from absorbing an outage: see
+    # OpenIssueMarkerAbsorbsNothing.
     if is_open:
         request.node.add_marker(
             pytest.mark.xfail(
                 reason=f"Issue {github_issue.html_url} is expected to fail because the issue is open.",
+                raises=OpenIssueMarkerAbsorbsNothing,
                 strict=True,
             )
         )
@@ -72,15 +89,20 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
                     case _:
                         assert False, f"Unknown result from {github_issue_id}: {result}"
 
+    # An issue whose assertions produced no results tested nothing, open or closed, so it
+    # fails rather than passing (closed) or reading as the expected XFAIL (open). pytest.fail
+    # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
+    if count_subtests == 0:
+        pytest.fail(
+            f"Issue {github_issue_id} ({github_issue.state}) produced no test results — check assertion configuration"
+        )
+
     # For open issues: xfail so the result stays in the xfail family.
     # - Some assertions failed → xfail with a count summary (expected outcome).
     # - All assertions passed  → the xfail marker added above makes this XPASS,
     #   which (strict=True) reports as a failure and signals the issue is closeable.
-    # - No assertions ran      → xfail as a configuration error.
     if is_open:
-        if count_subtests == 0:
-            pytest.xfail(f"Open issue {github_issue_id} produced no test results — check assertion configuration")
-        elif failed_messages:
+        if failed_messages:
             pct = len(failed_messages) / count_subtests
             details = "\n".join(failed_messages[:5])
             if len(failed_messages) > 5:
