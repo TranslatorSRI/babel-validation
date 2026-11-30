@@ -184,7 +184,8 @@ def run_issue_tests(
 
     :param test_cases: a configured GitHubIssuesTestCases, which holds the GitHub token and the
         repositories to search.
-    :param repos: a subset of those repositories to search; all of them by default.
+    :param repos: a subset of those repositories to search; all of them by default. Any other
+        repository raises ValueError before anything is searched.
     :param issue_ids: specific issues ("org/repo#N"), which skips the search and with it the
         search index's lag. They must be in a repository test_cases was configured with. An
         empty list runs nothing: it is a selection of no issues, not the absence of one.

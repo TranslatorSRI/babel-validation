@@ -514,10 +514,28 @@ class GitHubIssuesTestCases:
         Note: GitHub's search index has a ~60-second lag for very recent edits. For
         immediate testing of freshly-edited issues, use --issue which calls
         get_issues_by_ids() directly.
+
+        :param github_repositories: a subset of self.github_repositories; all of them by
+            default. Anything else raises ValueError, before any search: the assertions found
+            are executed, and the name goes into the search query as `repo:{name}`, where a
+            space would add qualifiers of the caller's choosing. This is the same allowlist
+            get_issues_by_ids() enforces, for the same reason.
         """
         if github_repositories is None:
             github_repositories = self.github_repositories
-        for repo_id in github_repositories:
+        elif isinstance(github_repositories, str):
+            # Iterating a str would check, and search, one character at a time.
+            raise TypeError(
+                f"github_repositories must be a list of 'org/repo' names, not the string {github_repositories!r}"
+            )
+        # Search under the configured spelling, so only checked-in text reaches the query.
+        configured = {r.lower(): r for r in self.github_repositories}
+        unconfigured = [r for r in github_repositories if not isinstance(r, str) or r.lower() not in configured]
+        if unconfigured:
+            raise ValueError(
+                f"Repositories {unconfigured!r} are not among the configured repositories {self.github_repositories!r}"
+            )
+        for repo_id in [configured[r.lower()] for r in github_repositories]:
             seen_numbers = set()
             for keyword in ["{{BabelTest", "babel_tests:"]:
                 query = f'"{keyword}" is:issue in:body repo:{repo_id}'
