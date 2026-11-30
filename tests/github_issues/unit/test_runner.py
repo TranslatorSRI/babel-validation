@@ -51,8 +51,9 @@ class FakeNameRes:
 
 
 def _run(state, assertions, *, nodenorm, nameres=None):
-    return run_assertions("org/repo#1", "https://example/1", state, assertions,
-                          nodenorm=nodenorm, nameres=nameres or FakeNameRes())
+    return run_assertions(
+        "org/repo#1", "https://example/1", state, assertions, nodenorm=nodenorm, nameres=nameres or FakeNameRes()
+    )
 
 
 def resolves():
@@ -80,8 +81,11 @@ def test_open_issue_that_fails_is_neither():
 
 
 def test_unknown_assertion_is_recorded_not_run_and_blocks_closeable():
-    report = _run("open", [Assertion("NotARealAssertion", [["CHEBI:1"]]),
-                           Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=resolves())
+    report = _run(
+        "open",
+        [Assertion("NotARealAssertion", [["CHEBI:1"]]), Assertion("Resolves", [["CHEBI:15365"]])],
+        nodenorm=resolves(),
+    )
     assert report.unknown_assertions == ["NotARealAssertion"]
     assert report.all_passed and not report.closeable
 
@@ -97,7 +101,8 @@ def test_every_result_names_its_assertion_and_each_assertion_is_one_request():
     nodenorm = FakeNodeNorm({"CHEBI:1": _node("CHEBI:1"), "CHEBI:2": _node("CHEBI:2")})
     report = _run("closed", [Assertion("Resolves", [["CHEBI:1"], ["CHEBI:2"]])], nodenorm=nodenorm)
     assert [(type(r), r.assertion, r.status) for r in report.results] == [
-        (ResultRecord, "Resolves", TestStatus.Passed)] * 2
+        (ResultRecord, "Resolves", TestStatus.Passed)
+    ] * 2
     assert len(nodenorm.requests) == 1, "the param_sets of one assertion should share a request"
 
 
@@ -109,8 +114,12 @@ def test_needed_fails_once_however_many_param_sets():
 
 def test_search_by_name_runs_against_nameres():
     nodenorm = FakeNodeNorm({"CHEBI:15377": _node("CHEBI:15377", "water")})
-    report = _run("closed", [Assertion("SearchByName", [["water", "CHEBI:15377"]])],
-                  nodenorm=nodenorm, nameres=FakeNameRes([{"curie": "CHEBI:15377"}]))
+    report = _run(
+        "closed",
+        [Assertion("SearchByName", [["water", "CHEBI:15377"]])],
+        nodenorm=nodenorm,
+        nameres=FakeNameRes([{"curie": "CHEBI:15377"}]),
+    )
     assert report.all_passed
 
 
@@ -130,8 +139,9 @@ def test_run_issue_tests_reports_each_issue(github_issues_test_cases, monkeypatc
     open_issue.state = "open"
     closed_issue = _mock_issue("{{BabelTest|Resolves|CHEBI:404}}", number=2)
     closed_issue.state = "closed"
-    monkeypatch.setattr(github_issues_test_cases, "get_issues_with_tests",
-                        lambda repos=None: iter([open_issue, closed_issue]))
+    monkeypatch.setattr(
+        github_issues_test_cases, "get_issues_with_tests", lambda repos=None: iter([open_issue, closed_issue])
+    )
 
     reports = run_issue_tests(github_issues_test_cases, nodenorm=resolves(), nameres=FakeNameRes())
     assert [(r.issue_id, r.closeable, r.reopened) for r in reports] == [
