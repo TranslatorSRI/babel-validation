@@ -6,6 +6,9 @@ pair. It owns the expectation rules:
 
 - An **open** issue is expected to fail. If its tests now all pass, it is **closeable**.
 - A **closed** issue is expected to pass. If its tests now fail, it should be **reopened**.
+- An issue whose assertions produce no results **tested nothing**, whatever its state. That is
+  neither a pass nor a failure, so neither rule above fires: check it separately. The pytest
+  suite fails such an issue.
 
 Typical use::
 
@@ -22,6 +25,8 @@ Typical use::
             print(f"{r.issue_id} now passes; consider closing it ({r.url})")
         elif r.reopened:
             print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
+        elif r.tested_nothing:
+            print(f"{r.issue_id} tested nothing: check its assertions ({r.url})")
 
 Messages in a report come from issue bodies and service responses, both untrusted: format
 them with ``!r`` before they reach a terminal or a web page (see AGENTS.md, "Untrusted Input").
@@ -83,6 +88,16 @@ class IssueReport:
     def all_passed(self) -> bool:
         """True if something ran and nothing failed. Skipped results count as neither."""
         return bool(self.results) and not self.has_failures
+
+    @property
+    def tested_nothing(self) -> bool:
+        """True if no assertion produced a result, so the report says nothing about the issue.
+
+        Neither ``closeable`` nor ``reopened`` can be true then, so a caller that checks only
+        those would pass over it in silence. Usually a handler that yields nothing for these
+        params, or an issue whose only assertions are unknown names.
+        """
+        return not self.results
 
     @property
     def closeable(self) -> bool:

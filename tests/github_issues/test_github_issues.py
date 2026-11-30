@@ -73,7 +73,7 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
     # An issue whose assertions produced no results tested nothing, open or closed, so it
     # fails rather than passing (closed) or reading as the expected XFAIL (open). pytest.fail
     # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
-    if not report.results:
+    if report.tested_nothing:
         pytest.fail(
             f"Issue {github_issue_id} ({github_issue.state}) produced no test results — check assertion configuration"
         )

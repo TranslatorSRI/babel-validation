@@ -171,6 +171,8 @@ for r in reports:
         print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
         for failure in r.failed_results:
             print(f"    {failure.assertion}: {failure.message!r}")
+    elif r.tested_nothing:
+        print(f"{r.issue_id} tested nothing: check its assertions ({r.url})")
 ```
 
 **Check a draft before posting it**, with the same parser and limits an issue body gets:

@@ -94,7 +94,16 @@ def test_nothing_ran_is_not_closeable():
     report = _run("open", [], nodenorm=FakeNodeNorm())
     assert isinstance(report, IssueReport)
     assert (report.issue_id, report.url, report.is_open) == ("org/repo#1", "https://example/1", True)
-    assert not report.closeable
+    assert report.tested_nothing and not report.closeable
+
+
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_an_issue_that_tested_nothing_says_so_whatever_its_state(state):
+    """Neither closeable nor reopened can flag it, so a caller needs tested_nothing to see it."""
+    report = _run(state, [Assertion("NotARealAssertion", [["CHEBI:1"]])], nodenorm=FakeNodeNorm())
+    assert report.tested_nothing
+    assert not report.closeable and not report.reopened
+    assert not _run(state, [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=resolves()).tested_nothing
 
 
 def test_every_result_names_its_assertion_and_each_assertion_is_one_request():
