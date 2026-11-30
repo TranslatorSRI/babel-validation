@@ -354,3 +354,41 @@ def test_from_url_returns_a_shared_instance_for_nameres(monkeypatch):
     monkeypatch.setattr(nameres_module, "cached_nameres_by_url", {})
     url = "https://nameres-singleton.example/"
     assert CachedNameRes.from_url(url) is CachedNameRes.from_url(url)
+
+
+def echo_synonyms(kwargs):
+    """A NameRes /synonyms response: a record for X:1 and an empty one for anything else."""
+    return {
+        curie: ({"curie": curie, "names": ["x one"]} if curie == "X:1" else {})
+        for curie in kwargs["json"]["preferred_curies"]
+    }
+
+
+def test_synonyms_posts_preferred_curies_and_caches_empty_records(monkeypatch):
+    recorder = Recorder(echo_synonyms)
+    monkeypatch.setattr(nameres_module.requests, "post", recorder)
+    nr = CachedNameRes("https://nameres.example/")
+
+    result = nr.synonyms(["X:1", "Y:1"])
+
+    url, kwargs = recorder.calls[0]
+    assert url == "https://nameres.example/synonyms"
+    assert kwargs["json"] == {"preferred_curies": ["X:1", "Y:1"]}
+    assert result == {"X:1": {"curie": "X:1", "names": ["x one"]}, "Y:1": {}}
+
+    # {} is NameRes's answer for a CURIE it has no clique under, so it is cached too.
+    assert nr.synonyms(["Y:1", "X:1"]) == result
+    assert recorder.call_count == 1
+
+    nr.synonyms(["X:1", "Z:1"])
+    assert recorder.calls[1][1]["json"] == {"preferred_curies": ["Z:1"]}, "cached CURIE was re-requested"
+
+
+def test_synonyms_leaves_out_a_curie_missing_from_the_response(monkeypatch):
+    recorder = Recorder({})
+    monkeypatch.setattr(nameres_module.requests, "post", recorder)
+    nr = CachedNameRes("https://nameres.example/")
+
+    assert nr.synonyms(["X:1"]) == {}
+    nr.synonyms(["X:1"])
+    assert recorder.call_count == 2, "a CURIE missing from the response must not be cached"
