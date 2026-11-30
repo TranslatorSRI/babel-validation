@@ -27,10 +27,12 @@ covering the library in `src/babel_validation/`, but others sit beside the code 
 [`./tests/github_issues/unit`](./tests/github_issues/unit/) and [`./tests/test_environment`](./tests/test_environment/).
 The marker, not the directory, is what decides whether a test is offline, so a new offline test needs
 `pytestmark = pytest.mark.unit` wherever you put it.
-They are what GitHub Actions runs on every pull request.
+They are what GitHub Actions runs on every pull request, alongside `ruff check` and `ruff format --check`.
 Everything else needs a live NodeNorm or NameRes, and is run on demand against a chosen target.
 
-To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/).
+To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) 0.4.27 or later
+(the first release that reads the `[dependency-groups]` table in `pyproject.toml`, where the test and formatting
+tools are listed; `uv self update` upgrades a standalone install).
 You can then use `uv` to run the tests. The file [`tests/targets.ini`](./tests/targets.ini) allows you to
 control which NodeNorm instance is tested. The `[DEFAULT]` section applies defaults for all the environments.
 For example, to run all the tests on the `dev` instance, you can use `--target`:

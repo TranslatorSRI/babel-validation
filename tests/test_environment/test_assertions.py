@@ -9,31 +9,42 @@ import pytest
 from babel_validation.assertions import ASSERTION_HANDLERS, NodeNormTest, _register
 from babel_validation.assertions.gen_docs import generate_readme
 from babel_validation.assertions.nodenorm import (
-    DoesNotResolveHandler, DoesNotResolveWithHandler, ResolvesHandler, ResolvesWithHandler,
+    DoesNotResolveHandler,
+    DoesNotResolveWithHandler,
+    ResolvesHandler,
+    ResolvesWithHandler,
 )
 from babel_validation.core.testrow import TestStatus
 from babel_validation.services import nodenorm as nodenorm_service
 
 
 def _node(identifier, label):
-    return {'id': {'identifier': identifier, 'label': label}, 'type': ['biolink:SmallMolecule']}
+    return {"id": {"identifier": identifier, "label": label}, "type": ["biolink:SmallMolecule"]}
 
 
 # A:1 and B:1 are equivalent; C:1 is a distinct entity; D:1 is dropped from the
 # response entirely, which is what NodeNorm does for some unknown identifiers.
 FAKE_NODENORM_DB = {
-    'A:1': _node('A:1', 'alpha'),
-    'B:1': _node('A:1', 'alpha'),
-    'C:1': _node('C:1', 'gamma'),
+    "A:1": _node("A:1", "alpha"),
+    "B:1": _node("A:1", "alpha"),
+    "C:1": _node("C:1", "gamma"),
     # NodeNorm may leave out a node's label and its types.
-    'E:1': {'id': {'identifier': 'E:1'}},
+    "E:1": {"id": {"identifier": "E:1"}},
+    "F:1": _node("F:1", "phi"),
 }
+
+# What changes when NodeNorm is asked for DrugChemical conflation: F:1 is in a group led by A:1.
+FAKE_DRUGCHEMICAL_CONFLATED = {"F:1": _node("A:1", "alpha")}
 
 
 @pytest.fixture
 def nodenorm(monkeypatch):
-    """A CachedNodeNorm backed by FAKE_NODENORM_DB, with a .post_count attribute."""
+    """A CachedNodeNorm backed by FAKE_NODENORM_DB.
+
+    Its .post_calls lists the CURIEs of each request and .post_params the other parameters.
+    """
     calls = []
+    params = []
 
     class FakeResponse:
         def __init__(self, payload):
@@ -46,12 +57,17 @@ def nodenorm(monkeypatch):
             return self._payload
 
     def fake_post(url, json=None, timeout=None):
-        calls.append(json['curies'])
-        return FakeResponse({c: FAKE_NODENORM_DB[c] for c in json['curies'] if c in FAKE_NODENORM_DB})
+        calls.append(json["curies"])
+        params.append({k: v for k, v in json.items() if k != "curies"})
+        db = FAKE_NODENORM_DB
+        if json.get("drug_chemical_conflate"):
+            db = db | FAKE_DRUGCHEMICAL_CONFLATED
+        return FakeResponse({c: db[c] for c in json["curies"] if c in db})
 
-    monkeypatch.setattr(nodenorm_service.requests, 'post', fake_post)
-    service = nodenorm_service.CachedNodeNorm('http://fake-nodenorm.example/')
+    monkeypatch.setattr(nodenorm_service.requests, "post", fake_post)
+    service = nodenorm_service.CachedNodeNorm("http://fake-nodenorm.example/")
     service.post_calls = calls
+    service.post_params = params
     return service
 
 
@@ -62,52 +78,52 @@ def _messages(results):
 @pytest.mark.unit
 def test_normalize_curies_covers_every_requested_curie(nodenorm):
     """NodeNorm omitting a CURIE must surface as None, not as a missing key."""
-    results = nodenorm.normalize_curies(['A:1', 'D:1'])
-    assert list(results) == ['A:1', 'D:1']
-    assert results['D:1'] is None
+    results = nodenorm.normalize_curies(["A:1", "D:1"])
+    assert list(results) == ["A:1", "D:1"]
+    assert results["D:1"] is None
 
 
 @pytest.mark.unit
 def test_resolves_with_fails_on_omitted_curie(nodenorm):
-    results = list(ResolvesWithHandler().test_with_nodenorm([['A:1', 'D:1']], nodenorm, 'test'))
+    results = list(ResolvesWithHandler().test_with_nodenorm([["A:1", "D:1"]], nodenorm, "test"))
     failures = [m for status, m in _messages(results) if status == TestStatus.Failed]
-    assert any('D:1' in m for m in failures), _messages(results)
+    assert any("D:1" in m for m in failures), _messages(results)
 
 
 @pytest.mark.unit
 def test_does_not_resolve_with_fails_on_omitted_curie(nodenorm):
     """The 'every CURIE must resolve' guard must see the dropped CURIE."""
-    results = list(DoesNotResolveWithHandler().test_with_nodenorm([['A:1', 'C:1', 'D:1']], nodenorm, 'test'))
+    results = list(DoesNotResolveWithHandler().test_with_nodenorm([["A:1", "C:1", "D:1"]], nodenorm, "test"))
     assert all(status == TestStatus.Failed for status, _ in _messages(results)), _messages(results)
-    assert any('D:1' in m for _, m in _messages(results))
+    assert any("D:1" in m for _, m in _messages(results))
 
 
 @pytest.mark.unit
 def test_resolves_with_blames_the_odd_curie_out(nodenorm):
     """The canonical identifier comes from the first param, so C:1 is the failure."""
-    results = list(ResolvesWithHandler().test_with_nodenorm([['A:1', 'B:1', 'C:1']], nodenorm, 'test'))
+    results = list(ResolvesWithHandler().test_with_nodenorm([["A:1", "B:1", "C:1"]], nodenorm, "test"))
     failures = [m for status, m in _messages(results) if status == TestStatus.Failed]
-    assert len(failures) == 1 and failures[0].startswith('Resolved C:1'), _messages(results)
+    assert len(failures) == 1 and failures[0].startswith("Resolved C:1"), _messages(results)
 
 
 @pytest.mark.unit
 def test_does_not_resolve_accepts_a_malformed_identifier(nodenorm):
     """A junk identifier is exactly what DoesNotResolve exists to assert about."""
-    results = list(DoesNotResolveHandler().test_with_nodenorm([['not a curie']], nodenorm, 'test'))
+    results = list(DoesNotResolveHandler().test_with_nodenorm([["not a curie"]], nodenorm, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
 
 
 @pytest.mark.unit
 def test_surrounding_whitespace_is_stripped(nodenorm):
-    results = list(ResolvesHandler().test_with_nodenorm([['  A:1  ']], nodenorm, 'test'))
+    results = list(ResolvesHandler().test_with_nodenorm([["  A:1  "]], nodenorm, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
 
 
 @pytest.mark.unit
 def test_search_by_name_validates_and_warms_before_calling_nodenorm(nodenorm):
     """The NameRes path gets the same CURIE validation as the NodeNorm path."""
-    handler = ASSERTION_HANDLERS['searchbyname']
-    results = list(handler.test_with_nameres([['water', 'not a curie']], nodenorm, None, 5, 'test'))
+    handler = ASSERTION_HANDLERS["searchbyname"]
+    results = list(handler.test_with_nameres([["water", "not a curie"]], nodenorm, None, 5, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
     assert nodenorm.post_calls == []
 
@@ -116,28 +132,137 @@ def test_search_by_name_validates_and_warms_before_calling_nodenorm(nodenorm):
 def test_search_by_name_survives_node_without_label(nodenorm):
     class FakeNameRes:
         def lookup(self, query, **params):
-            return [{'curie': 'E:1'}]
+            return [{"curie": "E:1"}]
 
-    handler = ASSERTION_HANDLERS['searchbyname']
-    results = list(handler.test_with_nameres([['something', 'E:1']], nodenorm, FakeNameRes(), 5, 'test'))
+    handler = ASSERTION_HANDLERS["searchbyname"]
+    results = list(handler.test_with_nameres([["something", "E:1"]], nodenorm, FakeNameRes(), 5, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
 
 
 @pytest.mark.unit
-def test_resolves_with_type_survives_node_without_type(nodenorm):
-    handler = ASSERTION_HANDLERS['resolveswithtype']
-    results = list(handler.test_with_nodenorm([['biolink:Gene', 'E:1']], nodenorm, 'test'))
+def test_search_by_name_normalizes_as_nameres_conflates(nodenorm):
+    """NameRes returns a DrugChemical group's leader, A:1, never the member F:1 an issue may name."""
+
+    class ConflatedNameRes:
+        def lookup(self, query, **params):
+            return [{"curie": "A:1"}]
+
+    handler = ASSERTION_HANDLERS["searchbyname"]
+    results = list(handler.test_with_nameres([["phi", "F:1"]], nodenorm, ConflatedNameRes(), 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+    # One NodeNorm request: the cache warming used the same parameters as the lookup.
+    assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+class FakeSynonymsNameRes:
+    """Answers /synonyms for A:1 only, as NameRes answers for a clique's preferred CURIE."""
+
+    def __init__(self):
+        self.asked = []
+
+    def synonyms(self, curies):
+        self.asked.extend(curies)
+        return {c: ({"curie": "A:1", "names": ["alpha", "''alpha"]} if c == "A:1" else {}) for c in curies}
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_checks_each_synonym_exactly(nodenorm):
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "''alpha", "beta", "Alpha"]], nodenorm, nameres, 5, "test"))
+    # "Alpha" passes: the comparison is exact, so a case variant is not the synonym.
+    assert [status for status, _ in _messages(results)] == [
+        TestStatus.Failed,
+        TestStatus.Passed,
+        TestStatus.Passed,
+    ], _messages(results)
+    assert "\"''alpha\"" in results[0].message
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_asks_nameres_for_the_normalized_curie(nodenorm):
+    """NameRes answers {} for a non-preferred CURIE, which would make every synonym 'absent'."""
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["B:1", "''alpha"]], nodenorm, nameres, 5, "test"))
+    assert nameres.asked == ["A:1"]
     assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
-    assert 'biolink:Gene' in results[0].message
+    assert "normalized to 'A:1'" in results[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "curie, asks_nameres",
+    [
+        ("C:1", True),  # NodeNorm knows it, NameRes has no record: {}
+        ("D:1", False),  # NodeNorm leaves it out, so there is nothing to ask NameRes about
+    ],
+)
+def test_should_not_have_synonym_fails_rather_than_passing_on_nothing(nodenorm, curie, asks_nameres):
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([[curie, "anything"]], nodenorm, nameres, 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert bool(nameres.asked) == asks_nameres
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_normalizes_as_nameres_conflates(nodenorm):
+    """NameRes keys a DrugChemical group's record on the group's leader, as conflated NodeNorm does.
+
+    Unconflated, F:1 normalizes to itself, which NameRes has no record for.
+    """
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["F:1", "beta"]], nodenorm, nameres, 5, "test"))
+    assert nameres.asked == ["A:1"]
+    assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+    # One NodeNorm request: the cache warming used the same parameters as the lookup.
+    assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_tells_a_dropped_curie_from_an_empty_record(nodenorm):
+    """A CURIE left out of the response is a NameRes fault, not 'no record'."""
+
+    class DroppingNameRes:
+        def synonyms(self, curies):
+            return {}
+
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "beta"]], nodenorm, DroppingNameRes(), 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "left 'A:1' out of its /synonyms response" in results[0].message
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_accepts_a_pipe_but_refuses_a_non_printable_synonym(nodenorm):
+    """Pins what PARAMETERS documents: '|' works from YAML, a non-breaking space never does."""
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "al|pha"], ["A:1", "al pha"]], nodenorm, nameres, 5, "test"))
+    statuses = [status for status, _ in _messages(results)]
+    assert statuses == [TestStatus.Passed, TestStatus.Failed], _messages(results)
+    assert "non-printable" in results[1].message
+    assert nameres.asked == ["A:1"], "the refused params_list must not reach NameRes"
+
+
+@pytest.mark.unit
+def test_resolves_with_type_survives_node_without_type(nodenorm):
+    handler = ASSERTION_HANDLERS["resolveswithtype"]
+    results = list(handler.test_with_nodenorm([["biolink:Gene", "E:1"]], nodenorm, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "biolink:Gene" in results[0].message
 
 
 class TempGroupingHandler(NodeNormTest):
     """Registered last, after the NameRes handlers, only by test_docs_group_handlers_*."""
-    NAME = 'tempgrouping'
-    DESCRIPTION = 'Temporary handler used to check README grouping.'
-    PARAMETERS = ''
-    WIKI_EXAMPLES = ['{{BabelTest|TempGrouping|A:1}}']
-    YAML_PARAMS = '    - A:1'
+
+    NAME = "tempgrouping"
+    DESCRIPTION = "Temporary handler used to check README grouping."
+    PARAMETERS = ""
+    WIKI_EXAMPLES = ["{{BabelTest|TempGrouping|A:1}}"]
+    YAML_PARAMS = "    - A:1"
 
 
 @pytest.mark.unit
@@ -148,67 +273,72 @@ def test_docs_group_handlers_by_service_not_registration_order():
         readme = generate_readme()
     finally:
         del ASSERTION_HANDLERS[TempGroupingHandler.NAME]
-    assert '### TempGrouping' in readme
-    assert readme.index('### TempGrouping') < readme.index('## NameRes Assertions')
+    assert "### TempGrouping" in readme
+    assert readme.index("### TempGrouping") < readme.index("## NameRes Assertions")
 
 
 @pytest.mark.unit
 def test_missing_biolink_type_placeholder_cannot_pass_for_a_real_type():
     """Nodes do carry types normally, but the stand-in must not read as one of them."""
-    assert NodeNormTest.first_type({'type': ['biolink:Gene']}) == 'biolink:Gene'
-    for typeless in ({}, {'type': []}, {'type': None}):
+    assert NodeNormTest.first_type({"type": ["biolink:Gene"]}) == "biolink:Gene"
+    for typeless in ({}, {"type": []}, {"type": None}):
         placeholder = NodeNormTest.first_type(typeless)
         assert placeholder == NodeNormTest.NO_TYPE
         # Unlike a current type (biolink:Gene) or a legacy one (chemical entity).
-        assert not placeholder.startswith('biolink:')
+        assert not placeholder.startswith("biolink:")
         assert placeholder.isupper()
 
 
 @pytest.mark.unit
 def test_registration_rejects_names_that_could_never_be_matched():
     """Assertion lookup lowercases the issue's name, so an uppercase NAME is unreachable."""
-    class UppercaseHandler(TempGroupingHandler):
-        NAME = 'Resolves'
 
-    with pytest.raises(ValueError, match='lowercase'):
+    class UppercaseHandler(TempGroupingHandler):
+        NAME = "Resolves"
+
+    with pytest.raises(ValueError, match="lowercase"):
         _register([UppercaseHandler()])
 
 
 @pytest.mark.unit
 def test_registration_rejects_a_duplicate_name():
     """A dict comprehension would silently drop one of the two handlers."""
-    with pytest.raises(ValueError, match='already registered'):
+    with pytest.raises(ValueError, match="already registered"):
         _register([TempGroupingHandler(), TempGroupingHandler()])
 
 
 @pytest.mark.unit
 def test_registered_handlers_satisfy_those_rules():
     assert all(name == name.lower() for name in ASSERTION_HANDLERS)
-    assert len(ASSERTION_HANDLERS) == 8
+    assert len(ASSERTION_HANDLERS) == 9
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize('handler_name,params', [
-    ('searchbyname', ['water', 'CHEBI:15377', 'unexpected']),  # exactly two
-    ('haslabel', ['CHEBI:15365']),                             # exactly two
-    ('resolveswith', ['A:1']),                                 # at least two
-    ('resolveswithtype', ['biolink:Gene']),                    # at least two
-])
+@pytest.mark.parametrize(
+    "handler_name,params",
+    [
+        ("searchbyname", ["water", "CHEBI:15377", "unexpected"]),  # exactly two
+        ("haslabel", ["CHEBI:15365"]),  # exactly two
+        ("resolveswith", ["A:1"]),  # at least two
+        ("resolveswithtype", ["biolink:Gene"]),  # at least two
+        ("shouldnothavesynonym", ["A:1"]),  # at least two
+    ],
+)
 def test_wrong_arity_is_rejected_without_calling_nodenorm(nodenorm, handler_name, params):
     """A params_list that can never pass must not cost a NodeNorm lookup first."""
     handler = ASSERTION_HANDLERS[handler_name]
-    if handler_name == 'searchbyname':
-        results = list(handler.test_with_nameres([params], nodenorm, None, 5, 'test'))
+    if handler_name in ("searchbyname", "shouldnothavesynonym"):
+        results = list(handler.test_with_nameres([params], nodenorm, None, 5, "test"))
     else:
-        results = list(handler.test_with_nodenorm([params], nodenorm, 'test'))
+        results = list(handler.test_with_nodenorm([params], nodenorm, "test"))
 
     assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
     assert handler.display_name() in results[0].message
-    assert nodenorm.post_calls == [], 'rejected params_list should not have been looked up'
+    assert nodenorm.post_calls == [], "rejected params_list should not have been looked up"
 
 
 @pytest.mark.unit
 def test_a_good_params_list_still_gets_warmed(nodenorm):
     """The arity guard must not stop legitimate params_lists from being pre-warmed."""
-    list(ASSERTION_HANDLERS['resolveswith'].test_with_nodenorm([['A:1', 'B:1']], nodenorm, 'test'))
-    assert nodenorm.post_calls == [['A:1', 'B:1']] or nodenorm.post_calls == [['B:1', 'A:1']]
+    list(ASSERTION_HANDLERS["resolveswith"].test_with_nodenorm([["A:1", "B:1"]], nodenorm, "test"))
+    assert nodenorm.post_calls == [["A:1", "B:1"]] or nodenorm.post_calls == [["B:1", "A:1"]]

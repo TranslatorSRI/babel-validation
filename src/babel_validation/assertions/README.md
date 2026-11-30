@@ -213,7 +213,7 @@ These assertions test the [NameRes](https://name-lookup.transltr.io/docs) servic
 
 Each params_list must have exactly two elements: a search query string and an expected CURIE. The test passes if the CURIE's normalized identifier appears within the top N results (default N=5) when NameRes looks up the search query.
 
-**Parameters:** Each params_list: the **search query string** and the **expected CURIE**. The CURIE is normalized via NodeNorm before matching.
+**Parameters:** Each params_list: the **search query string** and the **expected CURIE**. The CURIE is normalized via NodeNorm before matching, with GeneProtein and DrugChemical conflation on, as NameRes indexes its cliques.
 
 **Wiki syntax:**
 ```
@@ -226,6 +226,28 @@ babel_tests:
   SearchByName:
     - [water, CHEBI:15377]
     - [diabetes, MONDO:0005015]
+```
+
+---
+
+### ShouldNotHaveSynonym
+
+**Applies to:** NameRes
+
+Each params_list must have a CURIE followed by one or more synonyms. The CURIE is normalized via NodeNorm with GeneProtein and DrugChemical conflation on, as NameRes indexes its cliques, and each synonym passes if it is not among the names NameRes lists for that clique on `/synonyms`. The comparison is exact, including case.
+
+**Parameters:** Each params_list: a **CURIE**, then one or more **synonyms** it should not have. The CURIE need not be the preferred identifier; it is normalized via NodeNorm first, and the test fails if NameRes has no record for the result rather than passing on nothing. A synonym containing `|` must use the YAML syntax, since the wiki syntax splits on it. A synonym containing a character Python does not count as printable, such as a non-breaking space or a control character, is refused in either syntax, so such a name cannot be asserted against.
+
+**Wiki syntax:**
+```
+{{BabelTest|ShouldNotHaveSynonym|NCBIGene:828367|''cytochrome P450}}
+```
+
+**YAML syntax:**
+```yaml
+babel_tests:
+  ShouldNotHaveSynonym:
+    - [NCBIGene:828367, "''cytochrome P450"]
 ```
 
 ---
