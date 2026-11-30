@@ -95,6 +95,12 @@ class AssertionHandler:
     # and keeps a NameRes query string well inside what proxies accept.
     MAX_PARAM_LENGTH = 1000
 
+    # Extra NodeNorm parameters for normalizing this assertion's CURIEs, both when
+    # prepare_params_lists() warms the cache and in test_params_list(). A handler that
+    # sets this must pass it to its own normalize_curie() calls too, or they miss the
+    # warmed entries (the cache is keyed on parameters) and ask NodeNorm again.
+    NODENORM_PARAMS: dict = {}
+
     def passed(self, message: str) -> TestResult:
         """Build a passing TestResult. Handlers use this rather than TestResult directly."""
         return TestResult(status=TestStatus.Passed, message=message)
@@ -153,7 +159,7 @@ class AssertionHandler:
         # (normalize_curies raises ValueError on an empty list).
         curies_to_warm = list({curie for p in prepared if p.failure is None for curie in self.curie_params(p.params)})
         if curies_to_warm:
-            nodenorm.normalize_curies(curies_to_warm)
+            nodenorm.normalize_curies(curies_to_warm, **self.NODENORM_PARAMS)
 
         return prepared
 
@@ -367,7 +373,7 @@ class NameResTest(AssertionHandler):
 
 # Registry — import submodules after base classes are defined to avoid circular imports.
 from babel_validation.assertions.common import NeededHandler  # noqa: E402
-from babel_validation.assertions.nameres import SearchByNameHandler  # noqa: E402
+from babel_validation.assertions.nameres import SearchByNameHandler, ShouldNotHaveSynonymHandler  # noqa: E402
 from babel_validation.assertions.nodenorm import (  # noqa: E402
     DoesNotResolveHandler,
     DoesNotResolveWithHandler,
@@ -411,6 +417,7 @@ ASSERTION_HANDLERS: dict[str, AssertionHandler] = _register(
         HasLabelHandler(),
         ResolvesWithTypeHandler(),
         SearchByNameHandler(),
+        ShouldNotHaveSynonymHandler(),
         NeededHandler(),
     ]
 )
