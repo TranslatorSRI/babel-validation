@@ -32,13 +32,13 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
     pass_if_found_in_top = int(target_info.get("NameResXFailIfInTop", 5))
     tests = github_issues_test_cases.get_test_issues_from_issue(github_issue)
     if not tests:
-        pytest.skip(f"No tests found in issue {github_issue}")
+        pytest.skip(f"No tests found in issue {github_issue_id}")
         return
 
     is_open = github_issue.state == "open"
 
     # Unknown assertion types must fail hard, not XFAIL, and before anything is run.
-    unknown = [f"'{t.assertion}'" for t in tests if not t.is_known]
+    unknown = [repr(t.assertion) for t in tests if not t.is_known]
     if unknown:
         pytest.fail(
             f"Issue {github_issue_id} uses unknown assertion type(s): "

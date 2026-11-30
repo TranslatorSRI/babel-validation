@@ -186,7 +186,7 @@ class Assertion:
     def _get_handler(self):
         handler = ASSERTION_HANDLERS.get(self.assertion.lower())
         if handler is None:
-            raise ValueError(f"Unknown assertion type for {self}: {self.assertion}")
+            raise ValueError(f"Unknown assertion type {self.assertion!r} in issue {self.issue_id}")
         return handler
 
     def test_with_nodenorm(self, nodenorm: CachedNodeNorm) -> Iterator[TestResult]:
@@ -262,7 +262,7 @@ def parse_babel_tests(text: str, *, source_id: str = "", issue_url: str = "", is
         params = test_string.split("|")
         assertion = params[0].strip() if params else ""
         if not assertion:
-            raise ValueError(f"Missing assertion name in BabelTest in issue {source_id}: {match}")
+            raise ValueError(f"Missing assertion name in BabelTest in issue {source_id}: {match!r}")
         # Wiki syntax: params[0] is the assertion name; params[1:] form a single
         # param_set (may be empty for assertions like Needed), so param_sets is a
         # one-element list: [params[1:]].
@@ -307,12 +307,12 @@ def parse_babel_tests(text: str, *, source_id: str = "", issue_url: str = "", is
                     )
                 if original_param_sets is None:
                     raise ValueError(
-                        f"YAML block in issue {source_id}: assertion '{assertion}' has a null "
+                        f"YAML block in issue {source_id}: assertion {assertion!r} has a null "
                         f"param list — use an empty list [] or remove the entry"
                     )
-                normalized = _to_list(original_param_sets, f"YAML block in issue {source_id}: assertion '{assertion}'")
+                normalized = _to_list(original_param_sets, f"YAML block in issue {source_id}: assertion {assertion!r}")
                 param_sets = [
-                    _to_str_list(ps, f"YAML block in issue {source_id}: assertion '{assertion}' param_set")
+                    _to_str_list(ps, f"YAML block in issue {source_id}: assertion {assertion!r} param_set")
                     for ps in normalized
                 ]
                 testrows.append(
