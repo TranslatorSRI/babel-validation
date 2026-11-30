@@ -163,6 +163,26 @@ class TestUntrustedInput:
         # Present, just escaped — otherwise this would pass by not logging the text at all.
         assert any("\\x1b" in m for m in messages), messages
 
+    @pytest.mark.parametrize(
+        "body, raw, escaped",
+        [
+            # A blank assertion name: the error quotes the whole marker, params and all.
+            ("{{BabelTest| |\x1b[2JCHEBI:15365}}", "\x1b", "\\x1b"),
+            # PyYAML refuses raw C0 controls, but lets a bidi override through in a key.
+            ("```yaml\nbabel_tests:\n  Res\u202eolves:\n```", "\u202e", "\\u202e"),
+            ("```yaml\nbabel_tests:\n  Res\u202eolves: 3\n```", "\u202e", "\\u202e"),
+            ("```yaml\nbabel_tests:\n  Res\u202eolves:\n  - 3\n```", "\u202e", "\\u202e"),
+        ],
+    )
+    def test_issue_text_is_escaped_in_error_messages(self, github_issues_test_cases, body, raw, escaped):
+        """parse_babel_tests() is public, for checking drafts, so its errors reach terminals."""
+        with pytest.raises(ValueError) as excinfo:
+            github_issues_test_cases.get_test_issues_from_issue(_mock_issue(body))
+        message = str(excinfo.value)
+        assert raw not in message, message
+        # Present, just escaped — otherwise this would pass by leaving the text out.
+        assert escaped in message, message
+
     def test_str_does_not_dump_param_sets(self, github_issues_test_cases):
         """str() of a test is the `label` on every TestResult it produces, so dumping the params
         into it repeated them once per message."""

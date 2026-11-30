@@ -1,10 +1,10 @@
-import itertools
 import json
 
 import pytest
 
 from babel_validation.assertions import ASSERTION_HANDLERS
 from babel_validation.core.testrow import TestResult, TestStatus
+from babel_validation.runner import run_assertions
 from babel_validation.services.nameres import CachedNameRes
 from babel_validation.services.nodenorm import CachedNodeNorm
 
@@ -32,13 +32,13 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
     pass_if_found_in_top = int(target_info.get("NameResXFailIfInTop", 5))
     tests = github_issues_test_cases.get_test_issues_from_issue(github_issue)
     if not tests:
-        pytest.skip(f"No tests found in issue {github_issue}")
+        pytest.skip(f"No tests found in issue {github_issue_id}")
         return
 
     is_open = github_issue.state == "open"
 
-    # Unknown assertion types must fail hard, not XFAIL.
-    unknown = [f"'{t.assertion}'" for t in tests if t.assertion.lower() not in ASSERTION_HANDLERS]
+    # Unknown assertion types must fail hard, not XFAIL, and before anything is run.
+    unknown = [repr(t.assertion) for t in tests if not t.is_known]
     if unknown:
         pytest.fail(
             f"Issue {github_issue_id} uses unknown assertion type(s): "
@@ -58,56 +58,66 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
             )
         )
 
-    count_subtests = 0
-    failed_messages = []
-    for test_issue in tests:
-        results_nodenorm = test_issue.test_with_nodenorm(nodenorm)
-        results_nameres = test_issue.test_with_nameres(nodenorm, nameres, pass_if_found_in_top)
+    # The library decides what passed and what the issue's state implies (closeable,
+    # reopened); this test only maps that report onto pytest outcomes.
+    report = run_assertions(
+        github_issue_id,
+        github_issue.html_url,
+        github_issue.state,
+        tests,
+        nodenorm=nodenorm,
+        nameres=nameres,
+        pass_if_found_in_top=pass_if_found_in_top,
+    )
 
-        for result in itertools.chain(results_nodenorm, results_nameres):
-            count_subtests += 1
-
-            if is_open:
-                # Don't assert inside subtests for open issues: subtest failures
-                # don't respect the xfail marker on the parent test, so they would
-                # be reported as real failures. Collect them and xfail below instead.
-                if result.status == TestStatus.Failed:
-                    failed_messages.append(f"{github_issue_id} ({github_issue.state}): {result.message}")
-                continue
-
-            with subtests.test(msg=github_issue_id):
-                match result:
-                    case TestResult(status=TestStatus.Passed, message=message):
-                        assert True, f"{github_issue_id} ({github_issue.state}): {message}"
-
-                    case TestResult(status=TestStatus.Failed, message=message):
-                        assert False, f"{github_issue_id} ({github_issue.state}): {message}"
-
-                    case TestResult(status=TestStatus.Skipped, message=message):
-                        pytest.skip(f"{github_issue_id} ({github_issue.state}): {message}")
-
-                    case _:
-                        assert False, f"Unknown result from {github_issue_id}: {result}"
+    # run_assertions keeps an exception (an outage, a bug in a handler) rather than raising it,
+    # so the results before it survive. An open issue's results go no further than the xfail
+    # summary, so raise it now; the marker's raises= lets it through as a failure.
+    if report.error is not None and report.is_open:
+        raise report.error
 
     # An issue whose assertions produced no results tested nothing, open or closed, so it
     # fails rather than passing (closed) or reading as the expected XFAIL (open). pytest.fail
     # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
-    if count_subtests == 0:
+    if report.tested_nothing:
         pytest.fail(
-            f"Issue {github_issue_id} ({github_issue.state}) produced no test results — check assertion configuration"
+            f"Issue {github_issue_id} ({github_issue.state}) produced no passing or failing results — check assertion configuration"
         )
 
-    # For open issues: xfail so the result stays in the xfail family.
+    # For open issues: xfail so the result stays in the xfail family. Don't assert inside
+    # subtests for them: subtest failures don't respect the xfail marker on the parent test,
+    # so they would be reported as real failures.
     # - Some assertions failed → xfail with a count summary (expected outcome).
     # - All assertions passed  → the xfail marker added above makes this XPASS,
     #   which (strict=True) reports as a failure and signals the issue is closeable.
-    if is_open:
-        if failed_messages:
-            pct = len(failed_messages) / count_subtests
+    if report.is_open:
+        if report.has_failures:
+            failed_messages = [f"{github_issue_id} ({github_issue.state}): {r.message}" for r in report.failed_results]
+            pct = len(failed_messages) / len(report.results)
             details = "\n".join(failed_messages[:5])
             if len(failed_messages) > 5:
                 details += f"\n... and {len(failed_messages) - 5} more"
             pytest.xfail(
                 f"Open issue {github_issue_id} has {len(failed_messages):,} failing assertions "
-                f"out of {count_subtests:,} ({pct:.0%}):\n{details}"
+                f"out of {len(report.results):,} ({pct:.0%}):\n{details}"
             )
+        return
+
+    for record in report.results:
+        with subtests.test(msg=github_issue_id):
+            match record.result:
+                case TestResult(status=TestStatus.Passed, message=message):
+                    assert True, f"{github_issue_id} ({github_issue.state}): {message}"
+
+                case TestResult(status=TestStatus.Failed, message=message):
+                    assert False, f"{github_issue_id} ({github_issue.state}): {message}"
+
+                case TestResult(status=TestStatus.Skipped, message=message):
+                    pytest.skip(f"{github_issue_id} ({github_issue.state}): {message}")
+
+                case _:
+                    assert False, f"Unknown result from {github_issue_id}: {record.result}"
+
+    # Only now, so that the results recorded before it are reported as subtests too.
+    if report.error is not None:
+        raise report.error

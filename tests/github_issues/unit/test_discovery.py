@@ -60,6 +60,28 @@ class TestGetIssuesWithTests:
             results = list(github_issues_test_cases.get_issues_with_tests(self._REPOS))
         assert results == [mock]
 
+    @pytest.mark.parametrize(
+        "repos",
+        [
+            ["attacker/repo"],
+            ["test-org/test-repo", "attacker/repo"],
+            # A space would add search qualifiers of the caller's choosing.
+            ["test-org/test-repo is:closed repo:attacker/repo"],
+            "test-org/test-repo",
+        ],
+    )
+    def test_unconfigured_repository_is_refused_before_searching(self, github_issues_test_cases, repos):
+        with patch.object(github_issues_test_cases.github, "search_issues") as search:
+            with pytest.raises((ValueError, TypeError)):
+                list(github_issues_test_cases.get_issues_with_tests(repos))
+        search.assert_not_called()
+
+    def test_configured_repository_is_searched_under_its_configured_spelling(self, github_issues_test_cases):
+        with patch.object(github_issues_test_cases.github, "search_issues", return_value=[]) as search:
+            list(github_issues_test_cases.get_issues_with_tests(["Test-Org/Test-Repo"]))
+        assert all(call.args[0].endswith(" repo:test-org/test-repo") for call in search.call_args_list)
+        assert search.call_count == 2
+
     def test_search_false_positive_filtered(self, github_issues_test_cases):
         # GitHub returns an issue that mentions the keyword in prose (no real BabelTest block).
         mock = _mock_issue("This issue discusses babel_tests: in passing.", number=99)

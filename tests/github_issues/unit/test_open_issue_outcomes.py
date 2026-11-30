@@ -25,6 +25,11 @@ STATE = {state!r}
 class FakeAssertion:
     assertion = "resolves"
     param_sets = [["MONDO:0005015"]]
+    is_known = True
+
+    def run(self, nodenorm, nameres, pass_if_found_in_top=5):
+        yield from self.test_with_nodenorm(nodenorm)
+        yield from self.test_with_nameres(nodenorm, nameres, pass_if_found_in_top)
 
     def test_with_nodenorm(self, nodenorm):
         if BEHAVIOUR == "raises":
@@ -32,9 +37,13 @@ class FakeAssertion:
         if BEHAVIOUR == "empty":
             return []
         status = TestStatus.Passed if BEHAVIOUR == "passes" else TestStatus.Failed
+        if BEHAVIOUR == "fails_then_raises":
+            return [TestResult(status=status, message="failed before the outage")]
         return [TestResult(status=status, message=BEHAVIOUR)]
 
     def test_with_nameres(self, nodenorm, nameres, pass_if_found_in_top):
+        if BEHAVIOUR == "fails_then_raises":
+            raise requests.ConnectionError("NameRes is down")
         return []
 
 
@@ -74,10 +83,14 @@ def github_issues_test_cases():
         # An outage is not the issue's bug, so it must not read as XFAIL.
         ("open", "raises", {"failed": 1}, "*ConnectionError: NodeNorm is down*"),
         # Nothing was checked, so it must not read as the expected XFAIL...
-        ("open", "empty", {"failed": 1}, "*produced no test results*"),
+        ("open", "empty", {"failed": 1}, "*produced no passing or failing results*"),
         # ...or, for a closed issue, as a pass.
-        ("closed", "empty", {"failed": 1}, "*produced no test results*"),
+        ("closed", "empty", {"failed": 1}, "*produced no passing or failing results*"),
         ("closed", "passes", {"passed": 1}, None),
+        # An outage after a result: the result is still reported, and so is the outage.
+        ("closed", "fails_then_raises", {"failed": 2}, "*failed before the outage*"),
+        ("closed", "fails_then_raises", {"failed": 2}, "*ConnectionError: NameRes is down*"),
+        ("open", "fails_then_raises", {"failed": 1}, "*ConnectionError: NameRes is down*"),
     ],
 )
 def test_issue_outcome(pytester, state, behaviour, outcome, output):
