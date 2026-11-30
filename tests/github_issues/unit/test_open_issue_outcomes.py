@@ -11,7 +11,7 @@ pytestmark = pytest.mark.unit
 
 pytest_plugins = ["pytester"]
 
-CONFTEST = '''
+CONFTEST = """
 import pytest
 import requests
 from types import SimpleNamespace
@@ -58,7 +58,7 @@ def github_issue():
 @pytest.fixture
 def github_issues_test_cases():
     return FakeTestCases()
-'''
+"""
 
 
 @pytest.mark.parametrize(
