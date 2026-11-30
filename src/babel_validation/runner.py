@@ -152,9 +152,10 @@ def run_issue_tests(
         repositories to search.
     :param repos: a subset of those repositories to search; all of them by default.
     :param issue_ids: specific issues ("org/repo#N"), which skips the search and with it the
-        search index's lag. They must be in a repository test_cases was configured with.
+        search index's lag. They must be in a repository test_cases was configured with. An
+        empty list runs nothing: it is a selection of no issues, not the absence of one.
     """
-    if issue_ids:
+    if issue_ids is not None:
         issues = test_cases.get_issues_by_ids(issue_ids)
     else:
         issues = test_cases.get_issues_with_tests(repos)

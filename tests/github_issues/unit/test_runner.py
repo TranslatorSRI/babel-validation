@@ -157,3 +157,13 @@ def test_run_issue_tests_reports_each_issue(github_issues_test_cases, monkeypatc
         ("test-org/test-repo#1", True, False),
         ("test-org/test-repo#2", False, True),
     ]
+
+
+def test_an_empty_issue_ids_list_runs_no_issues(github_issues_test_cases, monkeypatch):
+    """A UI passing the user's selection must not turn "none selected" into "run everything"."""
+
+    def search(repos=None):
+        raise AssertionError("an empty issue_ids list fell through to the search")
+
+    monkeypatch.setattr(github_issues_test_cases, "get_issues_with_tests", search)
+    assert run_issue_tests(github_issues_test_cases, issue_ids=[], nodenorm=resolves(), nameres=FakeNameRes()) == []
