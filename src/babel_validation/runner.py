@@ -11,6 +11,8 @@ pair. It owns the expectation rules:
   suite fails such an issue.
 - An issue that could not be parsed or run (a malformed body, a service outage) has an
   **error**, and the results gathered before it. One such issue does not stop the others.
+- **needs_attention** covers everything the first two rules cannot see: an error, an unknown
+  assertion name, or nothing tested. It can be true alongside either of them.
 
 Typical use::
 
@@ -27,8 +29,11 @@ Typical use::
             print(f"{r.issue_id} now passes; consider closing it ({r.url})")
         elif r.reopened:
             print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
-        elif r.tested_nothing:
-            print(f"{r.issue_id} tested nothing: check its assertions ({r.url})")
+        if r.needs_attention:
+            print(
+                f"{r.issue_id} needs a look ({r.url}): error={r.error!r}, "
+                f"unknown assertions={r.unknown_assertions!r}, tested nothing={r.tested_nothing}"
+            )
 
 Messages in a report come from issue bodies and service responses, both untrusted: format
 them with ``!r`` before they reach a terminal or a web page (see AGENTS.md, "Untrusted Input").
@@ -106,6 +111,17 @@ class IssueReport:
         was skipped. False when there is an ``error``, which is the better explanation.
         """
         return self.error is None and not any(r.status in (TestStatus.Passed, TestStatus.Failed) for r in self.results)
+
+    @property
+    def needs_attention(self) -> bool:
+        """True if the issue or its run has a problem that no verdict covers: an ``error``, an
+        unknown assertion name, or nothing tested.
+
+        ``closeable`` and ``reopened`` see none of these: a closed issue with a misspelled
+        assertion name next to one that passes is neither, although the pytest suite fails it.
+        Check this as well as them, not instead of them.
+        """
+        return self.error is not None or bool(self.unknown_assertions) or self.tested_nothing
 
     @property
     def closeable(self) -> bool:

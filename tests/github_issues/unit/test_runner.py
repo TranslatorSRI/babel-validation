@@ -98,6 +98,26 @@ def test_unknown_assertion_is_recorded_not_run_and_blocks_closeable():
     assert report.all_passed and not report.closeable
 
 
+@pytest.mark.parametrize("state", ["open", "closed"])
+def test_an_unknown_assertion_needs_attention_even_when_the_rest_pass(state):
+    """A typo next to a passing assertion: neither closeable nor reopened, so only this flags it."""
+    report = _run(
+        state,
+        [Assertion("Resolvs", [["CHEBI:15365"]]), Assertion("Resolves", [["CHEBI:15365"]])],
+        nodenorm=resolves(),
+    )
+    assert not report.closeable and not report.reopened and not report.tested_nothing
+    assert report.needs_attention
+
+
+def test_needs_attention_covers_errors_and_empty_runs_but_not_a_clean_verdict():
+    assert _run("open", [], nodenorm=FakeNodeNorm()).needs_attention
+    assert _run("open", [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=DownNodeNorm()).needs_attention
+    for state in ("open", "closed"):
+        for nodenorm in (resolves(), FakeNodeNorm()):
+            assert not _run(state, [Assertion("Resolves", [["CHEBI:15365"]])], nodenorm=nodenorm).needs_attention
+
+
 def test_nothing_ran_is_not_closeable():
     report = _run("open", [], nodenorm=FakeNodeNorm())
     assert isinstance(report, IssueReport)

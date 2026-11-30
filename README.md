@@ -153,7 +153,7 @@ $ uv add --dev "babel-validation @ git+https://github.com/TranslatorSRI/babel-va
 ```
 
 **Run every issue's tests against a chosen NodeNorm/NameRes pair**, and see which issues look
-closeable or due to be reopened:
+closeable, due to be reopened, or in need of a look:
 
 ```python
 from babel_validation import CachedNameRes, CachedNodeNorm, GitHubIssuesTestCases, run_issue_tests
@@ -171,8 +171,11 @@ for r in reports:
         print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
         for failure in r.failed_results:
             print(f"    {failure.assertion}: {failure.message!r}")
-    elif r.tested_nothing:
-        print(f"{r.issue_id} tested nothing: check its assertions ({r.url})")
+    if r.needs_attention:
+        print(
+            f"{r.issue_id} needs a look ({r.url}): error={r.error!r}, "
+            f"unknown assertions={r.unknown_assertions!r}, tested nothing={r.tested_nothing}"
+        )
 ```
 
 **Check a draft before posting it**, with the same parser and limits an issue body gets:
