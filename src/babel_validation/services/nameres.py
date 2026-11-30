@@ -52,8 +52,8 @@ from babel_validation.services import params_key
 cached_nameres_by_url = {}
 
 # The first element of every cache key, recording which endpoint produced the entry.
-LOOKUP = 'lookup'
-BULK_LOOKUP = 'bulk-lookup'
+LOOKUP = "lookup"
+BULK_LOOKUP = "bulk-lookup"
 
 
 class NameResService(Protocol):
@@ -81,7 +81,7 @@ class CachedNameRes:
         return f"CachedNameRes({self.nameres_url})"
 
     @staticmethod
-    def from_url(nameres_url: str) -> 'CachedNameRes':
+    def from_url(nameres_url: str) -> "CachedNameRes":
         """Return the singleton ``CachedNameRes`` for *nameres_url*.
 
         The singleton ensures that cache entries accumulated during one part of
@@ -128,7 +128,7 @@ class CachedNameRes:
         result = {}
         if queries_to_be_queried:
             api_params = dict(params)
-            api_params['strings'] = list(queries_to_be_queried)
+            api_params["strings"] = list(queries_to_be_queried)
 
             self.logger.debug("Called NameRes %s with params %s", self, api_params)
             response = requests.post(self.nameres_url + "bulk-lookup", json=api_params, timeout=30)
@@ -140,17 +140,28 @@ class CachedNameRes:
             # None, which would be handed back forever as if it were a list of hits.
             missing = queries_to_be_queried - result.keys()
             if missing:
-                self.logger.warning("NameRes %s returned no result for %d of %d strings, e.g. %r; not caching them",
-                                    self, len(missing), len(queries_to_be_queried), sorted(missing)[0][:100])
+                self.logger.warning(
+                    "NameRes %s returned no result for %d of %d strings, e.g. %r; not caching them",
+                    self,
+                    len(missing),
+                    len(queries_to_be_queried),
+                    sorted(missing)[0][:100],
+                )
             for query in queries_to_be_queried - missing:
                 self.cache[(BULK_LOOKUP, query, key)] = result[query]
 
         for query in cached_queries:
             result[query] = self.cache[(BULK_LOOKUP, query, key)]
 
-        time_taken_sec = (time.time_ns() - time_started) / 1E9
-        self.logger.info("Looked up %d queries (with %d cached) with params %s on %s in %.3fs",
-                         len(queries_to_be_queried), len(cached_queries), params, self, time_taken_sec)
+        time_taken_sec = (time.time_ns() - time_started) / 1e9
+        self.logger.info(
+            "Looked up %d queries (with %d cached) with params %s on %s in %.3fs",
+            len(queries_to_be_queried),
+            len(cached_queries),
+            params,
+            self,
+            time_taken_sec,
+        )
 
         return result
 
@@ -172,7 +183,7 @@ class CachedNameRes:
             return self.cache[cache_key]
 
         api_params = dict(params)
-        api_params['string'] = query
+        api_params["string"] = query
         self.logger.debug("Querying NameRes with params %s", api_params)
 
         response = requests.post(self.nameres_url + "lookup", params=api_params, timeout=30)

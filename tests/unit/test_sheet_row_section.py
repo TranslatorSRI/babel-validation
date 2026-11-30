@@ -39,9 +39,7 @@ def test_sheet_row_section():
 )
 def test_sheet_row_section_hides_source_urls_off_the_allowlist(url):
     # The section reaches public Actions logs, and the Source URL is free text in the sheet.
-    section = sheet_row_section(
-        [("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"]
-    )
+    section = sheet_row_section([("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"])
     assert url not in section
     assert "Source URL:  (none that links" in section
 
@@ -51,17 +49,13 @@ def test_sheet_row_section_prints_an_allowlisted_url_whole():
     # printed as it is: cut at 200, or wrapped in quotes a terminal may take into the link, it
     # would no longer open the page.
     url = "https://github.com/NCATSTranslator/Babel/issues/1#issuecomment-" + "1" * 300
-    section = sheet_row_section(
-        [("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"]
-    )
+    section = sheet_row_section([("category", "Unit Tests"), ("source_url", url)], ["ncatstranslator/babel"])
     assert f"Source URL:  {url}\n" in section
 
 
 def test_sheet_row_section_hides_every_source_url_without_an_allowlist():
     url = "https://github.com/NCATSTranslator/Babel/issues/1"
-    assert url not in sheet_row_section(
-        [("category", "Unit Tests"), ("source_url", url)]
-    )
+    assert url not in sheet_row_section([("category", "Unit Tests"), ("source_url", url)])
 
 
 def test_sheet_row_section_only_for_sheet_tests():
@@ -71,9 +65,7 @@ def test_sheet_row_section_only_for_sheet_tests():
 
 def test_sheet_row_section_escapes_and_truncates_cells():
     # Sheet cells are untrusted and the section reaches terminals and public logs.
-    section = sheet_row_section(
-        [("category", "\x1b[2J‮evil"), ("source", "x" * 10_000)]
-    )
+    section = sheet_row_section([("category", "\x1b[2J‮evil"), ("source", "x" * 10_000)])
     assert "\x1b" not in section and "‮" not in section
     assert "'\\x1b[2J\\u202eevil'" in section
     assert max(len(line) for line in section.splitlines()) <= 213
@@ -119,9 +111,7 @@ def test_makereport_adds_the_section_only_to_real_failures(tmp_path, monkeypatch
     # because a conftest registers after pytest's own plugins (`tryfirst` would keep it there);
     # `trylast`, or a change in how pluggy orders wrappers, would put it inside the skipping
     # plugin, and a strict XPASS would then lose its section.
-    (tmp_path / "conftest.py").write_text(
-        "from tests.conftest import pytest_runtest_makereport\n"
-    )
+    (tmp_path / "conftest.py").write_text("from tests.conftest import pytest_runtest_makereport\n")
     (tmp_path / "test_inner.py").write_text(INNER_TESTS)
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
@@ -158,9 +148,7 @@ def _config(rootpath):
 
 
 def test_repositories_allowlist_reads_targets_ini_once(tmp_path):
-    (tmp_path / "targets.ini").write_text(
-        "[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n    Org/Repo\n"
-    )
+    (tmp_path / "targets.ini").write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n    Org/Repo\n")
     config = _config(tmp_path)
     assert _repositories_allowlist(config) == ["ncatstranslator/babel", "org/repo"]
     # Read once per process: the sheet tests ask for it on every row.

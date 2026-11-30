@@ -33,13 +33,7 @@ def test_no_src_prefixed_module_paths():
     offenders = [
         f"{path.relative_to(REPO_ROOT)}:{lineno}: {line.strip()!r}"
         for path in python_files()
-        for lineno, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), start=1
-        )
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
         if SRC_PREFIX.search(line)
     ]
-    assert (
-        not offenders
-    ), "Name the module babel_validation, not with a src. prefix:\n" + "\n".join(
-        offenders
-    )
+    assert not offenders, "Name the module babel_validation, not with a src. prefix:\n" + "\n".join(offenders)

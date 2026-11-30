@@ -64,9 +64,7 @@ def test_sheet_row_source_url_passes_the_allowlist():
     assert validate_source_url(old, allowlist) is None
 
     row = TestRow.from_data_row({"Source URL": old})
-    assert row.SourceURL == (
-        "https://github.com/NCATSTranslator/NodeNormalization/issues/85"
-    )
+    assert row.SourceURL == ("https://github.com/NCATSTranslator/NodeNormalization/issues/85")
     assert validate_source_url(row.SourceURL, allowlist) == row.SourceURL
 
 
