@@ -342,7 +342,7 @@ class TestGetOpenAPI(FetchesJSON):
             document,
         )
         get_openapi(self.TARGET, "NodeNormURL", "NodeNormOpenAPIPath")
-        assert calls == [service_checks.STATUS_TIMEOUT_SECONDS]
+        assert calls == [service_checks.OPENAPI_TIMEOUT_SECONDS]
 
 
 class TestNodeNormVersion(FetchesJSON):
