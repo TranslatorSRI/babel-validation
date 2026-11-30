@@ -17,8 +17,9 @@ class OpenIssueMarkerAbsorbsNothing(AssertionError):
     XPASS failure, which says the issue looks closeable. An open issue whose assertions fail
     is reported by the imperative ``pytest.xfail()`` at the end of the test, which pytest
     handles before it looks at the marker's ``raises=``. Without ``raises=``, a strict xfail
-    also absorbs any exception, so a NodeNorm outage, an HTTP 500 or a bug in our own parsing
-    reported XFAIL, and every open issue went green. Naming an exception that nothing raises
+    also absorbs any exception, so a NodeNorm outage, an HTTP 500 or a bug in an assertion
+    handler reported XFAIL, and every open issue went green. (Parsing the issue was never
+    absorbed: it runs before the marker is added.) Naming an exception that nothing raises
     lets every such exception fail the test.
     """
 
