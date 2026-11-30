@@ -328,8 +328,18 @@ class NodeNormTest(AssertionHandler):
 class NameResTest(AssertionHandler):
     """Base class for assertions that test NameRes.
 
-    Subclasses implement test_params_list() instead of test_with_nameres().
+    Subclasses implement test_params_list() instead of test_with_nameres(), and pass
+    NODENORM_PARAMS to every normalize_curie() call there.
     """
+
+    # NameRes loads Babel's conflated synonym files, which merge each GeneProtein and
+    # DrugChemical group into one record keyed on the group's first identifier, and that is
+    # the identifier NodeNorm returns with both conflations on. So /lookup returns, and
+    # /synonyms is keyed on, the conflated identifier. NodeNorm's own default leaves
+    # DrugChemical off: CHEBI:31690 (imatinib mesylate) normalized to itself, which /synonyms
+    # answers {} for and /lookup never returns, while its names are under CHEBI:45783 (on
+    # every NameRes target, Solr and Elasticsearch, in 2026-11).
+    NODENORM_PARAMS = {"conflate": True, "drug_chemical_conflate": True}
 
     def test_with_nameres(
         self,

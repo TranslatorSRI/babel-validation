@@ -139,6 +139,21 @@ def test_search_by_name_survives_node_without_label(nodenorm):
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
 
 
+@pytest.mark.unit
+def test_search_by_name_normalizes_as_nameres_conflates(nodenorm):
+    """NameRes returns a DrugChemical group's leader, A:1, never the member F:1 an issue may name."""
+
+    class ConflatedNameRes:
+        def lookup(self, query, **params):
+            return [{"curie": "A:1"}]
+
+    handler = ASSERTION_HANDLERS["searchbyname"]
+    results = list(handler.test_with_nameres([["phi", "F:1"]], nodenorm, ConflatedNameRes(), 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+    # One NodeNorm request: the cache warming used the same parameters as the lookup.
+    assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
 class FakeSynonymsNameRes:
     """Answers /synonyms for A:1 only, as NameRes answers for a clique's preferred CURIE."""
 

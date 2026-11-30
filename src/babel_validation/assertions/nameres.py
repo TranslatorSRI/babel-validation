@@ -19,7 +19,8 @@ class SearchByNameHandler(NameResTest):
     )
     PARAMETERS = (
         "Each params_list: the **search query string** and the **expected CURIE**. "
-        "The CURIE is normalized via NodeNorm before matching."
+        "The CURIE is normalized via NodeNorm before matching, with GeneProtein and "
+        "DrugChemical conflation on, as NameRes indexes its cliques."
     )
     WIKI_EXAMPLES = ["{{BabelTest|SearchByName|water|CHEBI:15377}}"]
     YAML_PARAMS = "    - [water, CHEBI:15377]\n    - [diabetes, MONDO:0005015]"
@@ -39,7 +40,7 @@ class SearchByNameHandler(NameResTest):
         label: str = "",
     ) -> Iterator[TestResult]:
         [search_query, expected_curie_from_test] = params
-        expected_curie_result = nodenorm.normalize_curie(expected_curie_from_test)
+        expected_curie_result = nodenorm.normalize_curie(expected_curie_from_test, **self.NODENORM_PARAMS)
         if not expected_curie_result:
             yield self.failed(f"Unable to normalize CURIE {expected_curie_from_test} in {label}")
             return
@@ -98,14 +99,6 @@ class ShouldNotHaveSynonymHandler(NameResTest):
     YAML_PARAMS = "    - [NCBIGene:828367, \"''cytochrome P450\"]"
 
     MIN_PARAMS = 2  # [CURIE, synonym, ...]
-
-    # NameRes loads Babel's conflated synonym files, which merge each GeneProtein and
-    # DrugChemical group into one record keyed on the group's first identifier, and that is
-    # the identifier NodeNorm returns with both conflations on. NodeNorm's own default leaves
-    # DrugChemical off, so e.g. CHEBI:31690 (imatinib mesylate) normalized to itself, which
-    # /synonyms answers {} for, while its names are under CHEBI:45783 (checked on dev in
-    # 2026-11).
-    NODENORM_PARAMS = {"conflate": True, "drug_chemical_conflate": True}
 
     def curie_params(self, params: ParamsList) -> ParamsList:
         # Only the first param is a CURIE; the rest are synonyms, which are free text.
