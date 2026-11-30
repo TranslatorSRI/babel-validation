@@ -88,15 +88,20 @@ def test_github_issue(request, target_info, github_issue_id, github_issue, githu
                     case _:
                         assert False, f"Unknown result from {github_issue_id}: {result}"
 
+    # An issue whose assertions produced no results tested nothing, open or closed, so it
+    # fails rather than passing (closed) or reading as the expected XFAIL (open). pytest.fail
+    # raises Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
+    if count_subtests == 0:
+        pytest.fail(
+            f"Issue {github_issue_id} ({github_issue.state}) produced no test results — check assertion configuration"
+        )
+
     # For open issues: xfail so the result stays in the xfail family.
     # - Some assertions failed → xfail with a count summary (expected outcome).
     # - All assertions passed  → the xfail marker added above makes this XPASS,
     #   which (strict=True) reports as a failure and signals the issue is closeable.
-    # - No assertions ran      → xfail as a configuration error.
     if is_open:
-        if count_subtests == 0:
-            pytest.xfail(f"Open issue {github_issue_id} produced no test results — check assertion configuration")
-        elif failed_messages:
+        if failed_messages:
             pct = len(failed_messages) / count_subtests
             details = "\n".join(failed_messages[:5])
             if len(failed_messages) > 5:
