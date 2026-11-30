@@ -30,13 +30,21 @@ FAKE_NODENORM_DB = {
     "C:1": _node("C:1", "gamma"),
     # NodeNorm may leave out a node's label and its types.
     "E:1": {"id": {"identifier": "E:1"}},
+    "F:1": _node("F:1", "phi"),
 }
+
+# What changes when NodeNorm is asked for DrugChemical conflation: F:1 is in a group led by A:1.
+FAKE_DRUGCHEMICAL_CONFLATED = {"F:1": _node("A:1", "alpha")}
 
 
 @pytest.fixture
 def nodenorm(monkeypatch):
-    """A CachedNodeNorm backed by FAKE_NODENORM_DB, with a .post_count attribute."""
+    """A CachedNodeNorm backed by FAKE_NODENORM_DB.
+
+    Its .post_calls lists the CURIEs of each request and .post_params the other parameters.
+    """
     calls = []
+    params = []
 
     class FakeResponse:
         def __init__(self, payload):
@@ -50,11 +58,16 @@ def nodenorm(monkeypatch):
 
     def fake_post(url, json=None, timeout=None):
         calls.append(json["curies"])
-        return FakeResponse({c: FAKE_NODENORM_DB[c] for c in json["curies"] if c in FAKE_NODENORM_DB})
+        params.append({k: v for k, v in json.items() if k != "curies"})
+        db = FAKE_NODENORM_DB
+        if json.get("drug_chemical_conflate"):
+            db = db | FAKE_DRUGCHEMICAL_CONFLATED
+        return FakeResponse({c: db[c] for c in json["curies"] if c in db})
 
     monkeypatch.setattr(nodenorm_service.requests, "post", fake_post)
     service = nodenorm_service.CachedNodeNorm("http://fake-nodenorm.example/")
     service.post_calls = calls
+    service.post_params = params
     return service
 
 
@@ -176,6 +189,47 @@ def test_should_not_have_synonym_fails_rather_than_passing_on_nothing(nodenorm, 
     results = list(handler.test_with_nameres([[curie, "anything"]], nodenorm, nameres, 5, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
     assert bool(nameres.asked) == asks_nameres
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_normalizes_as_nameres_conflates(nodenorm):
+    """NameRes keys a DrugChemical group's record on the group's leader, as conflated NodeNorm does.
+
+    Unconflated, F:1 normalizes to itself, which NameRes has no record for.
+    """
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["F:1", "beta"]], nodenorm, nameres, 5, "test"))
+    assert nameres.asked == ["A:1"]
+    assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+    # One NodeNorm request: the cache warming used the same parameters as the lookup.
+    assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_tells_a_dropped_curie_from_an_empty_record(nodenorm):
+    """A CURIE left out of the response is a NameRes fault, not 'no record'."""
+
+    class DroppingNameRes:
+        def synonyms(self, curies):
+            return {}
+
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "beta"]], nodenorm, DroppingNameRes(), 5, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "left 'A:1' out of its /synonyms response" in results[0].message
+
+
+@pytest.mark.unit
+def test_should_not_have_synonym_accepts_a_pipe_but_refuses_a_non_printable_synonym(nodenorm):
+    """Pins what PARAMETERS documents: '|' works from YAML, a non-breaking space never does."""
+    nameres = FakeSynonymsNameRes()
+    handler = ASSERTION_HANDLERS["shouldnothavesynonym"]
+    results = list(handler.test_with_nameres([["A:1", "al|pha"], ["A:1", "al pha"]], nodenorm, nameres, 5, "test"))
+    statuses = [status for status, _ in _messages(results)]
+    assert statuses == [TestStatus.Passed, TestStatus.Failed], _messages(results)
+    assert "non-printable" in results[1].message
+    assert nameres.asked == ["A:1"], "the refused params_list must not reach NameRes"
 
 
 @pytest.mark.unit

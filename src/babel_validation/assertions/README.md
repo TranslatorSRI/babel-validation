@@ -234,9 +234,9 @@ babel_tests:
 
 **Applies to:** NameRes
 
-Each params_list must have a CURIE followed by one or more synonyms. The CURIE is normalized via NodeNorm, and each synonym passes if it is not among the names NameRes lists for that clique on `/synonyms`. The comparison is exact, including case.
+Each params_list must have a CURIE followed by one or more synonyms. The CURIE is normalized via NodeNorm with GeneProtein and DrugChemical conflation on, as NameRes indexes its cliques, and each synonym passes if it is not among the names NameRes lists for that clique on `/synonyms`. The comparison is exact, including case.
 
-**Parameters:** Each params_list: a **CURIE**, then one or more **synonyms** it should not have. The CURIE need not be the preferred identifier; it is normalized via NodeNorm first, and the test fails if NameRes has no record for the result rather than passing on nothing.
+**Parameters:** Each params_list: a **CURIE**, then one or more **synonyms** it should not have. The CURIE need not be the preferred identifier; it is normalized via NodeNorm first, and the test fails if NameRes has no record for the result rather than passing on nothing. A synonym containing `|` must use the YAML syntax, since the wiki syntax splits on it. A synonym containing a character Python does not count as printable, such as a non-breaking space or a control character, is refused in either syntax, so such a name cannot be asserted against.
 
 **Wiki syntax:**
 ```
