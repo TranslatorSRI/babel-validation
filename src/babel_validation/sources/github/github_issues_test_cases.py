@@ -23,8 +23,10 @@ param_sets  — The full list of param_sets for one assertion in one issue.
                         ["MONDO:0005015", "DOID:9351"]]
 """
 
+import configparser
 import itertools
 import logging
+import os
 import re
 from collections.abc import Iterator
 
@@ -32,6 +34,7 @@ import yaml
 from github import Auth, Github, Issue
 
 from babel_validation.assertions import ASSERTION_HANDLERS
+from babel_validation.core import _load_dotenv_once
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nameres import CachedNameRes
 from babel_validation.services.nodenorm import CachedNodeNorm
@@ -323,6 +326,60 @@ def parse_babel_tests(text: str, *, source_id: str = "", issue_url: str = "", is
     return testrows
 
 
+# A body that carries an assertion contains one of these, so these are what we search for.
+SEARCH_KEYWORDS = ("{{BabelTest", "babel_tests:")
+# Every GitHub issue search must name one of these. For some tokens GitHub accepts no other
+# query: REST answers 422 "Query must include 'is:issue' or 'is:pull-request'", and GraphQL
+# answers with no results and no error. Seen on 2026-12-01 with a token limited to public
+# repositories, while the token from `gh auth token` needed neither, so a search tested only
+# with that one passes.
+SEARCH_KINDS = ("is:issue", "is:pull-request")
+
+
+def search_query(keyword: str, kind: str, repository: str) -> str:
+    """The GitHub search for issues (or pull requests) in `repository` whose body mentions `keyword`."""
+    if kind not in SEARCH_KINDS:
+        raise ValueError(f"kind must be one of {SEARCH_KINDS!r}, not {kind!r}")
+    return f'"{keyword}" {kind} in:body repo:{repository}'
+
+
+def github_token() -> str | None:
+    """
+    GITHUB_TOKEN, from the environment or .env, or None if it is unset or empty.
+
+    The one lookup the harness and the tools share, so a run cannot use one token for one part
+    and another for the rest. There is deliberately no fallback to `gh auth token`: GitHub treats
+    tokens differently (see SEARCH_KINDS), and a fallback would let a local run use a broader
+    token than CI does and pass where CI fails. `GITHUB_TOKEN=` set but empty in the shell is how
+    AGENTS.md says to test the no-token path; .env cannot override it.
+    """
+    _load_dotenv_once()
+    return os.environ.get("GITHUB_TOKEN") or None
+
+
+def read_repositories(targets_ini_path) -> list[str]:
+    """The checked-in `Repositories` list from targets.ini, in its configured spelling."""
+    config = configparser.ConfigParser()
+    config.read(targets_ini_path, encoding="utf8")
+    return [line.strip() for line in config["DEFAULT"]["Repositories"].splitlines() if line.strip()]
+
+
+def body_has_tests(text: str | None) -> bool:
+    """Whether a body carries BabelTest syntax: a quick regex check, before anything parses it."""
+    return bool(text) and bool(
+        GitHubIssuesTestCases._BABELTEST_RE.search(text) or GitHubIssuesTestCases._BABELTEST_YAML_RE.search(text)
+    )
+
+
+def assertion_texts_in(text: str | None) -> list[str]:
+    """The raw text of each assertion in a body, wiki syntax first, as parse_babel_tests orders them."""
+    if not text:
+        return []
+    return [m.group(0) for m in GitHubIssuesTestCases._BABELTEST_RE.finditer(text)] + [
+        m.group(0) for m in GitHubIssuesTestCases._BABELTEST_YAML_RE.finditer(text)
+    ]
+
+
 class GitHubIssuesTestCases:
     """
     The idea here is to allow test cases to be efficiently embedded within GitHub issues, to test them
@@ -435,7 +492,7 @@ class GitHubIssuesTestCases:
             # search returned, so raising here would abort the whole run for one bad issue.
             # Saying yes routes it to get_test_issues_from_issue(), where it fails on its own.
             return True
-        return bool(self._BABELTEST_RE.search(issue.body) or self._BABELTEST_YAML_RE.search(issue.body))
+        return body_has_tests(issue.body)
 
     def get_issues_by_ids(self, issue_ids: list[str]) -> list[Issue.Issue]:
         """
@@ -533,8 +590,8 @@ class GitHubIssuesTestCases:
             )
         for repo_id in [configured[r.lower()] for r in github_repositories]:
             seen_numbers = set()
-            for keyword in ["{{BabelTest", "babel_tests:"]:
-                query = f'"{keyword}" is:issue in:body repo:{repo_id}'
+            for keyword in SEARCH_KEYWORDS:
+                query = search_query(keyword, "is:issue", repo_id)
                 self.logger.info("Searching GitHub issues with query: %s", query)
                 for issue in self.github.search_issues(query):
                     if issue.number not in seen_numbers:

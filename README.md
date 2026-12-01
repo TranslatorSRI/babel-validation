@@ -141,6 +141,25 @@ resets every 60 seconds, so its counter is often back at zero by the time you lo
 $ curl -s -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit
 ```
 
+#### Who wrote each assertion
+
+An issue's author is whoever reported the problem; who turned the report into a test is in the
+issue's edit history. `assertion_authors` reads that history for every issue and pull request
+that carries an assertion, and writes one JSON record for each: who opened it, who first put an
+assertion in it and when, and, where the assertion was added later, the report as it stood
+before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
+reports would be measured against.
+
+```shell
+$ uv run python -m babel_validation.tools.assertion_authors \
+    --targets-ini tests/targets.ini --out data/assertion-authors/assertion-authors.json
+```
+
+It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
+is gitignored. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
+do and do not mean.
+
 ## Use as a library
 
 Other repositories can install `babel_validation` to run the BabelTest assertions written in
