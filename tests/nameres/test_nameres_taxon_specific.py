@@ -45,6 +45,17 @@ class OnlyTaxaDropsConceptsWithNoTaxa(AssertionError):
     """
 
 
+class DiabetesTaggedWithOtherTaxa(AssertionError):
+    """
+    Raised only when only_taxa drops MONDO:0005015 because Babel tagged it with taxa that leave out the species asked
+    for (https://github.com/NCATSTranslator/Babel/issues/1168).
+
+    The mouse test is a strict xfail for this class rather than AssertionError (see expect_known_bugs()), so a NameRes
+    that is down, an only_taxa that drops every concept with no taxa, or a MONDO:0005015 dropped for any other reason
+    fails the test as it would anywhere else, instead of reading as the bug we expected.
+    """
+
+
 def parse_nameres_version(nameres_version):
     """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
     match = NAMERES_VERSION_RE.match(nameres_version) if isinstance(nameres_version, str) else None
@@ -62,7 +73,7 @@ CONCEPTS_WITH_NO_TAXA_DROPPED = (
     'https://github.com/NCATSTranslator/NameResolution/issues/193',
 )
 DIABETES_TAGGED_HUMAN_ONLY = (
-    AssertionError,
+    DiabetesTaggedWithOtherTaxa,
     'Babel tags MONDO:0005015 as human-only: https://github.com/NCATSTranslator/Babel/issues/1168',
 )
 
@@ -291,6 +302,17 @@ def test_taxon_specific_diabetes_with_only_taxa_for_another_species(request, tar
     expect_known_bugs(request, target_info, DIABETES_TAGGED_HUMAN_ONLY)
     require_taxon_specific(target_info)
 
-    curies = [result['curie'] for result in lookup_diabetes_with_only_taxa(target_info, MOUSE)]
+    results = lookup_diabetes_with_only_taxa(target_info, MOUSE)
+    if DIABETES_MELLITUS in [result['curie'] for result in results]:
+        return
 
-    assert DIABETES_MELLITUS in curies
+    # Babel#1168's signature: MONDO:0005015 is tagged with taxa, and mouse is not among them.
+    unfiltered = [result for result in lookup_diabetes(target_info) if result['curie'] == DIABETES_MELLITUS]
+    assert unfiltered, f"{DIABETES_MELLITUS} is missing even without only_taxa"
+    taxa = unfiltered[0].get('taxa')
+    assert taxa and MOUSE not in taxa, (
+        f"only_taxa={MOUSE} dropped {DIABETES_MELLITUS}, although its taxa are {truncated_repr(taxa)}"
+    )
+    raise DiabetesTaggedWithOtherTaxa(
+        f"only_taxa={MOUSE} dropped {DIABETES_MELLITUS}, which is tagged with taxa {truncated_repr(taxa)}"
+    )
