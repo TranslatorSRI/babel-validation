@@ -38,7 +38,6 @@
 
 import argparse
 import collections
-import configparser
 import datetime
 import itertools
 import json
@@ -51,7 +50,17 @@ from pathlib import Path
 import dotenv
 import requests
 
-from babel_validation.sources.github.github_issues_test_cases import GitHubIssuesTestCases
+# "Carries an assertion" and what to search for mean here what they mean to the harness that runs
+# the assertions: the same keywords, query rule and patterns, the last hardened against
+# catastrophic backtracking on untrusted bodies.
+from babel_validation.sources.github.github_issues_test_cases import (
+    SEARCH_KEYWORDS,
+    SEARCH_KINDS,
+    assertion_texts_in,
+    body_has_tests,
+    read_repositories,
+    search_query,
+)
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -63,13 +72,6 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 6
 # Longer than this (a primary limit that resets in most of an hour) is better tried again later.
 MAX_WAIT_SECONDS = 15 * 60
-# The harness's own trigger keywords (GitHubIssuesTestCases.get_issues_with_tests).
-SEARCH_KEYWORDS = ["{{BabelTest", "babel_tests:"]
-# Every search names one or the other. Some tokens can search issues only with one of these
-# in the query: without it, REST answers 422 "Query must include 'is:issue' or
-# 'is:pull-request'", and GraphQL answers with no results and no error. Seen on 2026-12-01 with
-# a token limited to public repositories, while the token from `gh auth token` needed neither.
-SEARCH_KINDS = ["is:issue", "is:pull-request"]
 # GitHub search returns at most this many results for one query, however many match.
 SEARCH_RESULT_LIMIT = 1000
 # Every edit carries a full copy of the body, up to 65536 characters, so edits are not fetched
@@ -80,11 +82,6 @@ EDITS_PER_PAGE = 25
 # Nothing real comes near this many edits; the cap is there so a pathological history cannot
 # keep the tool paging forever.
 MAX_EDITS = 2000
-
-# "Carries an assertion" means here what it means to the harness that runs them: the same two
-# patterns, already hardened against catastrophic backtracking on untrusted bodies.
-_BABELTEST_RE = GitHubIssuesTestCases._BABELTEST_RE
-_BABELTEST_YAML_RE = GitHubIssuesTestCases._BABELTEST_YAML_RE
 
 _EDITS = "pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt editor { login } diff }"
 _ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount }"
@@ -107,17 +104,6 @@ query($id: ID!, $after: String) {{
   }}
 }}
 """
-
-
-def has_assertion(text) -> bool:
-    return bool(text) and bool(_BABELTEST_RE.search(text) or _BABELTEST_YAML_RE.search(text))
-
-
-def assertions_in(text) -> list[str]:
-    """The raw text of each assertion in a body, wiki syntax first, as parse_babel_tests orders them."""
-    if not text:
-        return []
-    return [m.group(0) for m in _BABELTEST_RE.finditer(text)] + [m.group(0) for m in _BABELTEST_YAML_RE.finditer(text)]
 
 
 def _login(actor):
@@ -159,7 +145,7 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
     :param history_complete: False if `edits` may be missing some of the item's history.
     """
     versions = versions_of(node, edits)
-    first = next((index for index, version in enumerate(versions) if has_assertion(version["body"])), None)
+    first = next((index for index, version in enumerate(versions) if body_has_tests(version["body"])), None)
     item = {
         "repository": repository,
         "number": node["number"],
@@ -170,8 +156,8 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "opened_by": _login(node["author"]),
         "opened_at": node["createdAt"],
         "versions": len(versions),
-        "carries_assertion": has_assertion(node["body"]),
-        "assertions": assertions_in(node["body"]),
+        "carries_assertion": body_has_tests(node["body"]),
+        "assertions": assertion_texts_in(node["body"]),
         "assertion_written_by": None,
         "assertion_written_at": None,
         "assertion_in_first_version": None,
@@ -189,7 +175,7 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         assertion_in_first_version=first == 0,
         # Without the whole history, the first version found to carry one may not be the first.
         history_incomplete=not history_complete or any(version["body"] is None for version in versions[:first]),
-        first_assertions=assertions_in(versions[first]["body"]),
+        first_assertions=assertion_texts_in(versions[first]["body"]),
         body_before_assertion=versions[first - 1]["body"] if first > 0 else None,
     )
     return item
@@ -235,13 +221,6 @@ def summarise(items: list[dict], maintainer: str | None = None) -> dict:
         "history_incomplete": sum(bool(item["history_incomplete"]) for item in carriers),
         "report_and_assertion_pairs": sorted(item["url"] for item in pairs),
     }
-
-
-def read_repositories(targets_ini_path) -> list[str]:
-    """The checked-in `Repositories` list from targets.ini, as tests/github_issues/conftest.py reads it."""
-    config = configparser.ConfigParser()
-    config.read(targets_ini_path, encoding="utf8")
-    return [line.strip() for line in config["DEFAULT"]["Repositories"].splitlines() if line.strip()]
 
 
 NO_TOKEN = "No GitHub token: set GITHUB_TOKEN (see env.default), or log in with `gh auth login`."
@@ -373,7 +352,7 @@ def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, 
     found = {}
     for repository in repositories:
         for keyword, kind in itertools.product(SEARCH_KEYWORDS, SEARCH_KINDS):
-            query = f'"{keyword}" {kind} in:body repo:{repository}'
+            query = search_query(keyword, kind, repository)
             after, returned = None, 0
             while True:
                 search = github.graphql(SEARCH_QUERY, {"q": query, "after": after})["search"]
@@ -439,7 +418,7 @@ def main(argv=None):
         sys.exit(
             "GitHub search found no issue or pull request mentioning the keywords in any repository. "
             "It answers some queries it does not accept with no results rather than an error; "
-            "see SEARCH_KINDS in assertion_authors.py."
+            "see SEARCH_KINDS in github_issues_test_cases.py."
         )
     items = []
     for repository, node in candidates:

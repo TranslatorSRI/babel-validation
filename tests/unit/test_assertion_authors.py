@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from babel_validation.tools import assertion_authors
-from babel_validation.tools.assertion_authors import describe, read_repositories, summarise, versions_of
+from babel_validation.tools.assertion_authors import describe, summarise, versions_of
 
 pytestmark = pytest.mark.unit
 
@@ -173,12 +173,6 @@ def test_unknown_writers_are_never_the_default_maintainer():
 def test_a_deleted_account_is_counted_as_unknown_not_dropped():
     item = describe(_node(author=None, body=ASSERTION), [], "NCATSTranslator/Babel")
     assert summarise([item])["opened_by"] == {"(unknown)": 1}
-
-
-def test_read_repositories_reads_the_default_section(tmp_path):
-    ini = tmp_path / "targets.ini"
-    ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n    TranslatorSRI/babel-validation\n")
-    assert read_repositories(ini) == ["NCATSTranslator/Babel", "TranslatorSRI/babel-validation"]
 
 
 def _no_dotenv(monkeypatch):

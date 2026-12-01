@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from github import UnknownObjectException
 
-from babel_validation.sources.github.github_issues_test_cases import issue_id
+from babel_validation.sources.github.github_issues_test_cases import issue_id, read_repositories, search_query
 from tests.github_issues.unit._helpers import _mock_issue
 
 pytestmark = pytest.mark.unit
@@ -80,6 +80,7 @@ class TestGetIssuesWithTests:
         with patch.object(github_issues_test_cases.github, "search_issues", return_value=[]) as search:
             list(github_issues_test_cases.get_issues_with_tests(["Test-Org/Test-Repo"]))
         assert all(call.args[0].endswith(" repo:test-org/test-repo") for call in search.call_args_list)
+        assert all(" is:issue " in call.args[0] for call in search.call_args_list)
         assert search.call_count == 2
 
     def test_search_false_positive_filtered(self, github_issues_test_cases):
@@ -88,6 +89,25 @@ class TestGetIssuesWithTests:
         with patch.object(github_issues_test_cases.github, "search_issues", side_effect=[[mock], []]):
             results = list(github_issues_test_cases.get_issues_with_tests(self._REPOS))
         assert results == []
+
+
+class TestSearchQuery:
+    """Some tokens get no results, and no error, from a search that names neither kind."""
+
+    @pytest.mark.parametrize("kind", ["is:issue", "is:pull-request"])
+    def test_names_the_kind(self, kind):
+        assert search_query("babel_tests:", kind, "org/repo") == f'"babel_tests:" {kind} in:body repo:org/repo'
+
+    @pytest.mark.parametrize("kind", ["", "is:pr", "is:open"])
+    def test_refuses_any_other_kind(self, kind):
+        with pytest.raises(ValueError):
+            search_query("babel_tests:", kind, "org/repo")
+
+
+def test_read_repositories_keeps_the_configured_spelling(tmp_path):
+    ini = tmp_path / "targets.ini"
+    ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n\n    TranslatorSRI/babel-validation\n")
+    assert read_repositories(ini) == ["NCATSTranslator/Babel", "TranslatorSRI/babel-validation"]
 
 
 class TestIssueId:

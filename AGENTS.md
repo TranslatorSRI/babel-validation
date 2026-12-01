@@ -137,7 +137,7 @@ it. To fix a branch cut before the rename, run
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
-- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it reuses `GitHubIssuesTestCases`' two patterns, so "carries an assertion" cannot drift from what the harness runs
+- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
@@ -150,7 +150,9 @@ NodeNorm's `/status` and `get_status(target_info, "NameResURL")` NameRes's.
 (seen on 2026-12-01 with one limited to public repositories) GitHub accepts no other kind:
 REST answers 422, and GraphQL answers with no results and no error, so the search looks like
 it found nothing. The token from `gh auth token` did not need it, so a search tested only
-with that passes. `assertion_authors.py` searches each kind separately (`SEARCH_KINDS`).
+with that passes. Build the query with `search_query()` in
+`sources/github/github_issues_test_cases.py`, which refuses any other kind; the harness and
+`assertion_authors.py` both do.
 
 ### Test Framework (`tests/`)
 
