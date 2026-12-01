@@ -93,7 +93,10 @@ def test_label(target_info, test_row, test_category, record_property):
                 exclude_prefixes = []
                 for prefix in test_row.Prefixes:
                     if prefix.startswith('^'):
-                        exclude_prefixes.append(prefix[1:])
+                        # Strip again: '^ HP' or a lone '^' would otherwise send ' HP' or ''.
+                        prefix = prefix[1:].strip()
+                        if prefix:
+                            exclude_prefixes.append(prefix)
                     else:
                         only_prefixes.append(prefix)
                 if only_prefixes:
@@ -104,6 +107,10 @@ def test_label(target_info, test_row, test_category, record_property):
                 request['only_taxa'] = "|".join(sorted(test_row.OnlyTaxa))
 
             test_summary = f"querying {nameres_url_lookup} with label '{label}' and biolink_type {biolink_class}"
+            # Name the filters too, or a failing filtered row reads like a plain label search.
+            for param in ('only_prefixes', 'exclude_prefixes', 'only_taxa'):
+                if param in request:
+                    test_summary += f", {param} {request[param]}"
             if not test_row.PreferredID:
                 pytest.xfail(f"Test {test_summary} cannot be tested without a preferred ID, skipping.")
 
