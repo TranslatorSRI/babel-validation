@@ -14,9 +14,12 @@ pytestmark = pytest.mark.unit
 REPORT = "CHEBI:1 and CHEBI:2 are the same drug, but they do not merge."
 ASSERTION = "{{BabelTest|ResolvesWith|CHEBI:1|CHEBI:2}}"
 CREATED = "2026-01-01T00:00:00Z"
+LATER = "2026-03-01T00:00:00Z"
+REPO = "NCATSTranslator/Babel"
 
 
-def _node(number=1, author="reporter", body=REPORT, typename="Issue"):
+def _node(number=1, author="reporter", body=REPORT, typename="Issue", edits=0):
+    """An item as the search returns it, with only the count of its edits."""
     return {
         "__typename": typename,
         "id": f"node{number}",
@@ -27,6 +30,7 @@ def _node(number=1, author="reporter", body=REPORT, typename="Issue"):
         "createdAt": CREATED,
         "author": {"login": author} if author else None,
         "body": body,
+        "userContentEdits": {"totalCount": edits},
     }
 
 
@@ -47,20 +51,20 @@ def test_an_unedited_body_is_one_version_by_its_author():
 def test_versions_are_sorted_oldest_first_whatever_order_github_returns():
     node = _node(body=f"{REPORT}\n\n{ASSERTION}")
     edits = [
-        _edit("2026-03-01T00:00:00Z", "maintainer", node["body"]),
+        _edit(LATER, "maintainer", node["body"]),
         _edit(CREATED, "reporter", REPORT),
     ]
     assert [version["by"] for version in versions_of(node, edits)] == ["reporter", "maintainer"]
 
 
 def test_a_creation_entry_with_no_editor_is_the_authors():
-    edits = [_edit(CREATED, None, REPORT), _edit("2026-03-01T00:00:00Z", "maintainer", REPORT + ASSERTION)]
+    edits = [_edit(CREATED, None, REPORT), _edit(LATER, "maintainer", REPORT + ASSERTION)]
     assert versions_of(_node(), edits)[0]["by"] == "reporter"
 
 
 def test_a_creation_entry_is_the_authors_even_if_its_timestamp_is_not_createdat():
     edits = [
-        _edit("2026-03-01T00:00:00Z", "maintainer", REPORT + ASSERTION),
+        _edit(LATER, "maintainer", REPORT + ASSERTION),
         _edit("2026-01-01T00:00:01Z", None, REPORT),
     ]
     assert versions_of(_node(), edits)[0]["by"] == "reporter"
@@ -73,11 +77,11 @@ def test_edits_with_the_same_timestamp_keep_githubs_newest_first_order_reversed(
 
 def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it():
     node = _node(body=f"{REPORT}\n\n{ASSERTION}")
-    edits = [_edit("2026-03-01T00:00:00Z", "maintainer", node["body"]), _edit(CREATED, "reporter", REPORT)]
-    item = describe(node, edits, "NCATSTranslator/Babel")
+    edits = [_edit(LATER, "maintainer", node["body"]), _edit(CREATED, "reporter", REPORT)]
+    item = describe(node, edits, REPO)
     assert item["opened_by"] == "reporter"
     assert item["assertion_written_by"] == "maintainer"
-    assert item["assertion_written_at"] == "2026-03-01T00:00:00Z"
+    assert item["assertion_written_at"] == LATER
     assert item["assertion_in_first_version"] is False
     assert item["body_before_assertion"] == REPORT
     assert item["first_assertions"] == [ASSERTION]
@@ -85,7 +89,7 @@ def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it(
 
 
 def test_an_assertion_present_from_the_start_is_the_authors_and_has_no_report_before_it():
-    item = describe(_node(body=f"{REPORT}\n\n{ASSERTION}"), [], "NCATSTranslator/Babel")
+    item = describe(_node(body=f"{REPORT}\n\n{ASSERTION}"), [], REPO)
     assert item["assertion_written_by"] == "reporter"
     assert item["assertion_in_first_version"] is True
     assert item["body_before_assertion"] is None
@@ -93,13 +97,13 @@ def test_an_assertion_present_from_the_start_is_the_authors_and_has_no_report_be
 
 def test_a_yaml_block_counts_as_an_assertion():
     body = f"{REPORT}\n\n```yaml\nbabel_tests:\n  ResolvesWith:\n  - ['CHEBI:1', 'CHEBI:2']\n```\n"
-    item = describe(_node(body=body), [], "NCATSTranslator/Babel")
+    item = describe(_node(body=body), [], REPO)
     assert item["carries_assertion"] is True
     assert len(item["assertions"]) == 1
 
 
 def test_a_body_that_only_mentions_the_keyword_carries_nothing():
-    item = describe(_node(body="We should document the {{BabelTest syntax better."), [], "NCATSTranslator/Babel")
+    item = describe(_node(body="We should document the {{BabelTest syntax better."), [], REPO)
     assert item["carries_assertion"] is False
     assert item["assertion_written_by"] is None
     assert item["history_incomplete"] is False
@@ -110,9 +114,9 @@ def test_a_deleted_edit_before_the_first_assertion_flags_the_history_as_incomple
     edits = [
         _edit(CREATED, "reporter", REPORT),
         _edit("2026-02-01T00:00:00Z", "someone", "redacted", deleted=True),
-        _edit("2026-03-01T00:00:00Z", "maintainer", node["body"]),
+        _edit(LATER, "maintainer", node["body"]),
     ]
-    item = describe(node, edits, "NCATSTranslator/Babel")
+    item = describe(node, edits, REPO)
     assert item["assertion_written_by"] == "maintainer"
     assert item["history_incomplete"] is True
     # The version just before was the deleted one, so there is no report text to pair.
@@ -120,24 +124,23 @@ def test_a_deleted_edit_before_the_first_assertion_flags_the_history_as_incomple
 
 
 def test_a_pull_request_is_labelled_as_one():
-    item = describe(_node(typename="PullRequest", body=ASSERTION), [], "NCATSTranslator/Babel")
+    item = describe(_node(typename="PullRequest", body=ASSERTION), [], REPO)
     assert item["kind"] == "pull_request"
 
 
+def _added_later(number, author, editor):
+    """An item opened with a bare report, to which `editor` later added an assertion."""
+    node = _node(number=number, author=author, body=f"{REPORT}\n\n{ASSERTION}")
+    return describe(node, [_edit(LATER, editor, node["body"]), _edit(CREATED, author, REPORT)], REPO)
+
+
 def test_summarise_counts_writers_openers_and_report_assertion_pairs():
-    with_test = f"{REPORT}\n\n{ASSERTION}"
-
-    def later(number, author, editor):
-        node = _node(number=number, author=author, body=with_test)
-        edits = [_edit(CREATED, author, REPORT), _edit("2026-03-01T00:00:00Z", editor, with_test)]
-        return describe(node, edits, "NCATSTranslator/Babel")
-
     items = [
-        later(1, "reporter", "maintainer"),  # a pair: someone's report, the maintainer's assertion
-        later(2, "other", "maintainer"),  # a second pair
-        later(3, "maintainer", "maintainer"),  # the maintainer's own issue
-        describe(_node(number=4, author="reporter", body=with_test), [], "NCATSTranslator/Babel"),  # wrote their own
-        describe(_node(number=5, body="mentions {{BabelTest only"), [], "NCATSTranslator/Babel"),
+        _added_later(1, "reporter", "maintainer"),  # a pair: someone's report, the maintainer's assertion
+        _added_later(2, "other", "maintainer"),  # a second pair
+        _added_later(3, "maintainer", "maintainer"),  # the maintainer's own issue
+        describe(_node(number=4, author="reporter", body=f"{REPORT}\n\n{ASSERTION}"), [], REPO),  # wrote their own
+        describe(_node(number=5, body="mentions {{BabelTest only"), [], REPO),
     ]
     summary = summarise(items)
     assert summary["maintainer"] == "maintainer"
@@ -152,18 +155,16 @@ def test_summarise_counts_writers_openers_and_report_assertion_pairs():
 
 
 def test_summarise_takes_a_named_maintainer_over_the_most_frequent_writer():
-    item = describe(_node(body=ASSERTION), [], "NCATSTranslator/Babel")
+    item = describe(_node(body=ASSERTION), [], REPO)
     assert summarise([item], maintainer="someone-else")["opened_by_someone_other_than_maintainer"] == 1
 
 
 def test_unknown_writers_are_never_the_default_maintainer():
-    def later(number, editor):
-        node = _node(number=number, author="reporter", body=f"{REPORT}\n\n{ASSERTION}")
-        return describe(
-            node, [_edit(CREATED, "reporter", REPORT), _edit("2026-03-01T00:00:00Z", editor, node["body"])], "x/y"
-        )
-
-    items = [later(1, None), later(2, None), later(3, "maintainer")]
+    items = [
+        _added_later(1, "reporter", None),
+        _added_later(2, "reporter", None),
+        _added_later(3, "reporter", "maintainer"),
+    ]
     summary = summarise(items)
     assert summary["maintainer"] == "maintainer"
     assert summary["assertion_written_by"] == {"(unknown)": 2, "maintainer": 1}
@@ -171,7 +172,7 @@ def test_unknown_writers_are_never_the_default_maintainer():
 
 
 def test_a_deleted_account_is_counted_as_unknown_not_dropped():
-    item = describe(_node(author=None, body=ASSERTION), [], "NCATSTranslator/Babel")
+    item = describe(_node(author=None, body=ASSERTION), [], REPO)
     assert summarise([item])["opened_by"] == {"(unknown)": 1}
 
 
@@ -214,11 +215,10 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     hostile = "\x1b[31mred\x1b[0m \u202egnp.exe \x7f\x85"
     node = _node(body=f"{hostile}\n\n{ASSERTION}")
     node["title"] = hostile
-    node["userContentEdits"] = {"totalCount": 0}
     ini = tmp_path / "targets.ini"
-    ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n")
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
     monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
-    monkeypatch.setattr(assertion_authors, "find_candidates", lambda token, repos: [(repos[0], node)])
+    monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [(repos[0], node)])
 
     out = tmp_path / "nested" / "authors.json"
     assertion_authors.main(["--targets-ini", str(ini), "--out", str(out)])
@@ -262,9 +262,9 @@ def _github_answering(monkeypatch, *responses):
             raise answer
         return answer
 
-    monkeypatch.setattr(assertion_authors.requests, "post", post)
     monkeypatch.setattr(assertion_authors.time, "sleep", sleeps.append)
     github = assertion_authors.GitHub("not-a-real-token")
+    monkeypatch.setattr(github.session, "post", post)
     github.sent = sent
     return github, sleeps
 
@@ -337,43 +337,28 @@ def test_graphql_exits_on_errors_with_no_data(monkeypatch):
 
 
 def _edits_page(edits, next_cursor=None):
-    return {
-        "data": {
-            "node": {
-                "userContentEdits": {
-                    "nodes": edits,
-                    "pageInfo": {"hasNextPage": next_cursor is not None, "endCursor": next_cursor},
-                }
-            }
-        }
-    }
+    page = {"nodes": edits, "pageInfo": {"hasNextPage": next_cursor is not None, "endCursor": next_cursor}}
+    return _Response(payload={"data": {"node": {"userContentEdits": page}}})
 
 
 def test_all_edits_does_not_fetch_an_unedited_items_history(monkeypatch):
     github, _ = _github_answering(monkeypatch)  # any POST would pop from an empty queue
-    node = _node()
-    node["userContentEdits"] = {"totalCount": 0}
-    assert assertion_authors.all_edits(github, node) == ([], True)
+    assert assertion_authors.all_edits(github, _node()) == ([], True)
 
 
 def test_all_edits_pages_through_the_history(monkeypatch):
-    newer, older = _edit("2026-03-01T00:00:00Z", "maintainer", ASSERTION), _edit(CREATED, "reporter", REPORT)
-    github, _ = _github_answering(
-        monkeypatch, _Response(payload=_edits_page([newer], "cursor1")), _Response(payload=_edits_page([older]))
-    )
-    node = _node()
-    node["userContentEdits"] = {"totalCount": 2}
-    assert assertion_authors.all_edits(github, node) == ([newer, older], True)
+    newer, older = _edit(LATER, "maintainer", ASSERTION), _edit(CREATED, "reporter", REPORT)
+    github, _ = _github_answering(monkeypatch, _edits_page([newer], "cursor1"), _edits_page([older]))
+    assert assertion_authors.all_edits(github, _node(edits=2)) == ([newer, older], True)
 
 
 def test_all_edits_marks_an_item_that_vanished_since_the_search_as_incomplete(monkeypatch):
     vanished = _Response(payload={"data": {"node": None}, "errors": [{"type": "NOT_FOUND", "message": "gone"}]})
     github, _ = _github_answering(monkeypatch, vanished)
-    node = _node(body=f"{REPORT}\n\n{ASSERTION}")
-    node["userContentEdits"] = {"totalCount": 3}
+    node = _node(body=f"{REPORT}\n\n{ASSERTION}", edits=3)
     edits, complete = assertion_authors.all_edits(github, node)
     assert (edits, complete) == ([], False)
-    assert describe(node, edits, "NCATSTranslator/Babel", history_complete=complete)["history_incomplete"] is True
+    assert describe(node, edits, REPO, history_complete=complete)["history_incomplete"] is True
     assert len(github.warnings) == 1
 
 
@@ -396,7 +381,7 @@ def test_find_candidates_warns_when_search_returns_fewer_than_it_matched(monkeyp
     github, _ = _github_answering(
         monkeypatch, _search_page([one], 1500), _search_page([], 0), _search_page([one, two], 2), _search_page([], 0)
     )
-    found = assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])
+    found = assertion_authors.find_candidates(github, [REPO])
     assert [node["number"] for _, node in found] == [1, 2]
     assert len(github.warnings) == 1
     assert "matched 1500 items but returned 1" in github.warnings[0]
@@ -405,14 +390,14 @@ def test_find_candidates_warns_when_search_returns_fewer_than_it_matched(monkeyp
 
 def test_find_candidates_does_not_warn_when_search_returned_everything(monkeypatch):
     github, _ = _github_answering(monkeypatch, _search_page([_node()], 1), *[_search_page([], 0)] * 3)
-    assert len(assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])) == 1
+    assert len(assertion_authors.find_candidates(github, [REPO])) == 1
     assert github.warnings == []
 
 
 def test_every_search_names_issues_or_pull_requests(monkeypatch):
     """Without is:issue or is:pull-request, GitHub gives some tokens no results and no error."""
     github, _ = _github_answering(monkeypatch, *[_search_page([], 0)] * 4)
-    assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])
+    assertion_authors.find_candidates(github, [REPO])
     queries = [variables["q"] for variables in github.sent]
     assert sorted(query.split()[1] for query in queries) == [
         "is:issue",
@@ -424,7 +409,7 @@ def test_every_search_names_issues_or_pull_requests(monkeypatch):
 
 def test_main_refuses_to_write_an_empty_report_when_search_finds_nothing(tmp_path, monkeypatch):
     ini = tmp_path / "targets.ini"
-    ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n")
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
     monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
     monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [])
     out = tmp_path / "authors.json"

@@ -120,15 +120,13 @@ def versions_of(node: dict, edits: list[dict]) -> list[dict]:
 
     :param node: the item as GitHub returned it (`createdAt`, `author`, `body`).
     :param edits: every `userContentEdits` node for it, in the order GitHub returns them, newest
-        first. They are sorted by `editedAt`; two with the same timestamp keep GitHub's order,
-        reversed, rather than whatever order a stable sort would leave them in.
+        first. Two with the same `editedAt` keep that order, reversed.
     """
     if not edits:
         return [{"at": node["createdAt"], "by": _login(node["author"]), "body": node["body"]}]
-    oldest_first = sorted(enumerate(edits), key=lambda pair: (pair[1]["editedAt"], -pair[0]))
     versions = [
         {"at": edit["editedAt"], "by": _login(edit["editor"]), "body": None if edit["deletedAt"] else edit["diff"]}
-        for _, edit in oldest_first
+        for edit in sorted(reversed(edits), key=lambda edit: edit["editedAt"])
     ]
     # The oldest entry is the version the body was created with, so it is the author's by
     # definition, but it can come back with no editor. Its timestamp is not compared with the
@@ -145,6 +143,7 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
     :param history_complete: False if `edits` may be missing some of the item's history.
     """
     versions = versions_of(node, edits)
+    assertions = assertion_texts_in(node["body"])
     first = next((index for index, version in enumerate(versions) if body_has_tests(version["body"])), None)
     item = {
         "repository": repository,
@@ -156,8 +155,8 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "opened_by": _login(node["author"]),
         "opened_at": node["createdAt"],
         "versions": len(versions),
-        "carries_assertion": body_has_tests(node["body"]),
-        "assertions": assertion_texts_in(node["body"]),
+        "carries_assertion": bool(assertions),
+        "assertions": assertions,
         "assertion_written_by": None,
         "assertion_written_at": None,
         "assertion_in_first_version": None,
@@ -181,44 +180,45 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
     return item
 
 
+UNKNOWN = "(unknown)"
+
+
 def summarise(items: list[dict], maintainer: str | None = None) -> dict:
     """
     Counts over the items that carry an assertion today.
 
     :param maintainer: the login to count as the maintainer; by default, whoever wrote the most.
         A writer we could not identify is never the default, however many assertions are theirs:
-        they are many people, and comparing against the "(unknown)" placeholder would match no item.
+        they are many people, and comparing against the UNKNOWN placeholder would match no item.
     """
     carriers = [item for item in items if item["carries_assertion"]]
-    writers = collections.Counter(item["assertion_written_by"] or "(unknown)" for item in carriers)
-    openers = collections.Counter(item["opened_by"] or "(unknown)" for item in carriers)
+    writers = collections.Counter(item["assertion_written_by"] or UNKNOWN for item in carriers)
+    openers = collections.Counter(item["opened_by"] or UNKNOWN for item in carriers)
+    kinds = collections.Counter(item["kind"] for item in carriers)
     if maintainer is None:
-        known = collections.Counter(item["assertion_written_by"] for item in carriers if item["assertion_written_by"])
-        if known:
-            maintainer = known.most_common(1)[0][0]
+        maintainer = next((writer for writer, _ in writers.most_common() if writer != UNKNOWN), None)
     opened_by_others = [item for item in carriers if item["opened_by"] != maintainer]
+    # A body before the assertion exists only if the assertion was not in the first version.
     pairs = [
         item
         for item in opened_by_others
-        if item["assertion_written_by"] == maintainer
-        and item["assertion_in_first_version"] is False
-        and item["body_before_assertion"]
+        if item["assertion_written_by"] == maintainer and item["body_before_assertion"]
     ]
     return {
         "maintainer": maintainer,
         "mention_the_keywords": len(items),
         "carry_an_assertion": len(carriers),
-        "carry_an_assertion_issues": sum(item["kind"] == "issue" for item in carriers),
-        "carry_an_assertion_pull_requests": sum(item["kind"] == "pull_request" for item in carriers),
+        "carry_an_assertion_issues": kinds["issue"],
+        "carry_an_assertion_pull_requests": kinds["pull_request"],
         "people_who_opened_one": len(openers),
         "opened_by": dict(openers.most_common()),
         "assertion_written_by": dict(writers.most_common()),
         "opened_by_someone_other_than_maintainer": len(opened_by_others),
         "of_those_assertion_written_by_maintainer_afterwards": len(pairs),
         "people_other_than_maintainer_who_wrote_one": sum(
-            1 for writer in writers if writer not in (maintainer, "(unknown)")
+            1 for writer in writers if writer not in (maintainer, UNKNOWN)
         ),
-        "history_incomplete": sum(bool(item["history_incomplete"]) for item in carriers),
+        "history_incomplete": sum(item["history_incomplete"] for item in carriers),
         "report_and_assertion_pairs": sorted(item["url"] for item in pairs),
     }
 
@@ -297,36 +297,40 @@ class GitHub:
     """
 
     def __init__(self, token: str):
-        self.token = token
+        # One session, so the couple of hundred calls in a run share a connection.
+        self.session = requests.Session()
+        self.session.headers["Authorization"] = f"bearer {token}"
         self.warnings: list[str] = []
 
+    def warn(self, message: str) -> None:
+        """Record something that may make the counts short; printed %r, as it can quote an issue."""
+        self.warnings.append(message)
+        print(f"Warning: {message!r}", file=sys.stderr)
+
     def graphql(self, query: str, variables: dict) -> dict:
+        problem, wait = None, 0
         for attempt in range(MAX_ATTEMPTS):
+            if problem:
+                if wait > MAX_WAIT_SECONDS:
+                    sys.exit(f"GitHub asks us to wait {wait:.0f}s after {problem}; try again later.")
+                print(f"GitHub GraphQL: {problem}; retrying in {wait:.0f}s.", file=sys.stderr)
+                time.sleep(wait)
             try:
-                response = requests.post(
-                    GRAPHQL_URL,
-                    json={"query": query, "variables": variables},
-                    headers={"Authorization": f"bearer {self.token}"},
-                    timeout=REQUEST_TIMEOUT_SECONDS,
+                response = self.session.post(
+                    GRAPHQL_URL, json={"query": query, "variables": variables}, timeout=REQUEST_TIMEOUT_SECONDS
                 )
             except (requests.ConnectionError, requests.Timeout) as error:
                 # Only the exception's name: its message is not ours to vouch for.
                 problem, wait = type(error).__name__, _backoff(attempt)
-            else:
-                try:
-                    payload = response.json()
-                except ValueError:
-                    payload = None
-                problem, wait = _retry_wait(response, payload, attempt)
-                if problem is None:
-                    return self._data(response, payload)
-            if attempt == MAX_ATTEMPTS - 1:
-                sys.exit(f"GitHub GraphQL request failed {MAX_ATTEMPTS} times; the last was {problem}.")
-            if wait > MAX_WAIT_SECONDS:
-                sys.exit(f"GitHub asks us to wait {wait:.0f}s after {problem}; try again later.")
-            print(f"GitHub GraphQL: {problem}; retrying in {wait:.0f}s.", file=sys.stderr)
-            time.sleep(wait)
-        raise AssertionError("unreachable")
+                continue
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            problem, wait = _retry_wait(response, payload, attempt)
+            if problem is None:
+                return self._data(response, payload)
+        sys.exit(f"GitHub GraphQL request failed {MAX_ATTEMPTS} times; the last was {problem}.")
 
     def _data(self, response, payload) -> dict:
         if response.status_code != 200 or not isinstance(payload, dict):
@@ -337,8 +341,7 @@ class GitHub:
             message = json.dumps(errors)[:500]
             if not data:
                 sys.exit(f"GitHub GraphQL error: {message!r}")
-            self.warnings.append(f"GitHub GraphQL error alongside data: {message}")
-            print(f"GitHub GraphQL error alongside data; carrying on: {message!r}", file=sys.stderr)
+            self.warn(f"GitHub GraphQL error alongside data: {message}")
         return data
 
 
@@ -367,11 +370,12 @@ def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, 
                     break
                 after = search["pageInfo"]["endCursor"]
             if returned < search["issueCount"]:
-                capped = " (GitHub search returns at most 1000)" if search["issueCount"] > SEARCH_RESULT_LIMIT else ""
-                github.warnings.append(
-                    f"Search {query!r} matched {search['issueCount']} items but returned {returned}{capped}."
+                capped = (
+                    f" (GitHub search returns at most {SEARCH_RESULT_LIMIT})"
+                    if search["issueCount"] > SEARCH_RESULT_LIMIT
+                    else ""
                 )
-                print(f"Warning: {github.warnings[-1]!r}", file=sys.stderr)
+                github.warn(f"Search {query!r} matched {search['issueCount']} items but returned {returned}{capped}.")
     return list(found.values())
 
 
