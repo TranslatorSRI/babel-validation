@@ -30,3 +30,10 @@ def test_missing_columns_parse_empty():
 
 def test_prefixes():
     assert TestRow.from_data_row({"Prefixes": "MONDO|^HP"}).Prefixes == {"MONDO", "^HP"}
+
+
+def test_biolink_classes():
+    # test_nameres_from_gsheet adds the untyped lookup itself, so a blank cell parses empty.
+    assert TestRow.from_data_row({"Biolink Classes": ""}).BiolinkClasses == set()
+    assert TestRow.from_data_row({"Biolink Classes": "biolink:Disease|!biolink:Gene"}).BiolinkClasses == \
+        {"biolink:Disease", "!biolink:Gene"}
