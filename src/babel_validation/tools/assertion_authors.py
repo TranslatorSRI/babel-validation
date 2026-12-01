@@ -29,8 +29,9 @@
 # everything outside printable ASCII (space to ~), so every control character including DEL,
 # both in the output file and in the printed summary. The unit test checks DEL and a C1 control.
 #
-# Needs a token that can read public repositories: GITHUB_TOKEN (from the environment or .env),
-# or a logged-in `gh`. It is sent only to api.github.com and never printed.
+# Needs a token that can read public repositories in GITHUB_TOKEN (from the environment or .env),
+# found by github_token(), as the harness finds it. It is sent only to api.github.com and never
+# printed.
 #
 # Run as:
 #   uv run python -m babel_validation.tools.assertion_authors \
@@ -41,13 +42,10 @@ import collections
 import datetime
 import itertools
 import json
-import os
-import subprocess
 import sys
 import time
 from pathlib import Path
 
-import dotenv
 import requests
 
 # "Carries an assertion" and what to search for mean here what they mean to the harness that runs
@@ -58,6 +56,7 @@ from babel_validation.sources.github.github_issues_test_cases import (
     SEARCH_KINDS,
     assertion_texts_in,
     body_has_tests,
+    github_token,
     read_repositories,
     search_query,
 )
@@ -223,29 +222,11 @@ def summarise(items: list[dict], maintainer: str | None = None) -> dict:
     }
 
 
-NO_TOKEN = "No GitHub token: set GITHUB_TOKEN (see env.default), or log in with `gh auth login`."
-
-
 def get_token() -> str:
-    """
-    GITHUB_TOKEN, or failing that `gh auth token`.
-
-    `GITHUB_TOKEN=` set but empty in the shell is how AGENTS.md says to test the no-token path,
-    so it means no token, and `gh` is not asked. An empty line in .env does not count: that is
-    how env.default ships it, so it is a placeholder nobody filled in.
-    """
-    if os.environ.get("GITHUB_TOKEN") == "":
-        sys.exit(f"GITHUB_TOKEN is set but empty. {NO_TOKEN}")
-    dotenv.load_dotenv()
-    token = os.environ.get("GITHUB_TOKEN")
-    if token:
-        return token
-    try:
-        token = subprocess.run(["gh", "auth", "token"], check=True, capture_output=True, text=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        sys.exit(NO_TOKEN)
+    """The token the harness would use (github_token()), or exit: this tool can do nothing without one."""
+    token = github_token()
     if not token:
-        sys.exit(NO_TOKEN)
+        sys.exit("No GitHub token: set GITHUB_TOKEN in the environment or .env (see env.default).")
     return token
 
 

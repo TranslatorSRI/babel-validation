@@ -5,7 +5,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from github import UnknownObjectException
 
-from babel_validation.sources.github.github_issues_test_cases import issue_id, read_repositories, search_query
+from babel_validation.sources.github.github_issues_test_cases import (
+    github_token,
+    issue_id,
+    read_repositories,
+    search_query,
+)
 from tests.github_issues.unit._helpers import _mock_issue
 
 pytestmark = pytest.mark.unit
@@ -108,6 +113,20 @@ def test_read_repositories_keeps_the_configured_spelling(tmp_path):
     ini = tmp_path / "targets.ini"
     ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n\n    TranslatorSRI/babel-validation\n")
     assert read_repositories(ini) == ["NCATSTranslator/Babel", "TranslatorSRI/babel-validation"]
+
+
+class TestGithubToken:
+    """The harness and assertion_authors share this lookup, so they cannot use different tokens.
+    Each test sets GITHUB_TOKEN, which .env cannot override, so the developer's .env does not
+    leak in."""
+
+    def test_reads_github_token(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "a-token")
+        assert github_token() == "a-token"
+
+    def test_empty_means_no_token(self, monkeypatch):
+        monkeypatch.setenv("GITHUB_TOKEN", "")
+        assert github_token() is None
 
 
 class TestIssueId:

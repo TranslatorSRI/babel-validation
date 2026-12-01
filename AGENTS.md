@@ -152,7 +152,9 @@ REST answers 422, and GraphQL answers with no results and no error, so the searc
 it found nothing. The token from `gh auth token` did not need it, so a search tested only
 with that passes. Build the query with `search_query()` in
 `sources/github/github_issues_test_cases.py`, which refuses any other kind; the harness and
-`assertion_authors.py` both do.
+`assertion_authors.py` both do. For the same reason, read the token with `github_token()` from
+that file, never with a fallback to `gh auth token`: everything should run with the token CI
+runs with.
 
 ### Test Framework (`tests/`)
 

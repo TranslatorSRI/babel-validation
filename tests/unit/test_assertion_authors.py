@@ -2,7 +2,6 @@
 issue and edit history here is a literal, shaped as GitHub's GraphQL API returns them."""
 
 import json
-import subprocess
 
 import pytest
 
@@ -176,36 +175,9 @@ def test_a_deleted_account_is_counted_as_unknown_not_dropped():
     assert summarise([item])["opened_by"] == {"(unknown)": 1}
 
 
-def _no_dotenv(monkeypatch):
-    monkeypatch.setattr(assertion_authors.dotenv, "load_dotenv", lambda: False)
-
-
-def _gh_prints(monkeypatch, stdout):
-    def run(*args, **kwargs):
-        return subprocess.CompletedProcess(args, 0, stdout=stdout)
-
-    monkeypatch.setattr(assertion_authors.subprocess, "run", run)
-
-
-def test_an_empty_github_token_in_the_shell_means_no_token_and_does_not_ask_gh(monkeypatch):
+def test_get_token_exits_without_a_token(monkeypatch):
+    # Set but empty: .env cannot override it, so this holds whatever the developer's .env says.
     monkeypatch.setenv("GITHUB_TOKEN", "")
-    _no_dotenv(monkeypatch)
-    _gh_prints(monkeypatch, "token-from-gh\n")
-    with pytest.raises(SystemExit, match="set but empty"):
-        assertion_authors.get_token()
-
-
-def test_an_unset_github_token_falls_back_to_gh(monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    _no_dotenv(monkeypatch)
-    _gh_prints(monkeypatch, "token-from-gh\n")
-    assert assertion_authors.get_token() == "token-from-gh"
-
-
-def test_gh_printing_nothing_is_no_token(monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    _no_dotenv(monkeypatch)
-    _gh_prints(monkeypatch, "\n")
     with pytest.raises(SystemExit, match="No GitHub token"):
         assertion_authors.get_token()
 

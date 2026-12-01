@@ -26,6 +26,7 @@ param_sets  — The full list of param_sets for one assertion in one issue.
 import configparser
 import itertools
 import logging
+import os
 import re
 from collections.abc import Iterator
 
@@ -33,6 +34,7 @@ import yaml
 from github import Auth, Github, Issue
 
 from babel_validation.assertions import ASSERTION_HANDLERS
+from babel_validation.core import _load_dotenv_once
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nameres import CachedNameRes
 from babel_validation.services.nodenorm import CachedNodeNorm
@@ -339,6 +341,20 @@ def search_query(keyword: str, kind: str, repository: str) -> str:
     if kind not in SEARCH_KINDS:
         raise ValueError(f"kind must be one of {SEARCH_KINDS!r}, not {kind!r}")
     return f'"{keyword}" {kind} in:body repo:{repository}'
+
+
+def github_token() -> str | None:
+    """
+    GITHUB_TOKEN, from the environment or .env, or None if it is unset or empty.
+
+    The one lookup the harness and the tools share, so a run cannot use one token for one part
+    and another for the rest. There is deliberately no fallback to `gh auth token`: GitHub treats
+    tokens differently (see SEARCH_KINDS), and a fallback would let a local run use a broader
+    token than CI does and pass where CI fails. `GITHUB_TOKEN=` set but empty in the shell is how
+    AGENTS.md says to test the no-token path; .env cannot override it.
+    """
+    _load_dotenv_once()
+    return os.environ.get("GITHUB_TOKEN") or None
 
 
 def read_repositories(targets_ini_path) -> list[str]:

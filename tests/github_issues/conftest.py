@@ -1,13 +1,16 @@
 import json
-import os
 from pathlib import Path
 
-import dotenv
 import pytest
 from filelock import FileLock
 from github import GithubException, Issue
 
-from babel_validation.sources.github.github_issues_test_cases import GitHubIssuesTestCases, issue_id, read_repositories
+from babel_validation.sources.github.github_issues_test_cases import (
+    GitHubIssuesTestCases,
+    github_token,
+    issue_id,
+    read_repositories,
+)
 from tests._pytest_helpers import (
     GITHUB_ISSUES_CACHE_FILE as _CACHE_FILE,
 )
@@ -42,8 +45,7 @@ def _get_github_issues_test_cases() -> GitHubIssuesTestCases:
     if _github_issues_test_cases is not None:
         return _github_issues_test_cases
     if _github_token is None:
-        dotenv.load_dotenv()
-        _github_token = os.getenv("GITHUB_TOKEN") or ""
+        _github_token = github_token() or ""
     if not _github_token:
         pytest.skip(
             "GITHUB_TOKEN environment variable not set; skipping GitHub issues tests.",
