@@ -318,7 +318,11 @@ def test_taxon_specific_diabetes_with_only_taxa_for_another_species(request, tar
         return
 
     # Babel#1168's signature: MONDO:0005015 is tagged with taxa, and mouse is not among them.
-    unfiltered = [result for result in lookup_diabetes(target_info) if result["curie"] == DIABETES_MELLITUS]
+    # The same limit as the only_taxa lookup, so that a MONDO:0005015 ranked below NameRes's default page of 10 is
+    # still found here.
+    unfiltered = [
+        result for result in lookup_diabetes(target_info, limit=LOOKUP_LIMIT) if result["curie"] == DIABETES_MELLITUS
+    ]
     assert unfiltered, f"{DIABETES_MELLITUS} is missing even without only_taxa"
     taxa = unfiltered[0].get("taxa")
     assert taxa and MOUSE not in taxa, (
