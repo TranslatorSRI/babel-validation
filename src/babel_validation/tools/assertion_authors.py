@@ -25,7 +25,8 @@
 #
 # Titles, bodies and logins are untrusted (see AGENTS.md, "Untrusted Input"). None of them is
 # formatted into a message: they go only into JSON written with ensure_ascii, which escapes
-# every control and non-ASCII character, both in the output file and in the printed summary.
+# everything outside printable ASCII (space to ~), so every control character including DEL,
+# both in the output file and in the printed summary. The unit test checks DEL and a C1 control.
 #
 # Needs a token that can read public repositories: GITHUB_TOKEN (from the environment or .env),
 # or a logged-in `gh`. It is sent only to api.github.com and never printed.
