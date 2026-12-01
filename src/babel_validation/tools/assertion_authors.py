@@ -22,7 +22,7 @@
 #     all (deleted or transferred between the search and the fetch).
 #   - Candidates come from GitHub search, as the harness's own discovery does, so an issue
 #     edited in the last minute or so may be missed. Unlike the harness, which searches
-#     `is:issue`, this also looks at pull request bodies, and says which is which.
+#     `is:issue`, this also searches `is:pull-request`, and says which each item is.
 #
 # Titles, bodies and logins are untrusted (see AGENTS.md, "Untrusted Input"). None of them is
 # formatted into a message: they go only into JSON written with ensure_ascii, which escapes
@@ -40,6 +40,7 @@ import argparse
 import collections
 import configparser
 import datetime
+import itertools
 import json
 import os
 import subprocess
@@ -64,6 +65,11 @@ MAX_ATTEMPTS = 6
 MAX_WAIT_SECONDS = 15 * 60
 # The harness's own trigger keywords (GitHubIssuesTestCases.get_issues_with_tests).
 SEARCH_KEYWORDS = ["{{BabelTest", "babel_tests:"]
+# Every search names one or the other. Some tokens can search issues only with one of these
+# in the query: without it, REST answers 422 "Query must include 'is:issue' or
+# 'is:pull-request'", and GraphQL answers with no results and no error. Seen on 2026-12-01 with
+# a token limited to public repositories, while the token from `gh auth token` needed neither.
+SEARCH_KINDS = ["is:issue", "is:pull-request"]
 # GitHub search returns at most this many results for one query, however many match.
 SEARCH_RESULT_LIMIT = 1000
 # Every edit carries a full copy of the body, up to 65536 characters, so edits are not fetched
@@ -366,8 +372,8 @@ def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, 
     """
     found = {}
     for repository in repositories:
-        for keyword in SEARCH_KEYWORDS:
-            query = f'"{keyword}" in:body repo:{repository}'
+        for keyword, kind in itertools.product(SEARCH_KEYWORDS, SEARCH_KINDS):
+            query = f'"{keyword}" {kind} in:body repo:{repository}'
             after, returned = None, 0
             while True:
                 search = github.graphql(SEARCH_QUERY, {"q": query, "after": after})["search"]
@@ -428,12 +434,12 @@ def main(argv=None):
     repositories = read_repositories(args.targets_ini)
     candidates = find_candidates(github, repositories)
     if not candidates:
-        # The configured repositories always hold some, so this is a token GitHub lets search
-        # nothing, which it answers with an empty result rather than an error: seen in 2026-12
-        # with a GITHUB_TOKEN from .env, while the token from `gh auth token` found 196 items.
+        # The configured repositories always hold some, so GitHub has answered a query it did not
+        # accept with an empty result rather than an error, as it did before SEARCH_KINDS.
         sys.exit(
             "GitHub search found no issue or pull request mentioning the keywords in any repository. "
-            "Check that the token can search them, or try the one from `gh auth token`."
+            "It answers some queries it does not accept with no results rather than an error; "
+            "see SEARCH_KINDS in assertion_authors.py."
         )
     items = []
     for repository, node in candidates:

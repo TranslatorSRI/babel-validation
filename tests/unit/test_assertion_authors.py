@@ -253,11 +253,16 @@ class _Response:
 
 
 def _github_answering(monkeypatch, *responses):
-    """A GitHub client whose POSTs get these responses in turn; returns it and the sleeps it made."""
+    """
+    A GitHub client whose POSTs get these responses in turn; returns it and the sleeps it made.
+    The variables each POST sent are kept in the client's `sent` list.
+    """
     queue = list(responses)
     sleeps = []
+    sent = []
 
     def post(*args, **kwargs):
+        sent.append(kwargs["json"]["variables"])
         answer = queue.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -265,7 +270,9 @@ def _github_answering(monkeypatch, *responses):
 
     monkeypatch.setattr(assertion_authors.requests, "post", post)
     monkeypatch.setattr(assertion_authors.time, "sleep", sleeps.append)
-    return assertion_authors.GitHub("not-a-real-token"), sleeps
+    github = assertion_authors.GitHub("not-a-real-token")
+    github.sent = sent
+    return github, sleeps
 
 
 OK = _Response(payload={"data": {"node": {"id": "x"}}})
@@ -392,7 +399,9 @@ def _search_page(nodes, issue_count):
 
 def test_find_candidates_warns_when_search_returns_fewer_than_it_matched(monkeypatch):
     one, two = _node(number=1), _node(number=2)
-    github, _ = _github_answering(monkeypatch, _search_page([one], 1500), _search_page([one, two], 2))
+    github, _ = _github_answering(
+        monkeypatch, _search_page([one], 1500), _search_page([], 0), _search_page([one, two], 2), _search_page([], 0)
+    )
     found = assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])
     assert [node["number"] for _, node in found] == [1, 2]
     assert len(github.warnings) == 1
@@ -401,9 +410,22 @@ def test_find_candidates_warns_when_search_returns_fewer_than_it_matched(monkeyp
 
 
 def test_find_candidates_does_not_warn_when_search_returned_everything(monkeypatch):
-    github, _ = _github_answering(monkeypatch, _search_page([_node()], 1), _search_page([], 0))
+    github, _ = _github_answering(monkeypatch, _search_page([_node()], 1), *[_search_page([], 0)] * 3)
     assert len(assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])) == 1
     assert github.warnings == []
+
+
+def test_every_search_names_issues_or_pull_requests(monkeypatch):
+    """Without is:issue or is:pull-request, GitHub gives some tokens no results and no error."""
+    github, _ = _github_answering(monkeypatch, *[_search_page([], 0)] * 4)
+    assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])
+    queries = [variables["q"] for variables in github.sent]
+    assert sorted(query.split()[1] for query in queries) == [
+        "is:issue",
+        "is:issue",
+        "is:pull-request",
+        "is:pull-request",
+    ]
 
 
 def test_main_refuses_to_write_an_empty_report_when_search_finds_nothing(tmp_path, monkeypatch):
