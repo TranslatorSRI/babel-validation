@@ -25,6 +25,15 @@ _github_token = None
 _github_auth_error: str | None = None
 
 _AUTH_ERROR_ID = "github-auth-error"
+# Collected in place of the issue tests when the search finds none, so that an empty search
+# fails the run rather than passing it with nothing tested.
+_NOTHING_FOUND_ID = "github-search-found-nothing"
+_NOTHING_FOUND_HELP = (
+    "Searching the configured repositories found no issue carrying a BabelTest assertion, though "
+    "they hold dozens. GitHub answers some searches it does not accept with no results and no "
+    "error (see SEARCH_KINDS in src/babel_validation/sources/github/github_issues_test_cases.py), "
+    "so this is a failure, not a run with nothing to test."
+)
 _AUTH_HELP = (
     "GitHub token is expired or invalid. Generate a new one at "
     "https://github.com/settings/tokens and set it as the GITHUB_TOKEN "
@@ -114,7 +123,8 @@ def pytest_generate_tests(metafunc):
         for issue, id_ in zip(issues, ids):
             _fetched_issues_cache[id_] = issue
     else:
-        ids = _get_all_test_issue_ids()
+        # The cache keeps the empty list, so every xdist worker collects this same sentinel.
+        ids = _get_all_test_issue_ids() or [_NOTHING_FOUND_ID]
     metafunc.parametrize("github_issue_id", ids, ids=ids)
 
 
@@ -123,6 +133,8 @@ def github_issue(github_issue_id):
     """Hydrate a GitHub Issue object from its string ID."""
     if github_issue_id == _AUTH_ERROR_ID:
         pytest.fail(_github_auth_error or _AUTH_HELP)
+    if github_issue_id == _NOTHING_FOUND_ID:
+        pytest.fail(_NOTHING_FOUND_HELP)
     if github_issue_id in _fetched_issues_cache:
         return _fetched_issues_cache[github_issue_id]
     try:
