@@ -171,12 +171,16 @@ def summarise(items: list[dict], maintainer: str | None = None) -> dict:
     Counts over the items that carry an assertion today.
 
     :param maintainer: the login to count as the maintainer; by default, whoever wrote the most.
+        A writer we could not identify is never the default, however many assertions are theirs:
+        they are many people, and comparing against the "(unknown)" placeholder would match no item.
     """
     carriers = [item for item in items if item["carries_assertion"]]
     writers = collections.Counter(item["assertion_written_by"] or "(unknown)" for item in carriers)
     openers = collections.Counter(item["opened_by"] or "(unknown)" for item in carriers)
-    if maintainer is None and writers:
-        maintainer = writers.most_common(1)[0][0]
+    if maintainer is None:
+        known = collections.Counter(item["assertion_written_by"] for item in carriers if item["assertion_written_by"])
+        if known:
+            maintainer = known.most_common(1)[0][0]
     opened_by_others = [item for item in carriers if item["opened_by"] != maintainer]
     pairs = [
         item

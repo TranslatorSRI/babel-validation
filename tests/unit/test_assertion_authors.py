@@ -152,6 +152,18 @@ def test_summarise_takes_a_named_maintainer_over_the_most_frequent_writer():
     assert summarise([item], maintainer="someone-else")["opened_by_someone_other_than_maintainer"] == 1
 
 
+def test_unknown_writers_are_never_the_default_maintainer():
+    def later(number, editor):
+        node = _node(number=number, author="reporter", body=f"{REPORT}\n\n{ASSERTION}")
+        return describe(node, [_edit(CREATED, "reporter", REPORT), _edit("2026-03-01T00:00:00Z", editor, node["body"])], "x/y")
+
+    items = [later(1, None), later(2, None), later(3, "maintainer")]
+    summary = summarise(items)
+    assert summary["maintainer"] == "maintainer"
+    assert summary["assertion_written_by"] == {"(unknown)": 2, "maintainer": 1}
+    assert summary["report_and_assertion_pairs"] == [items[2]["url"]]
+
+
 def test_a_deleted_account_is_counted_as_unknown_not_dropped():
     item = describe(_node(author=None, body=ASSERTION), [], "NCATSTranslator/Babel")
     assert summarise([item])["opened_by"] == {"(unknown)": 1}
