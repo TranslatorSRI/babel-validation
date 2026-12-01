@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from src.babel_validation.core.testrow import TestRow, current_source_url
-from src.babel_validation.tools.generate_report import read_targets, validate_source_url
+from babel_validation.core.testrow import TestRow, current_source_url
+from babel_validation.tools.generate_report import read_targets, validate_source_url
 
 pytestmark = pytest.mark.unit
 
@@ -64,9 +64,7 @@ def test_sheet_row_source_url_passes_the_allowlist():
     assert validate_source_url(old, allowlist) is None
 
     row = TestRow.from_data_row({"Source URL": old})
-    assert row.SourceURL == (
-        "https://github.com/NCATSTranslator/NodeNormalization/issues/85"
-    )
+    assert row.SourceURL == ("https://github.com/NCATSTranslator/NodeNormalization/issues/85")
     assert validate_source_url(row.SourceURL, allowlist) == row.SourceURL
 
 

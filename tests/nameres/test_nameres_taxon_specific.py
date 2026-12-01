@@ -15,11 +15,11 @@ import re
 import pytest
 import requests
 
-from src.babel_validation.services.service_checks import get_status, truncated_repr
+from babel_validation.services.service_checks import get_status, truncated_repr
 
-DIABETES_MELLITUS = 'MONDO:0005015'
-HUMAN = 'NCBITaxon:9606'
-MOUSE = 'NCBITaxon:10090'
+DIABETES_MELLITUS = "MONDO:0005015"
+HUMAN = "NCBITaxon:9606"
+MOUSE = "NCBITaxon:10090"
 
 # Enough results to reach the concepts from other species that only_taxa should remove.
 LOOKUP_LIMIT = 200
@@ -32,7 +32,7 @@ FIRST_TAXON_SPECIFIC_VERSION = (1, 6, 0)
 # A release number with an optional 'v', ignoring anything after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as
 # nodenorm_version() does: a pre-release of the version that added a feature normally has it. A fourth number
 # ('1.2.3.4') is not a suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
-NAMERES_VERSION_RE = re.compile(r'v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)')
+NAMERES_VERSION_RE = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
 
 
 class OnlyTaxaDropsConceptsWithNoTaxa(AssertionError):
@@ -63,18 +63,18 @@ def parse_nameres_version(nameres_version):
 
 
 def is_elasticsearch(target_info):
-    return target_info.get('NameResBackend', 'solr') == 'elasticsearch'
+    return target_info.get("NameResBackend", "solr") == "elasticsearch"
 
 
 # The known bugs these tests run into, as (the exception that only that bug raises, the xfail reason).
 CONCEPTS_WITH_NO_TAXA_DROPPED = (
     OnlyTaxaDropsConceptsWithNoTaxa,
-    'The Elasticsearch-backed NameRes drops every concept with no taxa when only_taxa is set: '
-    'https://github.com/NCATSTranslator/NameResolution/issues/193',
+    "The Elasticsearch-backed NameRes drops every concept with no taxa when only_taxa is set: "
+    "https://github.com/NCATSTranslator/NameResolution/issues/193",
 )
 DIABETES_TAGGED_HUMAN_ONLY = (
     DiabetesTaggedWithOtherTaxa,
-    'Babel tags MONDO:0005015 as human-only: https://github.com/NCATSTranslator/Babel/issues/1168',
+    "Babel tags MONDO:0005015 as human-only: https://github.com/NCATSTranslator/Babel/issues/1168",
 )
 
 
@@ -93,7 +93,7 @@ def expect_known_bugs(request, target_info, *bugs):
             pytest.mark.xfail(
                 strict=True,
                 raises=tuple(exception for exception, _ in bugs),
-                reason='; '.join(reason for _, reason in bugs),
+                reason="; ".join(reason for _, reason in bugs),
             )
         )
 
@@ -108,8 +108,8 @@ def require_taxon_specific(target_info):
     """
     if is_elasticsearch(target_info):
         return
-    status_url, status_json = get_status(target_info, 'NameResURL')
-    nameres_version = status_json.get('nameres_version')
+    status_url, status_json = get_status(target_info, "NameResURL")
+    nameres_version = status_json.get("nameres_version")
     version = parse_nameres_version(nameres_version)
     assert version is not None, (
         f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(nameres_version)}"
@@ -130,18 +130,19 @@ def lookup_diabetes(target_info, **params):
     would be a substring match.
     """
     response = requests.get(
-        target_info['NameResURL'] + 'lookup',
-        params={'string': 'diabetes', **params},
+        target_info["NameResURL"] + "lookup",
+        params={"string": "diabetes", **params},
         timeout=LOOKUP_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     results = response.json()
     assert isinstance(results, list), f"NameRes /lookup did not return a list: {truncated_repr(results)}"
     malformed = [
-        result for result in results
+        result
+        for result in results
         if not isinstance(result, dict)
-        or not isinstance(result.get('curie'), str)
-        or not isinstance(result.get('taxa', []), list)
+        or not isinstance(result.get("curie"), str)
+        or not isinstance(result.get("taxa", []), list)
     ]
     assert not malformed, (
         f"NameRes /lookup results without a string 'curie' or with a 'taxa' that is not a list: "
@@ -157,10 +158,10 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
     """
     results = lookup_diabetes(target_info, only_taxa=taxon, limit=LOOKUP_LIMIT)
     assert results, f"only_taxa={taxon} returned no results"
-    without_taxa_key = [result for result in results if 'taxa' not in result]
+    without_taxa_key = [result for result in results if "taxa" not in result]
     assert not without_taxa_key, f"NameRes /lookup results with no 'taxa' key: {truncated_repr(without_taxa_key)}"
     # This is what taxon_specific is for: before it, only_taxa returned nothing but genes and proteins.
-    if all(result['taxa'] for result in results):
+    if all(result["taxa"] for result in results):
         raise OnlyTaxaDropsConceptsWithNoTaxa(
             f"only_taxa={taxon} removed every concept with no taxa: all {len(results)} results have taxa"
         )
@@ -168,23 +169,26 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize('nameres_version,expected', [
-    ('v1.6.0', (1, 6, 0)),
-    ('1.6.0', (1, 6, 0)),
-    ('v1.10.0', (1, 10, 0)),
-    ('v1.5.2', (1, 5, 2)),
-    ('v1.7.0-rc1', (1, 7, 0)),
-    ('1.8.0.dev3', (1, 8, 0)),
-    ('v1.7.0+abc123', (1, 7, 0)),
-    ('1.2.3.4', None),
-    ('1.6', None),
-    ('latest', None),
-    ('', None),
-    # An explicit id, or pytest would put all 5000 digits in the test's node ID.
-    pytest.param('1' * 5000 + '.0.0', None, id='overlong-number'),
-    (None, None),
-    (1.7, None),
-])
+@pytest.mark.parametrize(
+    "nameres_version,expected",
+    [
+        ("v1.6.0", (1, 6, 0)),
+        ("1.6.0", (1, 6, 0)),
+        ("v1.10.0", (1, 10, 0)),
+        ("v1.5.2", (1, 5, 2)),
+        ("v1.7.0-rc1", (1, 7, 0)),
+        ("1.8.0.dev3", (1, 8, 0)),
+        ("v1.7.0+abc123", (1, 7, 0)),
+        ("1.2.3.4", None),
+        ("1.6", None),
+        ("latest", None),
+        ("", None),
+        # An explicit id, or pytest would put all 5000 digits in the test's node ID.
+        pytest.param("1" * 5000 + ".0.0", None, id="overlong-number"),
+        (None, None),
+        (1.7, None),
+    ],
+)
 def test_parse_nameres_version(nameres_version, expected):
     assert parse_nameres_version(nameres_version) == expected
 
@@ -193,35 +197,35 @@ def test_parse_nameres_version(nameres_version, expected):
 class TestRequireTaxonSpecific:
     """A Solr NameRes below v1.6.0 skips, one with no readable version fails, and the ES NameRes always runs."""
 
-    SOLR = {'NameResURL': 'https://example.org/'}
-    ES = {'NameResURL': 'https://example.org/', 'NameResBackend': 'elasticsearch'}
+    SOLR = {"NameResURL": "https://example.org/"}
+    ES = {"NameResURL": "https://example.org/", "NameResBackend": "elasticsearch"}
 
     def _status(self, monkeypatch, status_json):
         calls = []
 
-        def fake_get_status(target_info, url_key='NodeNormURL'):
+        def fake_get_status(target_info, url_key="NodeNormURL"):
             calls.append(url_key)
-            return 'https://example.org/status', status_json
+            return "https://example.org/status", status_json
 
         # require_taxon_specific() looks get_status up in this module's globals when it runs.
-        monkeypatch.setitem(globals(), 'get_status', fake_get_status)
+        monkeypatch.setitem(globals(), "get_status", fake_get_status)
         return calls
 
-    @pytest.mark.parametrize('nameres_version', ['v1.6.0', 'v1.7.1', 'v1.8.0-rc1'])
+    @pytest.mark.parametrize("nameres_version", ["v1.6.0", "v1.7.1", "v1.8.0-rc1"])
     def test_a_new_enough_nameres_runs(self, monkeypatch, nameres_version):
-        calls = self._status(monkeypatch, {'nameres_version': nameres_version})
+        calls = self._status(monkeypatch, {"nameres_version": nameres_version})
         require_taxon_specific(self.SOLR)
-        assert calls == ['NameResURL']
+        assert calls == ["NameResURL"]
 
     def test_an_older_nameres_skips(self, monkeypatch):
-        self._status(monkeypatch, {'nameres_version': 'v1.5.2'})
-        with pytest.raises(pytest.skip.Exception, match='v1.5.2'):
+        self._status(monkeypatch, {"nameres_version": "v1.5.2"})
+        with pytest.raises(pytest.skip.Exception, match="v1.5.2"):
             require_taxon_specific(self.SOLR)
 
-    @pytest.mark.parametrize('status_json', [{}, {'nameres_version': None}, {'nameres_version': 'latest'}])
+    @pytest.mark.parametrize("status_json", [{}, {"nameres_version": None}, {"nameres_version": "latest"}])
     def test_an_unreadable_version_fails(self, monkeypatch, status_json):
         self._status(monkeypatch, status_json)
-        with pytest.raises(AssertionError, match='reports no NameRes release number'):
+        with pytest.raises(AssertionError, match="reports no NameRes release number"):
             require_taxon_specific(self.SOLR)
 
     def test_the_elasticsearch_nameres_runs_without_asking(self, monkeypatch):
@@ -231,10 +235,10 @@ class TestRequireTaxonSpecific:
 
     def test_a_long_version_is_truncated_in_the_skip_message(self, monkeypatch):
         # The pattern anchors only at the start, so this still parses as v1.5.2 and skips.
-        self._status(monkeypatch, {'nameres_version': 'v1.5.2' + 'x' * 100_000})
+        self._status(monkeypatch, {"nameres_version": "v1.5.2" + "x" * 100_000})
         with pytest.raises(pytest.skip.Exception) as skipped:
             require_taxon_specific(self.SOLR)
-        assert 'truncated' in skipped.value.msg
+        assert "truncated" in skipped.value.msg
         assert len(skipped.value.msg) < 1000
 
 
@@ -242,7 +246,7 @@ class TestRequireTaxonSpecific:
 class TestLookupDiabetes:
     """/lookup results must be dicts with a string 'curie' and, if they have 'taxa', a list of taxa."""
 
-    TARGET = {'NameResURL': 'https://example.org/'}
+    TARGET = {"NameResURL": "https://example.org/"}
 
     def _respond_with(self, monkeypatch, results):
         class FakeResponse:
@@ -252,36 +256,43 @@ class TestLookupDiabetes:
             def json(self):
                 return results
 
-        monkeypatch.setattr(requests, 'get', lambda *args, **kwargs: FakeResponse())
+        monkeypatch.setattr(requests, "get", lambda *args, **kwargs: FakeResponse())
 
     def _lookup(self, monkeypatch, results):
         self._respond_with(monkeypatch, results)
         return lookup_diabetes(self.TARGET)
 
     def test_well_formed_results_are_returned(self, monkeypatch):
-        results = [{'curie': DIABETES_MELLITUS, 'taxa': []}, {'curie': 'NCBIGene:3630', 'taxa': [HUMAN]}, {'curie': 'X:1'}]
+        results = [
+            {"curie": DIABETES_MELLITUS, "taxa": []},
+            {"curie": "NCBIGene:3630", "taxa": [HUMAN]},
+            {"curie": "X:1"},
+        ]
         assert self._lookup(monkeypatch, results) == results
 
-    @pytest.mark.parametrize('result', [
-        DIABETES_MELLITUS,
-        {'label': 'diabetes mellitus'},
-        {'curie': None},
-        # A string, so 'NCBITaxon:9606' in it would be a substring match.
-        {'curie': 'NCBIGene:1', 'taxa': 'NCBITaxon:96060'},
-    ])
+    @pytest.mark.parametrize(
+        "result",
+        [
+            DIABETES_MELLITUS,
+            {"label": "diabetes mellitus"},
+            {"curie": None},
+            # A string, so 'NCBITaxon:9606' in it would be a substring match.
+            {"curie": "NCBIGene:1", "taxa": "NCBITaxon:96060"},
+        ],
+    )
     def test_a_malformed_result_fails_with_the_response(self, monkeypatch, result):
-        with pytest.raises(AssertionError, match='results without a string') as failure:
-            self._lookup(monkeypatch, [{'curie': DIABETES_MELLITUS}, result])
+        with pytest.raises(AssertionError, match="results without a string") as failure:
+            self._lookup(monkeypatch, [{"curie": DIABETES_MELLITUS}, result])
         assert repr(result) in str(failure.value)
 
     def test_a_result_without_taxa_fails_under_only_taxa(self, monkeypatch):
-        self._respond_with(monkeypatch, [{'curie': DIABETES_MELLITUS}])
+        self._respond_with(monkeypatch, [{"curie": DIABETES_MELLITUS}])
         with pytest.raises(AssertionError, match="no 'taxa' key"):
             lookup_diabetes_with_only_taxa(self.TARGET, HUMAN)
 
 
 def test_taxon_specific_diabetes_without_only_taxa(target_info):
-    curies = [result['curie'] for result in lookup_diabetes(target_info)]
+    curies = [result["curie"] for result in lookup_diabetes(target_info)]
     assert DIABETES_MELLITUS in curies
 
 
@@ -291,10 +302,10 @@ def test_taxon_specific_diabetes_with_only_taxa(request, target_info):
 
     results = lookup_diabetes_with_only_taxa(target_info, HUMAN)
 
-    assert DIABETES_MELLITUS in [result['curie'] for result in results]
+    assert DIABETES_MELLITUS in [result["curie"] for result in results]
     # ...and only_taxa must still filter. Truncated: up to LOOKUP_LIMIT CURIEs would otherwise reach the report,
     # which pytest does not shorten on CI.
-    other_species = [result['curie'] for result in results if result['taxa'] and HUMAN not in result['taxa']]
+    other_species = [result["curie"] for result in results if result["taxa"] and HUMAN not in result["taxa"]]
     assert not other_species, f"only_taxa={HUMAN} returned concepts from other species: {truncated_repr(other_species)}"
 
 
@@ -303,13 +314,13 @@ def test_taxon_specific_diabetes_with_only_taxa_for_another_species(request, tar
     require_taxon_specific(target_info)
 
     results = lookup_diabetes_with_only_taxa(target_info, MOUSE)
-    if DIABETES_MELLITUS in [result['curie'] for result in results]:
+    if DIABETES_MELLITUS in [result["curie"] for result in results]:
         return
 
     # Babel#1168's signature: MONDO:0005015 is tagged with taxa, and mouse is not among them.
-    unfiltered = [result for result in lookup_diabetes(target_info) if result['curie'] == DIABETES_MELLITUS]
+    unfiltered = [result for result in lookup_diabetes(target_info) if result["curie"] == DIABETES_MELLITUS]
     assert unfiltered, f"{DIABETES_MELLITUS} is missing even without only_taxa"
-    taxa = unfiltered[0].get('taxa')
+    taxa = unfiltered[0].get("taxa")
     assert taxa and MOUSE not in taxa, (
         f"only_taxa={MOUSE} dropped {DIABETES_MELLITUS}, although its taxa are {truncated_repr(taxa)}"
     )

@@ -13,8 +13,8 @@ the end-of-run summary that the root conftest prints.
 
 from dataclasses import dataclass
 
-from src.babel_validation.core import cache_dir
-from src.babel_validation.tools.generate_report import (
+from babel_validation.core import cache_dir
+from babel_validation.tools.generate_report import (
     OUTCOME_SEVERITY,
     annotate_result,
     classify_record,
@@ -87,9 +87,7 @@ def sheet_row_section(user_properties, allowlist=()):
     url = validate_source_url(props.get("source_url"), allowlist)
     cells["source_url"] = url or "(none that links into a Repositories repo in targets.ini)"
     width = max(len(label) for label in SHEET_ROW_FIELDS.values())
-    return "\n".join(
-        f"{label + ':':<{width + 1}} {cells[key]}" for key, label in SHEET_ROW_FIELDS.items()
-    )
+    return "\n".join(f"{label + ':':<{width + 1}} {cells[key]}" for key, label in SHEET_ROW_FIELDS.items())
 
 
 def _sheet_cell(value, limit=200):
@@ -157,9 +155,7 @@ class RunSummary:
     links: dict
 
 
-def build_summary(
-    records, targets, target_sections, categories_include, categories_exclude, allowlist=()
-):
+def build_summary(records, targets, target_sections, categories_include, categories_exclude, allowlist=()):
     """
     Count the run for the end-of-run summary printed by pytest_terminal_summary in
     tests/conftest.py.
@@ -223,11 +219,7 @@ def build_summary(
         files=files,
         outcomes=outcomes,
         nodeids=nodeids,
-        links={
-            key: link
-            for key in props
-            if (link := _link(key, rests[key], props[key], allowlist))
-        },
+        links={key: link for key in props if (link := _link(key, rests[key], props[key], allowlist))},
     )
 
 
@@ -281,8 +273,7 @@ _COLUMNS = ["rate", "passed"] + [heading for heading, _ in _COUNT_COLUMNS]
 
 def _row_cells(c):
     return [_rate_cell(c), (f"{c['passed']}/{_counted(c)}", {})] + [
-        _count_cell(c[outcome], OUTCOME_MARKUP[outcome]) if outcome else ("│", DIM)
-        for _, outcome in _COUNT_COLUMNS
+        _count_cell(c[outcome], OUTCOME_MARKUP[outcome]) if outcome else ("│", DIM) for _, outcome in _COUNT_COLUMNS
     ]
 
 
@@ -323,9 +314,7 @@ def _table(summary):
             note = None
             if not (len(files) == 1 and component in files):
                 listed = sorted(files.items())
-                note = ", ".join(
-                    f"{path.split('/', 1)[-1]}: {n}" for path, n in listed[:SUMMARY_MAX_FILES]
-                )
+                note = ", ".join(f"{path.split('/', 1)[-1]}: {n}" for path, n in listed[:SUMMARY_MAX_FILES])
                 if len(listed) > SUMMARY_MAX_FILES:
                     note += f", … {len(listed) - SUMMARY_MAX_FILES} more files"
             if [t for comp, t in summary.counts if comp == component] == ["?"]:
@@ -338,10 +327,7 @@ def _table(summary):
 
     data_rows = [r for r in rows if r[0] == "row"]
     label_width = max([2 * r[1] + len(r[2]) for r in data_rows] + [0])
-    widths = [
-        max([len(heading)] + [len(r[3][i][0]) for r in data_rows])
-        for i, heading in enumerate(_COLUMNS)
-    ]
+    widths = [max([len(heading)] + [len(r[3][i][0]) for r in data_rows]) for i, heading in enumerate(_COLUMNS)]
 
     def cells_line(label_segment, cells, tail):
         segments = [label_segment]
@@ -422,9 +408,7 @@ def _listed_groups(summary):
         # --target order, like the table and everything else in the summary.
         return tuple((order.index(target), outcome) for target, outcome in pattern)
 
-    return sorted(
-        groups.items(), key=lambda g: (tier(g[0]), -len(g[1]), in_target_order(g[0]))
-    )
+    return sorted(groups.items(), key=lambda g: (tier(g[0]), -len(g[1]), in_target_order(g[0])))
 
 
 def _pattern_heading(pattern):

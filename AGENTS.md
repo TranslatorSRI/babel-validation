@@ -45,6 +45,7 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from
 # With -n (xdist), always pass the tests path explicitly (`pytest tests -n 8 ...`):
 # without it, workers do not load tests/conftest.py early enough to know the
 # custom options, and every worker dies at argparse — or collects nothing.
+pytest -m unit                         # Offline unit tests only — no network, no live services (what CI runs)
 pytest --target dev                    # Run all tests against dev environment (default if no --target)
 pytest --target prod                   # Run against production
 pytest --target dev --target prod      # Run against multiple targets
@@ -57,20 +58,21 @@ pytest tests/nodenorm/test_nodenorm_from_gsheet.py  # Run a specific test file
 pytest "tests/nodenorm/test_nodenorm_from_gsheet.py::test_normalization[test_nodenorm_from_gsheet.test_row:row=42-dev]"
 ```
 
+`-m unit` and `--category "Unit Tests"` are unrelated despite the names. `-m unit` selects the
+offline tests marked `unit`; `--category "Unit Tests"` selects Google Sheet rows whose Category
+column says "Unit Tests", and those still call a live NodeNorm or NameRes.
+
 ### Code Formatting
 
 ```bash
-black tests/    # Format Python test code
+ruff check .            # Lint (pycodestyle, pyflakes, import order, pyupgrade, banned imports)
+ruff check --fix .      # ...and fix what it can
+ruff format .           # Format
 ```
 
-Note that the repository is *not* currently black-clean — `black --check tests/ src/` reports
-~30 files it would reformat. Running `black` across the tree would bury a real change in
-unrelated churn, so format only the files you touch, or match the surrounding style.
-"Files you touch" means files that are already black-clean:
-`src/babel_validation/services/service_checks.py`, `src/babel_validation/core/babel_release.py`,
-`tests/unit/test_service_checks.py` and `tests/nodenorm/test_nodenorm_api.py` use single quotes,
-and running `black` on them after a ten-line edit rewrote every string in the file. Check
-`black --check <file>` on the committed version first; if it is not clean, edit by hand.
+CI fails a pull request on either `ruff check .` or `ruff format --check .`, and the whole tree
+is clean, so formatting a file touches only the lines you changed. The settings in
+`pyproject.toml` follow NCATSTranslator/Babel's, so the two repositories format alike.
 
 ### Dashboard Website (website/)
 
@@ -109,7 +111,23 @@ that #175 and #176 both build on it as a set.
 
 ### Library (`src/babel_validation/`)
 
-Shared library code used by the tests and potentially other consumers.
+Shared library code used by the tests and potentially other consumers. Import it as
+`babel_validation`, never `src.babel_validation`. The `src.` form still resolves under pytest,
+because `tests/__init__.py` makes pytest put the repository root on `sys.path` and `src/` then
+counts as a namespace package, so a test using it passes. But it loads a second copy of each
+module, so `from_url()` hands out a different instance with its own cache, and the same import
+fails with "No module named 'src'" from anywhere else, including `python -m` from outside the
+repository. `ruff check` rejects it in an import statement (TID251, configured in
+`pyproject.toml`), and CI runs that on every pull request. Ruff cannot see it written as a
+string, as in `monkeypatch.setattr("src.babel_validation...")` or `mock.patch(...)`, which is
+worse: the patch lands on the second copy, so the code under test never sees it. The unit test
+`tests/unit/test_no_src_prefix.py` fails on any `.py` file under `src/` or `tests/` that mentions
+it. To fix a branch cut before the rename, run
+`git grep -l 'src\.babel_validation' -- '*.py' | xargs perl -pi -e 's/src\.babel_validation/babel_validation/g'`
+(Perl because `sed -i` takes different arguments on macOS and Linux), then fix by hand anything
+`git grep 'src\.babel_validation'` still finds outside the documentation of this rule, such as a
+`python -m src.babel_validation...` in a workflow, which ruff does not check. Limit the rewrite to
+`*.py`: this file, `pyproject.toml` and `tests.yaml` mention `src.babel_validation` on purpose.
 
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
@@ -117,6 +135,8 @@ Shared library code used by the tests and potentially other consumers.
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
+- `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
+- `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
@@ -143,6 +163,7 @@ the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wra
 **Test modules:**
 - `tests/nodenorm/` — NodeNorm tests (normalization accuracy, preferred IDs/labels, Biolink types, conflation, descriptions, OpenAPI spec, setid endpoint)
 - `tests/nameres/` — NameRes tests (label lookup, autocomplete, Biolink type filtering, blocklist, taxon_specific flag)
+- `tests/unit/` (and `tests/github_issues/unit/`) — Offline tests for the library in `src/babel_validation/`: service caching, Google Sheet parsing and downloading, the report generator, the issue parser. Marked `unit`. CI runs `pytest -m unit` on every PR, so it is the marker that makes a test offline, not the directory: `tests/test_cache_dir.py`, `tests/test_environment/test_assertions_docs.py` and the `unit`-marked tests in `tests/test_environment/test_assertions.py` run there too, while the rest of `tests/test_environment/` is live
 - `tests/nodenorm/by_issue/` — Per-issue regression tests for NodeNorm, one or more GitHub issues each; `by_issue/biothings/` holds those for NodeNorm ES bugs filed in `biothings/NodeNormalizationAPI` and `biothings/pending.api`
 
 ### Dashboard Website
@@ -278,8 +299,8 @@ the two halves of the codebase disagreed about where the cache was.
 
 ## Key Dependencies
 
-- Python >=3.11, pytest, requests, deepdiff, openapi-spec-validator, black
-- `uv` for Python dependency management (no requirements.txt — uses pyproject.toml)
+- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
+- `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
 
@@ -325,7 +346,7 @@ issue, so they stay here:
   unauthenticated endpoint. If one of them fails or comes back different, that worker collects a
   different set of tests and xdist aborts the whole run before executing anything:
   `ERROR gw2 - Different tests were collected between gw0 and gw2`. Use
-  `src.babel_validation.sources.google_sheets.fetch_sheet_csv()`, which caches under a
+  `babel_validation.sources.google_sheets.fetch_sheet_csv()`, which caches under a
   `FileLock`, rather than calling `requests.get` from a generate-tests hook. The same failure
   mode reappears if a cache's TTL can expire *during* a run, which is why
   `pytest_configure` deletes `gsheet_*.csv` before collection starts.
