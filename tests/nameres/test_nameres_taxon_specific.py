@@ -50,7 +50,8 @@ class DiabetesTaggedWithOtherTaxa(AssertionError):
     Raised only when only_taxa drops MONDO:0005015 because Babel tagged it with taxa that leave out the species asked
     for (https://github.com/NCATSTranslator/Babel/issues/1168).
 
-    The mouse test is a strict xfail for this class rather than AssertionError (see expect_known_bugs()), so a NameRes
+    On a target whose Babel release tags MONDO:0005015 without mouse, and only there, the mouse test is a strict xfail
+    for this class rather than AssertionError (see expect_known_bugs()), so a NameRes
     that is down, an only_taxa that drops every concept with no taxa, or a MONDO:0005015 dropped for any other reason
     fails the test as it would anywhere else, instead of reading as the bug we expected.
     """
@@ -291,6 +292,73 @@ class TestLookupDiabetes:
             lookup_diabetes_with_only_taxa(self.TARGET, HUMAN)
 
 
+@pytest.mark.unit
+class TestBabel1168IsExpectedOnlyWhereItApplies:
+    """
+    The mouse test expects Babel#1168 only on a target whose Babel release tags MONDO:0005015 with taxa that leave out
+    mouse; elsewhere it passes if only_taxa keeps MONDO:0005015 and fails with a plain AssertionError if it drops it.
+    """
+
+    TARGET = {"NameResURL": "https://example.org/"}
+
+    def _run(self, monkeypatch, diabetes_taxa, kept_by_only_taxa):
+        """Run the mouse test against a fake Solr NameRes v1.7.0, and return what it raised and its xfail's raises=."""
+        monkeypatch.setitem(
+            globals(),
+            "get_status",
+            lambda target_info, url_key="NodeNormURL": ("https://example.org/status", {"nameres_version": "v1.7.0"}),
+        )
+        diabetes = {"curie": DIABETES_MELLITUS, "taxa": diabetes_taxa}
+        no_taxa = {"curie": "MONDO:0000001", "taxa": []}
+        mouse_gene = {"curie": "NCBIGene:1", "taxa": [MOUSE]}
+
+        class FakeResponse:
+            def __init__(self, results):
+                self.results = results
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return self.results
+
+        def fake_get(url, params, timeout):
+            if "only_taxa" in params:
+                return FakeResponse([no_taxa, mouse_gene] + ([diabetes] if kept_by_only_taxa else []))
+            return FakeResponse([diabetes, no_taxa, mouse_gene])
+
+        monkeypatch.setattr(requests, "get", fake_get)
+
+        marks = []
+
+        class FakeRequest:
+            def applymarker(self, mark):
+                marks.append(mark)
+
+        raised = None
+        try:
+            test_taxon_specific_diabetes_with_only_taxa_for_another_species(FakeRequest(), self.TARGET)
+        except AssertionError as error:
+            raised = error
+        assert len(marks) <= 1
+        return raised, (marks[0].kwargs["raises"] if marks else ())
+
+    def test_an_untagged_concept_kept_passes_with_no_xfail(self, monkeypatch):
+        assert self._run(monkeypatch, [], kept_by_only_taxa=True) == (None, ())
+
+    def test_a_human_only_concept_dropped_is_the_expected_bug(self, monkeypatch):
+        raised, raises = self._run(monkeypatch, [HUMAN], kept_by_only_taxa=False)
+        assert isinstance(raised, DiabetesTaggedWithOtherTaxa)
+        assert raises == (DiabetesTaggedWithOtherTaxa,)
+
+    @pytest.mark.parametrize("diabetes_taxa", [[], [HUMAN, MOUSE]])
+    def test_a_concept_dropped_without_the_signature_fails_outright(self, monkeypatch, diabetes_taxa):
+        raised, raises = self._run(monkeypatch, diabetes_taxa, kept_by_only_taxa=False)
+        assert type(raised) is AssertionError
+        assert "although its taxa are" in str(raised)
+        assert raises == ()
+
+
 def test_taxon_specific_diabetes_without_only_taxa(target_info):
     curies = [result["curie"] for result in lookup_diabetes(target_info)]
     assert DIABETES_MELLITUS in curies
@@ -309,23 +377,36 @@ def test_taxon_specific_diabetes_with_only_taxa(request, target_info):
     assert not other_species, f"only_taxa={HUMAN} returned concepts from other species: {truncated_repr(other_species)}"
 
 
-def test_taxon_specific_diabetes_with_only_taxa_for_another_species(request, target_info):
-    expect_known_bugs(request, target_info, DIABETES_TAGGED_HUMAN_ONLY)
-    require_taxon_specific(target_info)
-
-    results = lookup_diabetes_with_only_taxa(target_info, MOUSE)
-    if DIABETES_MELLITUS in [result["curie"] for result in results]:
-        return
-
-    # Babel#1168's signature: MONDO:0005015 is tagged with taxa, and mouse is not among them.
+def diabetes_mellitus_taxa(target_info):
+    """
+    Return the taxa NameRes reports for MONDO:0005015 when `diabetes` is looked up without only_taxa, failing the
+    calling test if it is not among the results.
+    """
     # The same limit as the only_taxa lookup, so that a MONDO:0005015 ranked below NameRes's default page of 10 is
     # still found here.
     unfiltered = [
         result for result in lookup_diabetes(target_info, limit=LOOKUP_LIMIT) if result["curie"] == DIABETES_MELLITUS
     ]
     assert unfiltered, f"{DIABETES_MELLITUS} is missing even without only_taxa"
-    taxa = unfiltered[0].get("taxa")
-    assert taxa and MOUSE not in taxa, (
+    return unfiltered[0].get("taxa", [])
+
+
+def test_taxon_specific_diabetes_with_only_taxa_for_another_species(request, target_info):
+    require_taxon_specific(target_info)
+
+    # Expect Babel#1168 only where its signature is present: this target's Babel release tags MONDO:0005015 with taxa,
+    # and mouse is not among them. Which concepts have taxa changes between releases, so on a target whose release
+    # never tagged it the test passes, and a strict xfail would turn that into an XPASS failure that reads as
+    # Babel#1168 being fixed.
+    taxa = diabetes_mellitus_taxa(target_info)
+    tagged_without_mouse = bool(taxa) and MOUSE not in taxa
+    expect_known_bugs(request, target_info, *([DIABETES_TAGGED_HUMAN_ONLY] if tagged_without_mouse else []))
+
+    results = lookup_diabetes_with_only_taxa(target_info, MOUSE)
+    if DIABETES_MELLITUS in [result["curie"] for result in results]:
+        return
+
+    assert tagged_without_mouse, (
         f"only_taxa={MOUSE} dropped {DIABETES_MELLITUS}, although its taxa are {truncated_repr(taxa)}"
     )
     raise DiabetesTaggedWithOtherTaxa(
