@@ -43,6 +43,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import dotenv
@@ -52,6 +53,14 @@ from babel_validation.sources.github.github_issues_test_cases import GitHubIssue
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
+# A run makes dozens of calls, so one bad answer must not end it. GitHub answers a secondary rate
+# limit with 403 or 429, sometimes with Retry-After, a spent primary limit with a RATE_LIMITED
+# error and x-ratelimit-reset, and an overloaded query with 502:
+# https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 6
+# Longer than this (a primary limit that resets in most of an hour) is better tried again later.
+MAX_WAIT_SECONDS = 15 * 60
 # The harness's own trigger keywords (GitHubIssuesTestCases.get_issues_with_tests).
 SEARCH_KEYWORDS = ["{{BabelTest", "babel_tests:"]
 # A body's history is fetched 100 edits at a time. Nothing real comes near this many pages;
@@ -241,33 +250,114 @@ def get_token() -> str:
     return token
 
 
-def graphql(token: str, query: str, variables: dict) -> dict:
-    response = requests.post(
-        GRAPHQL_URL,
-        json={"query": query, "variables": variables},
-        headers={"Authorization": f"bearer {token}"},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+def _backoff(attempt: int) -> float:
+    return 5 * 2**attempt
+
+
+def _rate_limit_wait(response, attempt: int) -> float:
+    """How long GitHub asks us to wait, or, if it does not say, at least a minute, doubling."""
+    retry_after = response.headers.get("retry-after", "")
+    if retry_after.isdigit():
+        return int(retry_after)
+    reset = response.headers.get("x-ratelimit-reset", "")
+    if response.headers.get("x-ratelimit-remaining") == "0" and reset.isdigit():
+        return max(int(reset) - time.time(), 0) + 1
+    return 60 * 2**attempt
+
+
+def _retry_wait(response, payload, attempt: int) -> tuple[str | None, float]:
+    """(what went wrong, how long to wait) if this response is worth retrying, else (None, 0)."""
+    status = response.status_code
+    errors = payload.get("errors") if isinstance(payload, dict) else None
+    rate_limited = (
+        status == 429
+        or (
+            status == 403
+            and (
+                "retry-after" in response.headers
+                or response.headers.get("x-ratelimit-remaining") == "0"
+                or "rate limit" in response.text.lower()
+            )
+        )
+        or (isinstance(errors, list) and any(isinstance(e, dict) and e.get("type") == "RATE_LIMITED" for e in errors))
     )
-    response.raise_for_status()
-    payload = response.json()
-    if payload.get("errors"):
-        # %r and truncated: the error text can quote what an issue contains.
-        sys.exit(f"GitHub GraphQL error: {json.dumps(payload['errors'])[:500]!r}")
-    return payload["data"]
+    if rate_limited:
+        return f"rate limited (HTTP {status})", _rate_limit_wait(response, attempt)
+    if status in RETRY_STATUSES:
+        return f"HTTP {status}", _backoff(attempt)
+    return None, 0
 
 
-def find_candidates(token: str, repositories: list[str]) -> list[tuple[str, dict]]:
+class GitHub:
+    """
+    GraphQL calls with one token, retried on rate limits and transient errors.
+
+    Errors GitHub reports alongside usable data (an item deleted since the search, say) are kept
+    in `warnings`, which go into the output, rather than ending the run; callers must cope with
+    the null that stands in for whatever failed.
+    """
+
+    def __init__(self, token: str):
+        self.token = token
+        self.warnings: list[str] = []
+
+    def graphql(self, query: str, variables: dict) -> dict:
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                response = requests.post(
+                    GRAPHQL_URL,
+                    json={"query": query, "variables": variables},
+                    headers={"Authorization": f"bearer {self.token}"},
+                    timeout=REQUEST_TIMEOUT_SECONDS,
+                )
+            except (requests.ConnectionError, requests.Timeout) as error:
+                # Only the exception's name: its message is not ours to vouch for.
+                problem, wait = type(error).__name__, _backoff(attempt)
+            else:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    payload = None
+                problem, wait = _retry_wait(response, payload, attempt)
+                if problem is None:
+                    return self._data(response, payload)
+            if attempt == MAX_ATTEMPTS - 1:
+                sys.exit(f"GitHub GraphQL request failed {MAX_ATTEMPTS} times; the last was {problem}.")
+            if wait > MAX_WAIT_SECONDS:
+                sys.exit(f"GitHub asks us to wait {wait:.0f}s after {problem}; try again later.")
+            print(f"GitHub GraphQL: {problem}; retrying in {wait:.0f}s.", file=sys.stderr)
+            time.sleep(wait)
+        raise AssertionError("unreachable")
+
+    def _data(self, response, payload) -> dict:
+        if response.status_code != 200 or not isinstance(payload, dict):
+            sys.exit(f"GitHub GraphQL request failed: HTTP {response.status_code} {response.reason!r}.")
+        data, errors = payload.get("data"), payload.get("errors")
+        if errors:
+            # %r and truncated: the error text can quote what an issue contains.
+            message = json.dumps(errors)[:500]
+            if not data:
+                sys.exit(f"GitHub GraphQL error: {message!r}")
+            self.warnings.append(f"GitHub GraphQL error alongside data: {message}")
+            print(f"GitHub GraphQL error alongside data; carrying on: {message!r}", file=sys.stderr)
+        return data
+
+
+def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, dict]]:
     """Every issue and pull request whose body mentions a trigger keyword, as (repository, node)."""
     found = {}
     for repository in repositories:
         for keyword in SEARCH_KEYWORDS:
             after = None
             while True:
-                search = graphql(token, SEARCH_QUERY, {"q": f'"{keyword}" in:body repo:{repository}', "after": after})[
+                search = github.graphql(SEARCH_QUERY, {"q": f'"{keyword}" in:body repo:{repository}', "after": after})[
                     "search"
                 ]
+                if search is None:
+                    sys.exit(f"GitHub returned no search results for {repository!r}; see the error above.")
                 for node in search["nodes"]:
-                    if node.get("url"):
+                    # A null stands for an item GitHub reported an error for; that is in warnings.
+                    if node and node.get("url"):
                         found.setdefault(node["url"], (repository, node))
                 if not search["pageInfo"]["hasNextPage"]:
                     break
@@ -275,14 +365,14 @@ def find_candidates(token: str, repositories: list[str]) -> list[tuple[str, dict
     return list(found.values())
 
 
-def all_edits(token: str, node: dict) -> list[dict]:
+def all_edits(github: GitHub, node: dict) -> list[dict]:
     """A node's whole edit history: the first page came with the search, the rest is fetched here."""
     edits = list(node["userContentEdits"]["nodes"])
     page = node["userContentEdits"]["pageInfo"]
     for _ in range(MAX_EDIT_PAGES):
         if not page["hasNextPage"]:
             return edits
-        more = graphql(token, MORE_EDITS_QUERY, {"id": node["id"], "after": page["endCursor"]})["node"]
+        more = github.graphql(MORE_EDITS_QUERY, {"id": node["id"], "after": page["endCursor"]})["node"]
         edits.extend(more["userContentEdits"]["nodes"])
         page = more["userContentEdits"]["pageInfo"]
     sys.exit(f"Edit history of {node['url']!r} runs past {MAX_EDIT_PAGES} pages; refusing to go on.")
@@ -297,12 +387,12 @@ def main(argv=None):
     parser.add_argument("--maintainer", help="login to count as the maintainer (default: whoever wrote the most)")
     args = parser.parse_args(argv)
 
-    token = get_token()
+    github = GitHub(get_token())
     repositories = read_repositories(args.targets_ini)
     items = sorted(
         (
-            describe(node, all_edits(token, node), repository)
-            for repository, node in find_candidates(token, repositories)
+            describe(node, all_edits(github, node), repository)
+            for repository, node in find_candidates(github, repositories)
         ),
         key=lambda item: (item["repository"], item["number"]),
     )
@@ -314,12 +404,16 @@ def main(argv=None):
         "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "repositories": repositories,
         "summary": summary,
+        # Errors GitHub reported alongside data it did return: the counts may be short by these.
+        "warnings": github.warnings,
         "items": items,
     }
     out.write_text(json.dumps(report, indent=1, ensure_ascii=True) + "\n", encoding="utf8")
 
     print(json.dumps({key: value for key, value in summary.items() if key != "report_and_assertion_pairs"}, indent=1))
     print(f"Wrote {len(items)} items to {out}")
+    if github.warnings:
+        print(f"{len(github.warnings)} warnings, listed under 'warnings' in {out}: the counts may be short.")
 
 
 if __name__ == "__main__":

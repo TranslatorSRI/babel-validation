@@ -59,7 +59,10 @@ def test_a_creation_entry_with_no_editor_is_the_authors():
 
 
 def test_a_creation_entry_is_the_authors_even_if_its_timestamp_is_not_createdat():
-    edits = [_edit("2026-03-01T00:00:00Z", "maintainer", REPORT + ASSERTION), _edit("2026-01-01T00:00:01Z", None, REPORT)]
+    edits = [
+        _edit("2026-03-01T00:00:00Z", "maintainer", REPORT + ASSERTION),
+        _edit("2026-01-01T00:00:01Z", None, REPORT),
+    ]
     assert versions_of(_node(), edits)[0]["by"] == "reporter"
 
 
@@ -156,7 +159,9 @@ def test_summarise_takes_a_named_maintainer_over_the_most_frequent_writer():
 def test_unknown_writers_are_never_the_default_maintainer():
     def later(number, editor):
         node = _node(number=number, author="reporter", body=f"{REPORT}\n\n{ASSERTION}")
-        return describe(node, [_edit(CREATED, "reporter", REPORT), _edit("2026-03-01T00:00:00Z", editor, node["body"])], "x/y")
+        return describe(
+            node, [_edit(CREATED, "reporter", REPORT), _edit("2026-03-01T00:00:00Z", editor, node["body"])], "x/y"
+        )
 
     items = [later(1, None), later(2, None), later(3, "maintainer")]
     summary = summarise(items)
@@ -229,3 +234,102 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     assert json.loads(written)["items"][0]["title"] == hostile  # escaped, not lost
     printed = capsys.readouterr().out
     assert "\x1b" not in printed and "not-a-real-token" not in printed
+
+
+class _Response:
+    """Just enough of requests.Response for GitHub.graphql()."""
+
+    def __init__(self, status=200, payload=None, headers=None, text=""):
+        self.status_code = status
+        self.reason = "reason"
+        self.headers = {key.lower(): value for key, value in (headers or {}).items()}
+        self.text = text or json.dumps(payload)
+        self._payload = payload
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError("not JSON")
+        return self._payload
+
+
+def _github_answering(monkeypatch, *responses):
+    """A GitHub client whose POSTs get these responses in turn; returns it and the sleeps it made."""
+    queue = list(responses)
+    sleeps = []
+
+    def post(*args, **kwargs):
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(assertion_authors.requests, "post", post)
+    monkeypatch.setattr(assertion_authors.time, "sleep", sleeps.append)
+    return assertion_authors.GitHub("not-a-real-token"), sleeps
+
+
+OK = _Response(payload={"data": {"node": {"id": "x"}}})
+
+
+def test_graphql_retries_a_502_with_backoff(monkeypatch):
+    github, sleeps = _github_answering(monkeypatch, _Response(502, text="Something went wrong"), OK)
+    assert github.graphql("query", {}) == {"node": {"id": "x"}}
+    assert sleeps == [5]
+
+
+def test_graphql_retries_a_connection_error(monkeypatch):
+    github, sleeps = _github_answering(monkeypatch, assertion_authors.requests.ConnectionError("down"), OK)
+    assert github.graphql("query", {}) == {"node": {"id": "x"}}
+    assert len(sleeps) == 1
+
+
+def test_graphql_waits_as_long_as_a_secondary_rate_limit_asks(monkeypatch):
+    limited = _Response(403, text="You have exceeded a secondary rate limit", headers={"Retry-After": "7"})
+    github, sleeps = _github_answering(monkeypatch, limited, OK)
+    assert github.graphql("query", {}) == {"node": {"id": "x"}}
+    assert sleeps == [7]
+
+
+def test_graphql_waits_for_a_primary_rate_limit_to_reset(monkeypatch):
+    monkeypatch.setattr(assertion_authors.time, "time", lambda: 1000)
+    limited = _Response(
+        payload={"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]},
+        headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"},
+    )
+    github, sleeps = _github_answering(monkeypatch, limited, OK)
+    assert github.graphql("query", {}) == {"node": {"id": "x"}}
+    assert sleeps == [31]
+
+
+def test_graphql_does_not_retry_a_403_that_is_not_a_rate_limit(monkeypatch):
+    github, sleeps = _github_answering(monkeypatch, _Response(403, text="Resource not accessible"), OK)
+    with pytest.raises(SystemExit, match="HTTP 403"):
+        github.graphql("query", {})
+    assert sleeps == []
+
+
+def test_graphql_gives_up_after_max_attempts(monkeypatch):
+    github, sleeps = _github_answering(monkeypatch, *[_Response(502)] * assertion_authors.MAX_ATTEMPTS)
+    with pytest.raises(SystemExit, match="failed 6 times"):
+        github.graphql("query", {})
+    assert len(sleeps) == assertion_authors.MAX_ATTEMPTS - 1
+
+
+def test_graphql_gives_up_rather_than_wait_too_long(monkeypatch):
+    github, sleeps = _github_answering(monkeypatch, _Response(429, headers={"Retry-After": "3600"}), OK)
+    with pytest.raises(SystemExit, match="wait 3600s"):
+        github.graphql("query", {})
+    assert sleeps == []
+
+
+def test_graphql_keeps_partial_data_and_records_the_error(monkeypatch):
+    partial = _Response(payload={"data": {"node": None}, "errors": [{"type": "NOT_FOUND", "message": "\x1bgone"}]})
+    github, _ = _github_answering(monkeypatch, partial)
+    assert github.graphql("query", {}) == {"node": None}
+    assert len(github.warnings) == 1 and "NOT_FOUND" in github.warnings[0]
+
+
+def test_graphql_exits_on_errors_with_no_data(monkeypatch):
+    github, _ = _github_answering(monkeypatch, _Response(payload={"data": None, "errors": [{"message": "bad query"}]}))
+    with pytest.raises(SystemExit, match="bad query"):
+        github.graphql("query", {})
