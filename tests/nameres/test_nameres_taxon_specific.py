@@ -105,7 +105,7 @@ def require_taxon_specific(target_info):
     )
     if version < FIRST_TAXON_SPECIFIC_VERSION:
         pytest.skip(
-            f"NameRes reports nameres_version {nameres_version!r}; "
+            f"NameRes reports nameres_version {truncated_repr(nameres_version)}; "
             f"only_taxa needs v{'.'.join(map(str, FIRST_TAXON_SPECIFIC_VERSION))} or later to keep concepts with no taxa"
         )
 
@@ -152,7 +152,8 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
     ('1.6', None),
     ('latest', None),
     ('', None),
-    ('1' * 5000 + '.0.0', None),
+    # An explicit id, or pytest would put all 5000 digits in the test's node ID.
+    pytest.param('1' * 5000 + '.0.0', None, id='overlong-number'),
     (None, None),
     (1.7, None),
 ])
@@ -199,6 +200,15 @@ class TestRequireTaxonSpecific:
         calls = self._status(monkeypatch, {})
         require_taxon_specific(self.ES)
         assert calls == []
+
+    def test_a_long_version_is_truncated_in_the_skip_message(self, monkeypatch):
+        # The pattern anchors only at the start, so this still parses as v1.5.2 and skips.
+        self._status(monkeypatch, {'nameres_version': 'v1.5.2' + 'x' * 100_000})
+        with pytest.raises(pytest.skip.Exception) as skipped:
+            require_taxon_specific(self.SOLR)
+        assert 'truncated' in skipped.value.msg
+        assert len(skipped.value.msg) < 1000
+
 
 
 def test_taxon_specific_diabetes_without_only_taxa(target_info):
