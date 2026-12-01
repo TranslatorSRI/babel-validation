@@ -111,6 +111,13 @@ def require_taxon_specific(target_info):
 
 
 def lookup_diabetes(target_info, **params):
+    """
+    Look up `diabetes` with the given parameters, check that the response is a list of results each with a 'curie'
+    and, if it has 'taxa', a list of them, and return the results.
+
+    The taxa must be a list because the tests check membership in them: in a string, `HUMAN in 'NCBITaxon:96060'`
+    would be a substring match.
+    """
     response = requests.get(
         target_info['NameResURL'] + 'lookup',
         params={'string': 'diabetes', **params},
@@ -119,6 +126,16 @@ def lookup_diabetes(target_info, **params):
     response.raise_for_status()
     results = response.json()
     assert isinstance(results, list), f"NameRes /lookup did not return a list: {truncated_repr(results)}"
+    malformed = [
+        result for result in results
+        if not isinstance(result, dict)
+        or not isinstance(result.get('curie'), str)
+        or not isinstance(result.get('taxa', []), list)
+    ]
+    assert not malformed, (
+        f"NameRes /lookup results without a string 'curie' or with a 'taxa' that is not a list: "
+        f"{truncated_repr(malformed)}"
+    )
     return results
 
 
@@ -129,7 +146,7 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
     """
     results = lookup_diabetes(target_info, only_taxa=taxon, limit=LOOKUP_LIMIT)
     assert results, f"only_taxa={taxon} returned no results"
-    without_taxa_key = [result for result in results if not isinstance(result, dict) or 'taxa' not in result]
+    without_taxa_key = [result for result in results if 'taxa' not in result]
     assert not without_taxa_key, f"NameRes /lookup results with no 'taxa' key: {truncated_repr(without_taxa_key)}"
     # This is what taxon_specific is for: before it, only_taxa returned nothing but genes and proteins.
     if all(result['taxa'] for result in results):
@@ -209,6 +226,47 @@ class TestRequireTaxonSpecific:
         assert 'truncated' in skipped.value.msg
         assert len(skipped.value.msg) < 1000
 
+
+@pytest.mark.unit
+class TestLookupDiabetes:
+    """/lookup results must be dicts with a string 'curie' and, if they have 'taxa', a list of taxa."""
+
+    TARGET = {'NameResURL': 'https://example.org/'}
+
+    def _respond_with(self, monkeypatch, results):
+        class FakeResponse:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return results
+
+        monkeypatch.setattr(requests, 'get', lambda *args, **kwargs: FakeResponse())
+
+    def _lookup(self, monkeypatch, results):
+        self._respond_with(monkeypatch, results)
+        return lookup_diabetes(self.TARGET)
+
+    def test_well_formed_results_are_returned(self, monkeypatch):
+        results = [{'curie': DIABETES_MELLITUS, 'taxa': []}, {'curie': 'NCBIGene:3630', 'taxa': [HUMAN]}, {'curie': 'X:1'}]
+        assert self._lookup(monkeypatch, results) == results
+
+    @pytest.mark.parametrize('result', [
+        DIABETES_MELLITUS,
+        {'label': 'diabetes mellitus'},
+        {'curie': None},
+        # A string, so 'NCBITaxon:9606' in it would be a substring match.
+        {'curie': 'NCBIGene:1', 'taxa': 'NCBITaxon:96060'},
+    ])
+    def test_a_malformed_result_fails_with_the_response(self, monkeypatch, result):
+        with pytest.raises(AssertionError, match='results without a string') as failure:
+            self._lookup(monkeypatch, [{'curie': DIABETES_MELLITUS}, result])
+        assert repr(result) in str(failure.value)
+
+    def test_a_result_without_taxa_fails_under_only_taxa(self, monkeypatch):
+        self._respond_with(monkeypatch, [{'curie': DIABETES_MELLITUS}])
+        with pytest.raises(AssertionError, match="no 'taxa' key"):
+            lookup_diabetes_with_only_taxa(self.TARGET, HUMAN)
 
 
 def test_taxon_specific_diabetes_without_only_taxa(target_info):
