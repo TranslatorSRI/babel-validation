@@ -146,6 +146,12 @@ check the response's shape and escape what the service returned, and the `/statu
 fetches are cached per target. Both serve either service: `get_status(target_info)` fetches
 NodeNorm's `/status` and `get_status(target_info, "NameResURL")` NameRes's.
 
+**Every GitHub issue search must name `is:issue` or `is:pull-request`.** For some tokens
+(seen on 2026-12-01 with one limited to public repositories) GitHub accepts no other kind:
+REST answers 422, and GraphQL answers with no results and no error, so the search looks like
+it found nothing. The token from `gh auth token` did not need it, so a search tested only
+with that passes. `assertion_authors.py` searches each kind separately (`SEARCH_KINDS`).
+
 ### Test Framework (`tests/`)
 
 The core of this project. Tests validate NodeNorm and NameRes services across multiple deployment environments.
