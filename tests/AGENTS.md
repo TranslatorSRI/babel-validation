@@ -21,6 +21,12 @@ When writing new tests:
   regression or an outage just the same. Don't swap the marker for
   an imperative `pytest.xfail()` plus `pytest.fail()` on a pass: that message starts with
   `Failed: `, so `generate_report.py` counts it as failed rather than xpassed
+- **Give a test at most one xfail mark, however many known bugs it has.** pytest settles which
+  xfail applies before the test runs, so a mark added during the test (`request.applymarker`,
+  for one backend only, say) is silently ignored if the test already has an xfail decorator,
+  whichever order the marks are in. Add a single mark at run time whose `raises=` is a tuple of
+  every bug that applies on that target, as `expect_known_bugs()` in
+  `tests/nameres/test_nameres_taxon_specific.py` does
 - Checks that an endpoint's *response shape* matches what NodeNorm's OpenAPI document and its Redis
   implementation promise go in `tests/nodenorm/test_nodenorm_endpoints.py`, which runs against every
   target; per-CURIE data regressions go in `by_issue/`

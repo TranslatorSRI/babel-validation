@@ -318,6 +318,18 @@ class TestGetStatus(FetchesJSON):
         get_status(self.TARGET)
         assert calls == [service_checks.STATUS_TIMEOUT_SECONDS]
 
+    def test_nameres_status_comes_from_the_nameres_url(self, monkeypatch):
+        urls = []
+
+        def fake_get(url, timeout=None):
+            urls.append(url)
+            return FakeResponse(200, {"status": "ok"})
+
+        monkeypatch.setattr(service_checks.requests, "get", fake_get)
+        target = {"NodeNormURL": "https://example.org/", "NameResURL": "https://example.com/nameres/"}
+        assert get_status(target, "NameResURL") == ("https://example.com/nameres/status", {"status": "ok"})
+        assert urls == ["https://example.com/nameres/status"]
+
     def test_a_status_that_is_not_an_object_fails(self, monkeypatch):
         self._serve(monkeypatch, FakeResponse(200, ["running"]))
 
