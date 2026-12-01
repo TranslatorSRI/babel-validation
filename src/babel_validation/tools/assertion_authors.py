@@ -18,7 +18,8 @@
 #   - GitHub keeps no history for a body that was never edited, so the author of an unedited
 #     issue is taken to have written everything in it.
 #   - An edit whose text GitHub no longer returns is unknown; an item with one before its first
-#     assertion is flagged `history_incomplete`.
+#     assertion is flagged `history_incomplete`, as is one whose history could not be fetched at
+#     all (deleted or transferred between the search and the fetch).
 #   - Candidates come from GitHub search, as the harness's own discovery does, so an issue
 #     edited in the last minute or so may be missed. Unlike the harness, which searches
 #     `is:issue`, this also looks at pull request bodies, and says which is which.
@@ -63,9 +64,14 @@ MAX_ATTEMPTS = 6
 MAX_WAIT_SECONDS = 15 * 60
 # The harness's own trigger keywords (GitHubIssuesTestCases.get_issues_with_tests).
 SEARCH_KEYWORDS = ["{{BabelTest", "babel_tests:"]
-# A body's history is fetched 100 edits at a time. Nothing real comes near this many pages;
-# the cap is there so a pathological history cannot keep the tool paging forever.
-MAX_EDIT_PAGES = 20
+# Every edit carries a full copy of the body, up to 65536 characters, so edits are not fetched
+# with the search: 25 items with 100 edits each could make one response about 100 MB, which
+# GitHub's GraphQL timeout turns into a 502. The search brings only each item's edit count, and
+# each edited item's history is then fetched on its own, EDITS_PER_PAGE at a time (under 2 MB).
+EDITS_PER_PAGE = 25
+# Nothing real comes near this many edits; the cap is there so a pathological history cannot
+# keep the tool paging forever.
+MAX_EDITS = 2000
 
 # "Carries an assertion" means here what it means to the harness that runs them: the same two
 # patterns, already hardened against catastrophic backtracking on untrusted bodies.
@@ -73,7 +79,7 @@ _BABELTEST_RE = GitHubIssuesTestCases._BABELTEST_RE
 _BABELTEST_YAML_RE = GitHubIssuesTestCases._BABELTEST_YAML_RE
 
 _EDITS = "pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt editor { login } diff }"
-_ITEM = f"id number url title state createdAt author {{ login }} body userContentEdits(first: 100) {{ {_EDITS} }}"
+_ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount }"
 
 SEARCH_QUERY = f"""
 query($q: String!, $after: String) {{
@@ -84,11 +90,11 @@ query($q: String!, $after: String) {{
 }}
 """
 
-MORE_EDITS_QUERY = f"""
+EDITS_QUERY = f"""
 query($id: ID!, $after: String) {{
   node(id: $id) {{
-    ... on Issue {{ userContentEdits(first: 100, after: $after) {{ {_EDITS} }} }}
-    ... on PullRequest {{ userContentEdits(first: 100, after: $after) {{ {_EDITS} }} }}
+    ... on Issue {{ userContentEdits(first: {EDITS_PER_PAGE}, after: $after) {{ {_EDITS} }} }}
+    ... on PullRequest {{ userContentEdits(first: {EDITS_PER_PAGE}, after: $after) {{ {_EDITS} }} }}
   }}
 }}
 """
@@ -137,8 +143,12 @@ def versions_of(node: dict, edits: list[dict]) -> list[dict]:
     return versions
 
 
-def describe(node: dict, edits: list[dict], repository: str) -> dict:
-    """One output record: who opened the item, and who first put an assertion in it and when."""
+def describe(node: dict, edits: list[dict], repository: str, history_complete: bool = True) -> dict:
+    """
+    One output record: who opened the item, and who first put an assertion in it and when.
+
+    :param history_complete: False if `edits` may be missing some of the item's history.
+    """
     versions = versions_of(node, edits)
     first = next((index for index, version in enumerate(versions) if has_assertion(version["body"])), None)
     item = {
@@ -162,13 +172,14 @@ def describe(node: dict, edits: list[dict], repository: str) -> dict:
     if first is None:
         # Either the body only mentions the keywords, or it has an assertion that no version
         # GitHub still returns contains.
-        item["history_incomplete"] = item["carries_assertion"]
+        item["history_incomplete"] = item["carries_assertion"] or not history_complete
         return item
     item.update(
         assertion_written_by=versions[first]["by"],
         assertion_written_at=versions[first]["at"],
         assertion_in_first_version=first == 0,
-        history_incomplete=any(version["body"] is None for version in versions[:first]),
+        # Without the whole history, the first version found to carry one may not be the first.
+        history_incomplete=not history_complete or any(version["body"] is None for version in versions[:first]),
         first_assertions=assertions_in(versions[first]["body"]),
         body_before_assertion=versions[first - 1]["body"] if first > 0 else None,
     )
@@ -365,17 +376,29 @@ def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, 
     return list(found.values())
 
 
-def all_edits(github: GitHub, node: dict) -> list[dict]:
-    """A node's whole edit history: the first page came with the search, the rest is fetched here."""
-    edits = list(node["userContentEdits"]["nodes"])
-    page = node["userContentEdits"]["pageInfo"]
-    for _ in range(MAX_EDIT_PAGES):
-        if not page["hasNextPage"]:
-            return edits
-        more = github.graphql(MORE_EDITS_QUERY, {"id": node["id"], "after": page["endCursor"]})["node"]
-        edits.extend(more["userContentEdits"]["nodes"])
-        page = more["userContentEdits"]["pageInfo"]
-    sys.exit(f"Edit history of {node['url']!r} runs past {MAX_EDIT_PAGES} pages; refusing to go on.")
+def all_edits(github: GitHub, node: dict) -> tuple[list[dict], bool]:
+    """
+    A node's whole edit history, newest first as GitHub returns it, and whether it is complete.
+
+    It is incomplete if the item could not be fetched (deleted or transferred since the search)
+    or GitHub left out an edit, either way with an error recorded in `github.warnings`.
+    """
+    if node["userContentEdits"]["totalCount"] == 0:
+        return [], True
+    edits, after = [], None
+    while True:
+        fetched = github.graphql(EDITS_QUERY, {"id": node["id"], "after": after})["node"]
+        if fetched is None:
+            return edits, False
+        page = fetched["userContentEdits"]
+        edits.extend(edit for edit in page["nodes"] if edit)
+        if not all(page["nodes"]):
+            return edits, False
+        if not page["pageInfo"]["hasNextPage"]:
+            return edits, True
+        if len(edits) >= MAX_EDITS:
+            sys.exit(f"Edit history of {node['url']!r} runs past {MAX_EDITS} edits; refusing to go on.")
+        after = page["pageInfo"]["endCursor"]
 
 
 def main(argv=None):
@@ -389,13 +412,11 @@ def main(argv=None):
 
     github = GitHub(get_token())
     repositories = read_repositories(args.targets_ini)
-    items = sorted(
-        (
-            describe(node, all_edits(github, node), repository)
-            for repository, node in find_candidates(github, repositories)
-        ),
-        key=lambda item: (item["repository"], item["number"]),
-    )
+    items = []
+    for repository, node in find_candidates(github, repositories):
+        edits, history_complete = all_edits(github, node)
+        items.append(describe(node, edits, repository, history_complete=history_complete))
+    items.sort(key=lambda item: (item["repository"], item["number"]))
     summary = summarise(items, args.maintainer)
 
     out = Path(args.out)

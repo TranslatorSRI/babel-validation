@@ -220,7 +220,7 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     hostile = "\x1b[31mred\x1b[0m \u202egnp.exe \x7f\x85"
     node = _node(body=f"{hostile}\n\n{ASSERTION}")
     node["title"] = hostile
-    node["userContentEdits"] = {"nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None}}
+    node["userContentEdits"] = {"totalCount": 0}
     ini = tmp_path / "targets.ini"
     ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n")
     monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
@@ -333,3 +333,44 @@ def test_graphql_exits_on_errors_with_no_data(monkeypatch):
     github, _ = _github_answering(monkeypatch, _Response(payload={"data": None, "errors": [{"message": "bad query"}]}))
     with pytest.raises(SystemExit, match="bad query"):
         github.graphql("query", {})
+
+
+def _edits_page(edits, next_cursor=None):
+    return {
+        "data": {
+            "node": {
+                "userContentEdits": {
+                    "nodes": edits,
+                    "pageInfo": {"hasNextPage": next_cursor is not None, "endCursor": next_cursor},
+                }
+            }
+        }
+    }
+
+
+def test_all_edits_does_not_fetch_an_unedited_items_history(monkeypatch):
+    github, _ = _github_answering(monkeypatch)  # any POST would pop from an empty queue
+    node = _node()
+    node["userContentEdits"] = {"totalCount": 0}
+    assert assertion_authors.all_edits(github, node) == ([], True)
+
+
+def test_all_edits_pages_through_the_history(monkeypatch):
+    newer, older = _edit("2026-03-01T00:00:00Z", "maintainer", ASSERTION), _edit(CREATED, "reporter", REPORT)
+    github, _ = _github_answering(
+        monkeypatch, _Response(payload=_edits_page([newer], "cursor1")), _Response(payload=_edits_page([older]))
+    )
+    node = _node()
+    node["userContentEdits"] = {"totalCount": 2}
+    assert assertion_authors.all_edits(github, node) == ([newer, older], True)
+
+
+def test_all_edits_marks_an_item_that_vanished_since_the_search_as_incomplete(monkeypatch):
+    vanished = _Response(payload={"data": {"node": None}, "errors": [{"type": "NOT_FOUND", "message": "gone"}]})
+    github, _ = _github_answering(monkeypatch, vanished)
+    node = _node(body=f"{REPORT}\n\n{ASSERTION}")
+    node["userContentEdits"] = {"totalCount": 3}
+    edits, complete = assertion_authors.all_edits(github, node)
+    assert (edits, complete) == ([], False)
+    assert describe(node, edits, "NCATSTranslator/Babel", history_complete=complete)["history_incomplete"] is True
+    assert len(github.warnings) == 1
