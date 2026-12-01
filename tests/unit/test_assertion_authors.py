@@ -404,3 +404,14 @@ def test_find_candidates_does_not_warn_when_search_returned_everything(monkeypat
     github, _ = _github_answering(monkeypatch, _search_page([_node()], 1), _search_page([], 0))
     assert len(assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])) == 1
     assert github.warnings == []
+
+
+def test_main_refuses_to_write_an_empty_report_when_search_finds_nothing(tmp_path, monkeypatch):
+    ini = tmp_path / "targets.ini"
+    ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [])
+    out = tmp_path / "authors.json"
+    with pytest.raises(SystemExit, match="found no issue"):
+        assertion_authors.main(["--targets-ini", str(ini), "--out", str(out)])
+    assert not out.exists()

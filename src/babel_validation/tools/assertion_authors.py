@@ -426,8 +426,17 @@ def main(argv=None):
 
     github = GitHub(get_token())
     repositories = read_repositories(args.targets_ini)
+    candidates = find_candidates(github, repositories)
+    if not candidates:
+        # The configured repositories always hold some, so this is a token GitHub lets search
+        # nothing, which it answers with an empty result rather than an error: seen in 2026-12
+        # with a GITHUB_TOKEN from .env, while the token from `gh auth token` found 196 items.
+        sys.exit(
+            "GitHub search found no issue or pull request mentioning the keywords in any repository. "
+            "Check that the token can search them, or try the one from `gh auth token`."
+        )
     items = []
-    for repository, node in find_candidates(github, repositories):
+    for repository, node in candidates:
         edits, history_complete = all_edits(github, node)
         items.append(describe(node, edits, repository, history_complete=history_complete))
     items.sort(key=lambda item: (item["repository"], item["number"]))
