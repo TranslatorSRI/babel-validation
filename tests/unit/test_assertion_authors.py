@@ -155,7 +155,7 @@ def test_read_repositories_reads_the_default_section(tmp_path):
 
 def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     """A title or body is hostile input: nothing from it may reach the file or the terminal raw."""
-    hostile = "\x1b[31mred\x1b[0m ‮gnp.exe"
+    hostile = "\x1b[31mred\x1b[0m \u202egnp.exe"
     node = _node(body=f"{hostile}\n\n{ASSERTION}")
     node["title"] = hostile
     node["userContentEdits"] = {"nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None}}
@@ -168,7 +168,7 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     assertion_authors.main(["--targets-ini", str(ini), "--out", str(out)])
 
     written = out.read_text(encoding="utf8")
-    assert "\x1b" not in written and "‮" not in written
+    assert "\x1b" not in written and "\u202e" not in written
     assert json.loads(written)["items"][0]["title"] == hostile  # escaped, not lost
     printed = capsys.readouterr().out
     assert "\x1b" not in printed and "not-a-real-token" not in printed
