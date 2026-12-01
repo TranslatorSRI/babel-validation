@@ -131,7 +131,7 @@ it. To fix a branch cut before the rename, run
 
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
-- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()` and `require_babel_release()` for gating a test on a release, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
+- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()` and `require_babel_release()` for gating a test on a release, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
@@ -143,7 +143,8 @@ Before writing a `requests` call to NodeNorm or NameRes and its checks — in a 
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
 `get_status()`, `get_openapi()`, `get_normalized_node()` and `assert_x_translator()` already
 check the response's shape and escape what the service returned, and the `/status` and OpenAPI
-fetches are cached per target.
+fetches are cached per target. Both serve either service: `get_status(target_info)` fetches
+NodeNorm's `/status` and `get_status(target_info, "NameResURL")` NameRes's.
 
 ### Test Framework (`tests/`)
 
