@@ -109,16 +109,21 @@ def versions_of(node: dict, edits: list[dict]) -> list[dict]:
     edited has no history at all, so its one version is the current body, by its author.
 
     :param node: the item as GitHub returned it (`createdAt`, `author`, `body`).
-    :param edits: every `userContentEdits` node for it, in any order.
+    :param edits: every `userContentEdits` node for it, in the order GitHub returns them, newest
+        first. They are sorted by `editedAt`; two with the same timestamp keep GitHub's order,
+        reversed, rather than whatever order a stable sort would leave them in.
     """
     if not edits:
         return [{"at": node["createdAt"], "by": _login(node["author"]), "body": node["body"]}]
+    oldest_first = sorted(enumerate(edits), key=lambda pair: (pair[1]["editedAt"], -pair[0]))
     versions = [
         {"at": edit["editedAt"], "by": _login(edit["editor"]), "body": None if edit["deletedAt"] else edit["diff"]}
-        for edit in sorted(edits, key=lambda edit: edit["editedAt"])
+        for _, edit in oldest_first
     ]
-    # The creation entry can come back with no editor; it is the author's by definition.
-    if versions[0]["by"] is None and versions[0]["at"] == node["createdAt"]:
+    # The oldest entry is the version the body was created with, so it is the author's by
+    # definition, but it can come back with no editor. Its timestamp is not compared with the
+    # item's createdAt: GitHub does not promise the two agree to the second.
+    if versions[0]["by"] is None:
         versions[0]["by"] = _login(node["author"])
     return versions
 

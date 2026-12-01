@@ -57,6 +57,16 @@ def test_a_creation_entry_with_no_editor_is_the_authors():
     assert versions_of(_node(), edits)[0]["by"] == "reporter"
 
 
+def test_a_creation_entry_is_the_authors_even_if_its_timestamp_is_not_createdat():
+    edits = [_edit("2026-03-01T00:00:00Z", "maintainer", REPORT + ASSERTION), _edit("2026-01-01T00:00:01Z", None, REPORT)]
+    assert versions_of(_node(), edits)[0]["by"] == "reporter"
+
+
+def test_edits_with_the_same_timestamp_keep_githubs_newest_first_order_reversed():
+    edits = [_edit(CREATED, "maintainer", REPORT + ASSERTION), _edit(CREATED, "reporter", REPORT)]
+    assert [version["by"] for version in versions_of(_node(), edits)] == ["reporter", "maintainer"]
+
+
 def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it():
     node = _node(body=f"{REPORT}\n\n{ASSERTION}")
     edits = [_edit("2026-03-01T00:00:00Z", "maintainer", node["body"]), _edit(CREATED, "reporter", REPORT)]
