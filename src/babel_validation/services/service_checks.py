@@ -34,8 +34,10 @@ MAX_KEYS_LISTED = 20
 
 # How long to wait for /status, rather than leaving a hung deployment to pytest-timeout's
 # 300s. requests applies it to the connection and to each wait for data, not to the whole
-# response. /status should be near-instant: every target answered in under 0.4s in 2026-11,
-# so a deployment taking longer than this has a problem worth failing on.
+# response. /status should be near-instant: every NodeNorm target answered in under 0.4s in
+# 2026-11, and every NameRes target (Solr and Elasticsearch) in under 0.31s in 2026-12, so a
+# deployment taking longer than this has a problem worth failing on. Time both services again
+# before raising or lowering it.
 STATUS_TIMEOUT_SECONDS = 2
 
 # The same for an OpenAPI document, which is larger (up to about 60KB in 2026-11, fetched in
