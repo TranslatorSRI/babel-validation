@@ -2,6 +2,7 @@
 issue and edit history here is a literal, shaped as GitHub's GraphQL API returns them."""
 
 import json
+import subprocess
 
 import pytest
 
@@ -173,6 +174,40 @@ def test_read_repositories_reads_the_default_section(tmp_path):
     ini = tmp_path / "targets.ini"
     ini.write_text("[DEFAULT]\nRepositories =\n    NCATSTranslator/Babel\n    TranslatorSRI/babel-validation\n")
     assert read_repositories(ini) == ["NCATSTranslator/Babel", "TranslatorSRI/babel-validation"]
+
+
+def _no_dotenv(monkeypatch):
+    monkeypatch.setattr(assertion_authors.dotenv, "load_dotenv", lambda: False)
+
+
+def _gh_prints(monkeypatch, stdout):
+    def run(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, stdout=stdout)
+
+    monkeypatch.setattr(assertion_authors.subprocess, "run", run)
+
+
+def test_an_empty_github_token_in_the_shell_means_no_token_and_does_not_ask_gh(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "")
+    _no_dotenv(monkeypatch)
+    _gh_prints(monkeypatch, "token-from-gh\n")
+    with pytest.raises(SystemExit, match="set but empty"):
+        assertion_authors.get_token()
+
+
+def test_an_unset_github_token_falls_back_to_gh(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    _no_dotenv(monkeypatch)
+    _gh_prints(monkeypatch, "token-from-gh\n")
+    assert assertion_authors.get_token() == "token-from-gh"
+
+
+def test_gh_printing_nothing_is_no_token(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    _no_dotenv(monkeypatch)
+    _gh_prints(monkeypatch, "\n")
+    with pytest.raises(SystemExit, match="No GitHub token"):
+        assertion_authors.get_token()
 
 
 def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):

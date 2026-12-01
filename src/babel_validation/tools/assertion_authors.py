@@ -215,15 +215,30 @@ def read_repositories(targets_ini_path) -> list[str]:
     return [line.strip() for line in config["DEFAULT"]["Repositories"].splitlines() if line.strip()]
 
 
+NO_TOKEN = "No GitHub token: set GITHUB_TOKEN (see env.default), or log in with `gh auth login`."
+
+
 def get_token() -> str:
+    """
+    GITHUB_TOKEN, or failing that `gh auth token`.
+
+    `GITHUB_TOKEN=` set but empty in the shell is how AGENTS.md says to test the no-token path,
+    so it means no token, and `gh` is not asked. An empty line in .env does not count: that is
+    how env.default ships it, so it is a placeholder nobody filled in.
+    """
+    if os.environ.get("GITHUB_TOKEN") == "":
+        sys.exit(f"GITHUB_TOKEN is set but empty. {NO_TOKEN}")
     dotenv.load_dotenv()
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         return token
     try:
-        return subprocess.run(["gh", "auth", "token"], check=True, capture_output=True, text=True).stdout.strip()
+        token = subprocess.run(["gh", "auth", "token"], check=True, capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        sys.exit("No GitHub token: set GITHUB_TOKEN (see env.default), or log in with `gh auth login`.")
+        sys.exit(NO_TOKEN)
+    if not token:
+        sys.exit(NO_TOKEN)
+    return token
 
 
 def graphql(token: str, query: str, variables: dict) -> dict:
