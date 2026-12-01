@@ -374,3 +374,33 @@ def test_all_edits_marks_an_item_that_vanished_since_the_search_as_incomplete(mo
     assert (edits, complete) == ([], False)
     assert describe(node, edits, "NCATSTranslator/Babel", history_complete=complete)["history_incomplete"] is True
     assert len(github.warnings) == 1
+
+
+def _search_page(nodes, issue_count):
+    return _Response(
+        payload={
+            "data": {
+                "search": {
+                    "issueCount": issue_count,
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": nodes,
+                }
+            }
+        }
+    )
+
+
+def test_find_candidates_warns_when_search_returns_fewer_than_it_matched(monkeypatch):
+    one, two = _node(number=1), _node(number=2)
+    github, _ = _github_answering(monkeypatch, _search_page([one], 1500), _search_page([one, two], 2))
+    found = assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])
+    assert [node["number"] for _, node in found] == [1, 2]
+    assert len(github.warnings) == 1
+    assert "matched 1500 items but returned 1" in github.warnings[0]
+    assert "at most 1000" in github.warnings[0]
+
+
+def test_find_candidates_does_not_warn_when_search_returned_everything(monkeypatch):
+    github, _ = _github_answering(monkeypatch, _search_page([_node()], 1), _search_page([], 0))
+    assert len(assertion_authors.find_candidates(github, ["NCATSTranslator/Babel"])) == 1
+    assert github.warnings == []

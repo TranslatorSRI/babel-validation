@@ -64,6 +64,8 @@ MAX_ATTEMPTS = 6
 MAX_WAIT_SECONDS = 15 * 60
 # The harness's own trigger keywords (GitHubIssuesTestCases.get_issues_with_tests).
 SEARCH_KEYWORDS = ["{{BabelTest", "babel_tests:"]
+# GitHub search returns at most this many results for one query, however many match.
+SEARCH_RESULT_LIMIT = 1000
 # Every edit carries a full copy of the body, up to 65536 characters, so edits are not fetched
 # with the search: 25 items with 100 edits each could make one response about 100 MB, which
 # GitHub's GraphQL timeout turns into a 502. The search brings only each item's edit count, and
@@ -84,6 +86,7 @@ _ITEM = "id number url title state createdAt author { login } body userContentEd
 SEARCH_QUERY = f"""
 query($q: String!, $after: String) {{
   search(query: $q, type: ISSUE, first: 25, after: $after) {{
+    issueCount
     pageInfo {{ hasNextPage endCursor }}
     nodes {{ __typename ... on Issue {{ {_ITEM} }} ... on PullRequest {{ {_ITEM} }} }}
   }}
@@ -355,17 +358,22 @@ class GitHub:
 
 
 def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, dict]]:
-    """Every issue and pull request whose body mentions a trigger keyword, as (repository, node)."""
+    """
+    Every issue and pull request whose body mentions a trigger keyword, as (repository, node).
+
+    A search that returned fewer items than it said match (GitHub returns at most 1000 for one
+    query, and its index can lag) is recorded in `github.warnings`, so short counts are visible.
+    """
     found = {}
     for repository in repositories:
         for keyword in SEARCH_KEYWORDS:
-            after = None
+            query = f'"{keyword}" in:body repo:{repository}'
+            after, returned = None, 0
             while True:
-                search = github.graphql(SEARCH_QUERY, {"q": f'"{keyword}" in:body repo:{repository}', "after": after})[
-                    "search"
-                ]
+                search = github.graphql(SEARCH_QUERY, {"q": query, "after": after})["search"]
                 if search is None:
                     sys.exit(f"GitHub returned no search results for {repository!r}; see the error above.")
+                returned += len(search["nodes"])
                 for node in search["nodes"]:
                     # A null stands for an item GitHub reported an error for; that is in warnings.
                     if node and node.get("url"):
@@ -373,6 +381,12 @@ def find_candidates(github: GitHub, repositories: list[str]) -> list[tuple[str, 
                 if not search["pageInfo"]["hasNextPage"]:
                     break
                 after = search["pageInfo"]["endCursor"]
+            if returned < search["issueCount"]:
+                capped = " (GitHub search returns at most 1000)" if search["issueCount"] > SEARCH_RESULT_LIMIT else ""
+                github.warnings.append(
+                    f"Search {query!r} matched {search['issueCount']} items but returned {returned}{capped}."
+                )
+                print(f"Warning: {github.warnings[-1]!r}", file=sys.stderr)
     return list(found.values())
 
 
