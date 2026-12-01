@@ -42,9 +42,10 @@ rather than adding a `CLAUDE.md`.
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from repo root:
 
 ```bash
-# With -n (xdist), always pass the tests path explicitly (`pytest tests -n 8 ...`):
-# without it, workers do not load tests/conftest.py early enough to know the
-# custom options, and every worker dies at argparse — or collects nothing.
+# Every command runs on all cores (`addopts = "-n auto"` in pyproject.toml); add `-n 0` for one
+# process (needed for --pdb) or `-n 8` for a fixed count. If the xdist workers die at argparse on
+# one of this suite's options, or collect nothing, pass the tests path explicitly
+# (`pytest tests ...`) so they load tests/conftest.py; dashboard.yaml always does.
 pytest -m unit                         # Offline unit tests only — no network, no live services (what CI runs)
 pytest --target dev                    # Run all tests against dev environment (default if no --target)
 pytest --target prod                   # Run against production

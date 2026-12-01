@@ -54,6 +54,9 @@ testpaths = ["tests"]
 # until `uv sync` was re-run. This also lets a bare `pytest` run with no install at all.
 pythonpath = ["src"]
 timeout = 300
+# Run on every core by default. A later -n on the command line wins (`-n 8`, or `-n 0` to run
+# in one process, as --pdb needs).
+addopts = "-n auto"
 # Canonical marker definitions. Every test that talks to a live service or downloads the
 # Google Sheet is unmarked, so `pytest -m unit` is the offline subset CI can run on every PR.
 markers = [
