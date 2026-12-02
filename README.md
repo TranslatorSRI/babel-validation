@@ -16,9 +16,28 @@ and fill in `BABEL_VALIDATION_SHEET_ID` (ask a maintainer for the ID; in GitHub 
 comes from a repository secret of the same name). `env.default` documents every variable
 this repository reads, and what each one turns on.
 
-To run these tests, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/).
+The offline subset needs no services at all and runs in a couple of seconds:
+
+```shell
+$ uv run pytest -m unit
+```
+
+These are the tests marked `unit`, wherever they are: most are in [`./tests/unit`](./tests/unit/),
+covering the library in `src/babel_validation/`, but others sit beside the code they test, such as
+[`./tests/github_issues/unit`](./tests/github_issues/unit/) and [`./tests/test_environment`](./tests/test_environment/).
+The marker, not the directory, is what decides whether a test is offline, so a new offline test needs
+`pytestmark = pytest.mark.unit` wherever you put it.
+They are what GitHub Actions runs on every pull request, alongside `ruff check` and `ruff format --check`.
+Everything else needs a live NodeNorm or NameRes, and is run on demand against a chosen target.
+
+To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) 0.4.27 or later
+(the first release that reads the `[dependency-groups]` table in `pyproject.toml`, where the test and formatting
+tools are listed; `uv self update` upgrades a standalone install).
 You can then use `uv` to run the tests. The file [`tests/targets.ini`](./tests/targets.ini) allows you to
 control which NodeNorm instance is tested. The `[DEFAULT]` section applies defaults for all the environments.
+Tests run in parallel by default, one worker per core up to 8 (`-n auto` in `pyproject.toml`). Pass
+`-n 16` for a fixed number of workers, or `-n 0` to run in one process; `--pdb` turns parallelism off by
+itself. To turn it off, use `-n 0` rather than `-p no:xdist`, which fails on the `-n auto` default.
 For example, to run all the tests on the `dev` instance, you can use `--target`:
 
 ```shell
@@ -125,6 +144,85 @@ resets every 60 seconds, so its counter is often back at zero by the time you lo
 $ curl -s -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit
 ```
 
+#### Who wrote each assertion
+
+An issue's author is whoever reported the problem; who turned the report into a test is in the
+issue's edit history. `assertion_authors` reads that history for every issue and pull request
+that carries an assertion, and writes one JSON record for each: who opened it, who first put an
+assertion in it and when, and, where the assertion was added later, the report as it stood
+before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
+reports would be measured against.
+
+```shell
+$ uv run python -m babel_validation.tools.assertion_authors \
+    --targets-ini tests/targets.ini --out data/assertion-authors/assertion-authors.json
+```
+
+It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
+is gitignored. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
+do and do not mean.
+
+## Use as a library
+
+Other repositories can install `babel_validation` to run the BabelTest assertions written in
+GitHub issues (the `{{BabelTest|...}}` and ```` ```yaml babel_tests: ```` syntax, described in
+[`assertions/README.md`](./src/babel_validation/assertions/README.md)). Reading issues needs a
+GitHub token.
+
+```shell
+$ uv add --dev "babel-validation @ git+https://github.com/TranslatorSRI/babel-validation"
+```
+
+**Run every issue's tests against a chosen NodeNorm/NameRes pair**, and see which issues look
+closeable, due to be reopened, or in need of a look:
+
+```python
+from babel_validation import CachedNameRes, CachedNodeNorm, GitHubIssuesTestCases, run_issue_tests
+
+cases = GitHubIssuesTestCases(github_token, ["NCATSTranslator/Babel"])
+reports = run_issue_tests(
+    cases,
+    nodenorm=CachedNodeNorm.from_url("https://nodenorm.transltr.io/"),
+    nameres=CachedNameRes.from_url("https://name-lookup.transltr.io/"),
+)
+for r in reports:
+    if r.closeable:
+        print(f"{r.issue_id} now passes; consider closing it ({r.url})")
+    elif r.reopened:
+        print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
+        for failure in r.failed_results:
+            print(f"    {failure.assertion}: {failure.message!r}")
+    if r.needs_attention:
+        print(
+            f"{r.issue_id} needs a look ({r.url}): error={r.error!r}, "
+            f"unknown assertions={r.unknown_assertions!r}, tested nothing={r.tested_nothing}"
+        )
+```
+
+**Check a draft before posting it**, with the same parser and limits an issue body gets:
+
+```python
+from babel_validation import parse_babel_tests
+
+for assertion in parse_babel_tests(open("draft.md").read(), source_id="draft.md"):
+    ...  # assertion.run(nodenorm, nameres) yields TestResults
+```
+
+**Run the assertions against your own data** (a pipeline checking its output before it reaches
+NodeNorm, say): each `Assertion` has the assertion's name, its param sets and the issue's state.
+
+```python
+for issue in cases.get_issues_with_tests():
+    for assertion in cases.get_test_issues_from_issue(issue):
+        # assertion.assertion: "Resolves", "HasLabel", ...; assertion.issue_state: "open" or "closed"
+        for param_set in assertion.param_sets:
+            ...  # check param_set against your local data
+```
+
+Messages in the results come from issue bodies and service responses, which nobody reviews, so
+format them with `!r` before they reach a terminal or a web page.
+
 ## Log Analysis
 
 The Jupyter Notebook in `log-analysis/` contains some basic analysis of the
@@ -145,8 +243,8 @@ one chronological list, which GitHub cannot show because milestones do not span 
 The `.github/workflows/dashboard.yaml` workflow regenerates and deploys all of it daily (or on
 manual dispatch), in three jobs. `validate` runs pytest per target with `--report-jsonl` and
 turns the raw outcomes and `/status` responses into `report.json` and `history.jsonl` with
-`src.babel_validation.tools.generate_report`. `milestones` reads the GitHub API into
-`milestones.json` with `src.babel_validation.tools.generate_milestones`, in parallel, so a page
+`babel_validation.tools.generate_report`. `milestones` reads the GitHub API into
+`milestones.json` with `babel_validation.tools.generate_milestones`, in parallel, so a page
 that takes seconds to build does not wait on a 26-minute test run or fail with it. `publish`
 builds the site from whichever data files arrived — refetching the last published copy of any
 that did not, since the deploy replaces the whole branch — and makes the only write to
@@ -169,7 +267,7 @@ To regenerate it locally against a couple of environments:
 ```shell
 $ uv run pytest tests/nodenorm/test_nodenorm_from_gsheet.py tests/nameres/test_nameres_from_gsheet.py \
       --target dev --target prod -n 8 --report-jsonl raw/local.jsonl
-$ uv run python -m src.babel_validation.tools.generate_report --raw-dir raw \
+$ uv run python -m babel_validation.tools.generate_report --raw-dir raw \
       --targets-ini tests/targets.ini --out-dir website/public/data
 $ cd website && npm install && npm run dev
 ```
@@ -178,7 +276,7 @@ The milestones page needs no test run, only a token — `GITHUB_TOKEN` must be s
 these five public repositories needs no scopes beyond the default:
 
 ```shell
-$ GITHUB_TOKEN=$(gh auth token) uv run python -m src.babel_validation.tools.generate_milestones \
+$ GITHUB_TOKEN=$(gh auth token) uv run python -m babel_validation.tools.generate_milestones \
       --targets-ini tests/targets.ini --output website/public/data/milestones.json
 ```
 

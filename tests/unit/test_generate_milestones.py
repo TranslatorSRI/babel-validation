@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.babel_validation.tools.generate_milestones import (
+from babel_validation.tools.generate_milestones import (
     build_milestones,
     is_bucket,
     sort_key,
@@ -21,7 +21,7 @@ ALLOWLIST = ["ncatstranslator/babel", "translatorsri/babel-validation"]
 
 
 def _utc(year, month, day):
-    return datetime.datetime(year, month, day, tzinfo=datetime.timezone.utc)
+    return datetime.datetime(year, month, day, tzinfo=datetime.UTC)
 
 
 def _milestone(title, due_on=None, number=1, open_issues=0, closed_issues=0):
@@ -115,16 +115,12 @@ class TestUntrustedText:
 
     def test_a_long_title_is_truncated(self):
         issues = [_issue(7, "x" * 5000)]
-        data = _build(
-            [("NCATSTranslator/Babel", _milestone("m", _utc(2026, 9, 1)), issues)]
-        )
+        data = _build([("NCATSTranslator/Babel", _milestone("m", _utc(2026, 9, 1)), issues)])
         assert len(data["milestones"][0]["issues"][0]["title"]) < 300
 
     def test_an_issue_outside_the_allowlist_gets_no_id(self):
         """No id means the page has nothing to build a link from, which is the point."""
-        data = _build(
-            [("Someone/Elsewhere", _milestone("m", _utc(2026, 9, 1)), [_issue(7, "t")])]
-        )
+        data = _build([("Someone/Elsewhere", _milestone("m", _utc(2026, 9, 1)), [_issue(7, "t")])])
         entry = data["milestones"][0]["issues"][0]
         assert "issue" not in entry
         assert entry["title"] == "t"
@@ -178,9 +174,7 @@ class TestShape:
 
     def test_optional_issue_fields_are_omitted_when_absent(self):
         issues = [_issue(7, "t"), _issue(8, "u", labels=["bug"], assignees=["someone"])]
-        data = _build(
-            [("NCATSTranslator/Babel", _milestone("m", _utc(2026, 9, 1)), issues)]
-        )
+        data = _build([("NCATSTranslator/Babel", _milestone("m", _utc(2026, 9, 1)), issues)])
         bare, full = data["milestones"][0]["issues"]
         assert "assignee" not in bare and "labels" not in bare
         assert full["assignee"] == "someone" and full["labels"] == ["bug"]

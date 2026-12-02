@@ -2,6 +2,11 @@ name: Tests
 
 on:
   pull_request:
+  # A run on main itself catches a break from two PRs that each passed alone but
+  # conflict once both are merged; workflow_dispatch reruns it by hand.
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 # Only checkout needs the token. Declaring this at all matters: every scope not
 # listed here is set to none, so the job no longer inherits whatever the org's
@@ -17,7 +22,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Claude Code reads AGENTS.md only while no CLAUDE.md, .claude/CLAUDE.md or
+      # CLAUDE.local.md exists in its working directory or above, so committing one
+      # would silently hide every AGENTS.md from it ("About these files" in AGENTS.md).
+      - name: Check that no CLAUDE.md hides the AGENTS.md files
+        run: |
+          if git ls-files | grep -E '(^|/)CLAUDE(\.local)?\.md$'; then
+            echo "::error::Claude Code ignores AGENTS.md while any file listed above exists; remove it."
+            exit 1
+          fi
+
       - uses: astral-sh/setup-uv@v6
+
+      # The settings, and the banned src.babel_validation import (TID251), are
+      # in [tool.ruff] in pyproject.toml. `uv run` takes ruff's version from
+      # uv.lock, so CI runs the same ruff as everyone's checkout.
+      - name: Lint with ruff
+        run: uv run ruff check --output-format github .
+
+      - name: Check formatting with ruff
+        run: uv run ruff format --check .
 
       # To run the GitHub issue tests here too — drop the `-m unit` filter, or
       # add a second job running `uv run pytest tests/github_issues` — put back:

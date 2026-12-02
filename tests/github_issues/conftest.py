@@ -1,17 +1,23 @@
-import configparser
 import json
-import os
 from pathlib import Path
 
-import dotenv
 import pytest
 from filelock import FileLock
 from github import GithubException, Issue
 
-from src.babel_validation.sources.github.github_issues_test_cases import GitHubIssuesTestCases, issue_id
+from babel_validation.sources.github.github_issues_test_cases import (
+    GitHubIssuesTestCases,
+    github_token,
+    issue_id,
+    read_repositories,
+)
 from tests._pytest_helpers import (
     GITHUB_ISSUES_CACHE_FILE as _CACHE_FILE,
+)
+from tests._pytest_helpers import (
     GITHUB_ISSUES_LOCK_FILE as _LOCK_FILE,
+)
+from tests._pytest_helpers import (
     deselected_by_markexpr,
 )
 
@@ -26,13 +32,21 @@ _AUTH_HELP = (
     f"at {_CACHE_FILE} if it exists."
 )
 
-_targets_config = configparser.ConfigParser()
-_targets_config.read(Path(__file__).parent.parent / 'targets.ini')
-_repos = [
-    r.strip()
-    for r in _targets_config['DEFAULT']['Repositories'].splitlines()
-    if r.strip()
-]
+_repos = read_repositories(Path(__file__).parent.parent / "targets.ini")
+
+# Collected in place of the issue tests when the search finds none, so that an empty search
+# fails the run rather than passing it with nothing tested. The message names the repositories
+# searched rather than claiming they hold assertions: targets.ini may point at a fork or a new
+# repository that has none yet.
+_NOTHING_FOUND_ID = "github-search-found-nothing"
+_NOTHING_FOUND_HELP = (
+    f"Searching {', '.join(_repos)} (the Repositories in tests/targets.ini) found no issue "
+    "carrying a BabelTest assertion. GitHub answers some searches it does not accept with no "
+    "results and no error (see SEARCH_KINDS in "
+    "src/babel_validation/sources/github/github_issues_test_cases.py), so an empty search fails "
+    "rather than passing a run that tested nothing. If these repositories really hold no "
+    "assertions yet, leave tests/github_issues out of the run."
+)
 _github_issues_test_cases = None
 
 # Module-level cache to avoid re-fetching issues already retrieved during collection.
@@ -45,8 +59,7 @@ def _get_github_issues_test_cases() -> GitHubIssuesTestCases:
     if _github_issues_test_cases is not None:
         return _github_issues_test_cases
     if _github_token is None:
-        dotenv.load_dotenv()
-        _github_token = os.getenv('GITHUB_TOKEN') or ''
+        _github_token = github_token() or ""
     if not _github_token:
         pytest.skip(
             "GITHUB_TOKEN environment variable not set; skipping GitHub issues tests.",
@@ -103,6 +116,9 @@ def pytest_generate_tests(metafunc):
         return
     issue_id_filter = metafunc.config.getoption("issue", default=[])
     if issue_id_filter:
+        # No _NOTHING_FOUND_ID fallback is needed here: get_issues_by_ids() raises ValueError for
+        # any ID it cannot resolve (TestGetIssuesByIdsNotFound), which fails collection, so a
+        # non-empty --issue list never comes back empty.
         try:
             issues = _get_github_issues_test_cases().get_issues_by_ids(issue_id_filter)
         except GithubException as e:
@@ -115,7 +131,8 @@ def pytest_generate_tests(metafunc):
         for issue, id_ in zip(issues, ids):
             _fetched_issues_cache[id_] = issue
     else:
-        ids = _get_all_test_issue_ids()
+        # The cache keeps the empty list, so every xdist worker collects this same sentinel.
+        ids = _get_all_test_issue_ids() or [_NOTHING_FOUND_ID]
     metafunc.parametrize("github_issue_id", ids, ids=ids)
 
 
@@ -124,6 +141,8 @@ def github_issue(github_issue_id):
     """Hydrate a GitHub Issue object from its string ID."""
     if github_issue_id == _AUTH_ERROR_ID:
         pytest.fail(_github_auth_error or _AUTH_HELP)
+    if github_issue_id == _NOTHING_FOUND_ID:
+        pytest.fail(_NOTHING_FOUND_HELP)
     if github_issue_id in _fetched_issues_cache:
         return _fetched_issues_cache[github_issue_id]
     try:

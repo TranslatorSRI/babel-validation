@@ -36,10 +36,10 @@ import logging
 import os
 from pathlib import Path
 
-from github import Github, Auth
+from github import Auth, Github
 
-from src.babel_validation.tools.generate_report import read_repositories, read_targets
-from src.babel_validation.tools.sanitize import sanitize, validate_issue_id
+from babel_validation.tools.generate_report import read_repositories, read_targets
+from babel_validation.tools.sanitize import sanitize, validate_issue_id
 
 _logger = logging.getLogger(__name__)
 
@@ -148,9 +148,7 @@ def build_milestones(collected, allowlist, generated_at):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--output", required=True, help="File to write milestones.json to."
-    )
+    parser.add_argument("--output", required=True, help="File to write milestones.json to.")
     parser.add_argument(
         "--targets-ini",
         default="tests/targets.ini",
@@ -174,7 +172,7 @@ def main(argv=None):
 
     github = Github(auth=Auth.Token(token))
     collected = collect(github, repositories)
-    generated_at = datetime.datetime.now(datetime.timezone.utc)
+    generated_at = datetime.datetime.now(datetime.UTC)
     data = build_milestones(collected, allowlist, generated_at)
 
     # Created here rather than by the caller, as generate_report.py does with
