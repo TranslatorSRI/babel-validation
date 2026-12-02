@@ -272,11 +272,12 @@ $ uv run python -m babel_validation.tools.generate_report --raw-dir raw \
 $ cd website && npm install && npm run dev
 ```
 
-The milestones page needs no test run, only a token — `GITHUB_TOKEN` must be set, and reading
-these five public repositories needs no scopes beyond the default:
+The milestones page needs no test run, only a token: `GITHUB_TOKEN`, from the environment or
+`.env` (the one the GitHub issue tests use). Reading these five public repositories needs no
+scopes beyond the default:
 
 ```shell
-$ GITHUB_TOKEN=$(gh auth token) uv run python -m babel_validation.tools.generate_milestones \
+$ uv run python -m babel_validation.tools.generate_milestones \
       --targets-ini tests/targets.ini --output website/public/data/milestones.json
 ```
 

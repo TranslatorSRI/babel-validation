@@ -175,9 +175,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO)
-    token = os.environ.get("GITHUB_TOKEN")
+    # The lookup the test harness uses, so this reads .env too and never falls back to a
+    # broader token than the workflow has.
+    token = github_token()
     if not token:
-        raise SystemExit("No GITHUB_TOKEN in the environment.")
+        raise SystemExit("No GITHUB_TOKEN in the environment or .env.")
 
     # One list, not two. targets.ini's `Repositories` is checked-in config and is
     # already exactly this family of repositories; keeping a second copy here is
@@ -185,8 +187,10 @@ def main(argv=None):
     # the two questions ever diverge — "whose assertions do we run" is not
     # inherently "whose milestones do we track" — add a MilestoneRepositories key
     # that falls back to this one, rather than a hardcoded list.
-    _, allowlist, config = read_targets(args.targets_ini)
-    repositories = read_repositories(config)
+    _, allowlist, _ = read_targets(args.targets_ini)
+    # In the case targets.ini writes them: the allowlist is lowercased for comparison,
+    # and these are what GitHub is called with and what the page shows.
+    repositories = read_repositories(args.targets_ini)
 
     github = Github(auth=Auth.Token(token))
     collected = collect(github, repositories)
