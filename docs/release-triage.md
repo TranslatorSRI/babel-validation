@@ -105,6 +105,10 @@ for url in ("https://nodenorm-es.ci.transltr.io/", "https://nodenormalization-sr
     test_normalization({"NodeNormURL": url}, changed, lambda category: True, lambda *args: None, frozenset())
 ```
 
+The dashboard publishes each entry's reason on its first page (issues) and beside the test on
+its results page, so write it for someone who has only that: no link to the Google Sheet (the
+loader rejects one), and nothing that needs this file open to make sense.
+
 Group rows that share a cause and give them the same reason and `issue:`. If the cause has no
 issue yet, say "not yet reported" in the reason and bring it to the maintainer; a later
 triage can then add the `issue:`.

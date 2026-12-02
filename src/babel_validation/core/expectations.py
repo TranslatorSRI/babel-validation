@@ -21,8 +21,9 @@ release, and this file records where the two disagree, each entry with a reason:
 
 The file is checked in, so it is trusted in the way tests/targets.ini is, but it decides which
 tests are allowed to fail, so nothing in it is ignored: an unknown key, a missing reason or a
-second entry for the same row is an error. docs/release-triage.md describes when to add and
-remove entries.
+second entry for the same row is an error. The dashboard publishes every entry's reason, so a
+reason may not link to a Google Sheet. docs/release-triage.md describes when to add and remove
+entries.
 
 This module only reads and checks the file. Applying an entry is done where the expectation is
 set: GoogleSheetTestCases.test_rows() for sheet rows, tests/github_issues/test_github_issues.py
@@ -135,6 +136,10 @@ class Expectations:
         """Every sheet row entry for a service, in file order."""
         return list(self._sheet_rows.get(service, {}).values())
 
+    def all_sheet_rows(self) -> list[SheetRowExpectation]:
+        """Every sheet row entry, a service at a time, in file order."""
+        return [entry for by_row in self._sheet_rows.values() for entry in by_row.values()]
+
     def for_issue(self, issue_id: str) -> IssueExpectation | None:
         """
         :param issue_id: An "org/repo#N" issue ID, in any case.
@@ -215,6 +220,11 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
             fail(where, "needs 'reason': a sentence saying why the expectation differs")
         if reason.strip().lower().startswith("todo"):
             fail(where, "'reason' still says TODO: say why the expectation differs")
+        # The dashboard publishes every reason (generate_report.py), and neither Google Sheet may
+        # be linked from a public page. Rejected here rather than there, so the unit test that
+        # loads the checked-in file fails the pull request instead of the daily report.
+        if "docs.google.com" in reason.lower():
+            fail(where, "'reason' links to docs.google.com: name the Babel Validation Google Sheet, do not link it")
         if "since" not in entry:
             fail(where, "needs 'since': the Babel release the ci target served when this was recorded")
         since = entry["since"]
