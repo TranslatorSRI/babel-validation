@@ -21,11 +21,39 @@ def nodenorm_url(target_info):
     return target_info["NodeNormURL"]
 
 
-def test_setid_empty(nodenorm_url):
+class EmptySetidAnswersInHTML(AssertionError):
+    """
+    Raised only when NodeNorm ES answers a get_setid with no CURIEs with HTTP 400 and an HTML
+    page, which is the ``raises=`` of the strict xfail on the Elasticsearch targets. An outage,
+    a 500 or a JSON body of the wrong shape fails the test as it would anywhere else.
+    """
+
+
+def test_setid_empty(request, target_info, nodenorm_url):
     """
     Make sure we get a sensible response if we call setid without any parameters.
     """
     response = requests.get(nodenorm_url + "get_setid", timeout=REQUEST_TIMEOUT)
+
+    # NodeNorm ES 1.2.0 answers with Tornado's HTML error page ("<html><title>400: Bad
+    # Request</title>...", Content-Type text/html) where it used to send the JSON error below,
+    # so a client that parses the body of an error response gets a JSON decoding error. Seen on
+    # ci, test and prod on 2026-12-01. biothings/NodeNormalizationAPI#47 (closed) turned an
+    # HTTP 500 here into this 400; that its body is HTML has not been reported there yet.
+    if target_info.get("NodeNormBackend", "redis") == "elasticsearch":
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=True,
+                raises=EmptySetidAnswersInHTML,
+                reason="NodeNorm ES answers GET /get_setid with no CURIEs with an HTML 400 page, not a JSON error",
+            )
+        )
+        if response.status_code == 400 and "html" in response.headers.get("Content-Type", "").lower():
+            raise EmptySetidAnswersInHTML(
+                f"GET {nodenorm_url}get_setid returned HTTP 400 as {response.headers.get('Content-Type')!r}: "
+                f"{truncated_repr(response.text)}"
+            )
+
     result = response.json()
 
     # Check for NodeNorm ES:
@@ -63,23 +91,28 @@ def test_setid_incorrect_conflation(nodenorm_url):
     assert result["setid"] is None
 
 
-def test_setid_basic(nodenorm_url):
+def test_setid_basic(target_info, nodenorm_url):
     """
     Some basic tests to make sure normalization works as expected.
     """
+    # The same set with and without DrugChemical conflation, which has to change the set ID:
+    # RXCUI:1161795 (an ophthalmic water product) is its own clique, and conflates to CHEBI:15377
+    # (water). It replaced PUBCHEM.COMPOUND:10129877 (water O-15), which Babel 2026jul22 no
+    # longer conflates with water: it normalizes to UNII:63M8RYN44N either way, on both NodeNorm
+    # backends, so the two cases had become the same set.
     expected_setids = [
         {
-            "curie": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "PUBCHEM.COMPOUND:10129877", ""],
+            "curie": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795", ""],
             "conflation": ["GeneProtein"],
-            "curies": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "PUBCHEM.COMPOUND:10129877", ""],
-            "normalized_curies": ["", "DOID:3812", "MONDO:0005002", "MONDO:0005003", "UNII:63M8RYN44N"],
-            "normalized_string": "||DOID:3812||MONDO:0005002||MONDO:0005003||UNII:63M8RYN44N",
-            "setid": "uuid:4a69cea4-e267-5cb5-bf69-66cc19da65ca",
+            "curies": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795", ""],
+            "normalized_curies": ["", "DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795"],
+            "normalized_string": "||DOID:3812||MONDO:0005002||MONDO:0005003||RXCUI:1161795",
+            "setid": "uuid:b0d0c39a-2955-5690-88eb-d282c020fea2",
         },
         {
-            "curie": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "PUBCHEM.COMPOUND:10129877", ""],
+            "curie": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795", ""],
             "conflation": ["GeneProtein", "DrugChemical"],
-            "curies": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "PUBCHEM.COMPOUND:10129877", ""],
+            "curies": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795", ""],
             "normalized_curies": ["", "CHEBI:15377", "DOID:3812", "MONDO:0005002", "MONDO:0005003"],
             "normalized_string": "||CHEBI:15377||DOID:3812||MONDO:0005002||MONDO:0005003",
             "setid": "uuid:7403b843-5adb-563b-a321-876cb2088f2b",
@@ -115,8 +148,20 @@ def test_setid_basic(nodenorm_url):
     response = requests.post(nodenorm_url + "get_setid", json=setid_query, timeout=REQUEST_TIMEOUT)
     assert response.ok, f"POST get_setid returned HTTP {response.status_code}: {truncated_repr(response.text)}"
     results = response.json()
-    # Iterating an index-keyed object would yield its keys and fail with a TypeError further down;
-    # say what is wrong instead. test_nodenorm_endpoints.py tracks the NodeNorm ES issue for this.
+    # NodeNorm ES answers with an object keyed by input index ({"0": {...}, "1": {...}}) where
+    # NodeNorm Redis sends a list (biothings/NodeNormalizationAPI#48). The strict xfail on
+    # test_get_setid_post_returns_list in test_nodenorm_endpoints.py reports that shape, so on
+    # an Elasticsearch target this test reads the object in index order: failing here as well
+    # would say nothing new, and would leave the set IDs below unchecked on ES. That xfail
+    # XPASSes when ES sends a list, and this branch can go with it.
+    if target_info.get("NodeNormBackend", "redis") == "elasticsearch" and isinstance(results, dict):
+        indexes = [str(index) for index in range(len(expected_setids))]
+        assert set(results) == set(indexes), (
+            f"POST get_setid should return one result per input set, got {truncated_repr(results)}"
+        )
+        results = [results[index] for index in indexes]
+    # Iterating any other object would yield its keys and fail with a TypeError further down;
+    # say what is wrong instead.
     assert isinstance(results, list) and len(results) == len(expected_setids), (
         f"POST get_setid should return one result per input set as a list, got {truncated_repr(results)}"
     )
