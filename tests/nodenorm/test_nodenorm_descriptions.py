@@ -12,8 +12,12 @@ IDENTIFIERS_WITH_DESCRIPTIONS = [
     "NCBIGene:1756",
 ]
 
+# A clique none of whose identifiers has a description. MESH:C088986 is a MeSH protein in a
+# clique by itself (the single-leader control in by_issue/biothings/test_issue_41.py). It
+# replaced UMLS:C0665297 (natalizumab), whose clique has had a description since Babel
+# 2026jul22, on both NodeNorm backends.
 IDENTIFIERS_WITHOUT_DESCRIPTIONS = [
-    "UMLS:C0665297",  # natalizumab
+    "MESH:C088986",
 ]
 
 
