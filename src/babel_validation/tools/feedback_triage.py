@@ -612,28 +612,58 @@ def rebuild_index(triage_dir: Path, config: dict) -> None:
     (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"]))
 
 
-def check_tests(text: str, targets: list[str], targets_ini: Path) -> list[tuple[str, str, str, str]]:
-    """Run the BabelTests in *text* on each target: (target, assertion, status, message) rows."""
+def target_services(targets: list[str], targets_ini: Path) -> dict:
+    """{target: (NodeNorm, NameRes)} for the named targets in tests/targets.ini."""
     # Imported here so that surveying and claiming do not need the services' modules.
-    from babel_validation import CachedNameRes, CachedNodeNorm, parse_babel_tests, run_assertions
+    from babel_validation import CachedNameRes, CachedNodeNorm
 
     _names, _allowlist, config = read_targets(targets_ini)
-    assertions = parse_babel_tests(text, source_id="draft")
-    rows = []
-    for target in targets:
-        report = run_assertions(
-            "draft",
-            "",
-            "open",
-            assertions,
-            nodenorm=CachedNodeNorm.from_url(config[target]["NodeNormURL"]),
-            nameres=CachedNameRes.from_url(config[target]["NameResURL"]),
+    unknown = [target for target in targets if target not in config]
+    if unknown:
+        raise ValueError(f"No target {unknown!r} in {targets_ini}")
+    return {
+        target: (
+            CachedNodeNorm.from_url(config[target]["NodeNormURL"]),
+            CachedNameRes.from_url(config[target]["NameResURL"]),
         )
-        rows += [(target, name, "unknown assertion", "") for name in report.unknown_assertions]
-        rows += [(target, r.assertion, r.status.value, sanitize(r.message, 300)) for r in report.results]
-        if report.error:
-            rows.append((target, "(run stopped)", "error", sanitize(repr(report.error), 300)))
+        for target in targets
+    }
+
+
+def check_tests(text: str, services: dict) -> list[tuple[str, str, str, str]]:
+    """Run the BabelTests in *text* on each target: (target, test, status, message) rows.
+
+    Each params list is run on its own, so that a row can name the test it came from, as
+    ``ResolvesWith('CHEBI:1', 'UMLS:C1')``: one assertion with ten params lists is otherwise ten
+    indistinguishable rows. A params list that checks several CURIEs still gives a row for each.
+    """
+    from babel_validation import Assertion, parse_babel_tests, run_assertions
+
+    rows = []
+    for target, (nodenorm, nameres) in services.items():
+        for assertion in parse_babel_tests(text, source_id="draft"):
+            # An assertion without params (the Needed placeholder) is run as it is.
+            for param_set in assertion.param_sets or [None]:
+                one, label = assertion, assertion.assertion
+                if param_set is not None:
+                    one = Assertion(assertion.assertion, [param_set], issue_id="draft")
+                if param_set:
+                    label += "(" + ", ".join(sanitize(repr(param), 80) for param in param_set) + ")"
+                report = run_assertions("draft", "", "open", [one], nodenorm=nodenorm, nameres=nameres)
+                rows += [(target, label, "unknown assertion", "") for _name in report.unknown_assertions]
+                rows += [(target, label, r.status.value, sanitize(r.message, 300)) for r in report.results]
+                if report.error:
+                    rows.append((target, label, "error", sanitize(repr(report.error), 300)))
     return rows
+
+
+def check_summary(rows: list[tuple[str, str, str, str]]) -> dict[str, dict[str, int]]:
+    """{target: {status: count}} for the rows check_tests() returned."""
+    summary: dict[str, dict[str, int]] = {}
+    for target, _label, status, _message in rows:
+        summary.setdefault(target, {}).setdefault(status, 0)
+        summary[target][status] += 1
+    return summary
 
 
 # ---- command line ---------------------------------------------------------------------------
@@ -672,9 +702,12 @@ def main(argv=None):
         print(explorer_link(args.page, args.queries, targets=targets, expected=args.expected, preset=args.preset))
         return 0
     if args.command == "check":
-        rows = check_tests(args.file.read_text(encoding="utf8"), args.target or ["ci"], args.targets_ini)
-        for target, assertion, status, message in rows:
-            print(f"{target:6} {status:8} {assertion}  {message}")
+        services = target_services(args.target or ["ci"], args.targets_ini)
+        rows = check_tests(args.file.read_text(encoding="utf8"), services)
+        for target, test, status, message in rows:
+            print(f"{target:6} {status:8} {test}\n{'':16}{message}")
+        for target, counts in check_summary(rows).items():
+            print(f"{target}: " + ", ".join(f"{count} {status}" for status, count in sorted(counts.items())))
         if not rows:
             print("No BabelTests found in the draft.")
         return 0

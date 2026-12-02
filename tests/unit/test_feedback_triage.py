@@ -362,3 +362,38 @@ class TestTriageClone:
         ]
         assert {row["number"]: row["state"] for row in rows} == {7: "waiting", 8: "unanswered"}
         assert "stale" in (clone / "README.md").read_text() and "## waiting (1)" in (clone / "survey.md").read_text()
+
+
+class FakeNodeNorm:
+    """Answers normalize_curies() from a table, as CachedNodeNorm would from the service."""
+
+    def __init__(self, table):
+        self.table = table
+
+    def normalize_curies(self, curies, **params):
+        return {curie: self.table.get(curie) for curie in curies}
+
+
+class TestCheck:
+    DRAFT = "```yaml\nbabel_tests:\n  ResolvesWithType:\n    - ['biolink:Disease', 'EXAMPLE:1']\n    - ['biolink:Disease', 'EXAMPLE:2']\n```\n"
+
+    def services(self):
+        table = {"EXAMPLE:1": {"type": ["biolink:Disease"]}, "EXAMPLE:2": {"type": ["biolink:Gene"]}}
+        return {"ci": (FakeNodeNorm(table), None), "dev": (FakeNodeNorm({}), None)}
+
+    def test_each_row_names_the_test_and_its_parameters(self):
+        rows = feedback_triage.check_tests(self.DRAFT, self.services())
+        assert [(target, test, status) for target, test, status, _message in rows] == [
+            ("ci", "ResolvesWithType('biolink:Disease', 'EXAMPLE:1')", "pass"),
+            ("ci", "ResolvesWithType('biolink:Disease', 'EXAMPLE:2')", "fail"),
+            ("dev", "ResolvesWithType('biolink:Disease', 'EXAMPLE:1')", "fail"),
+            ("dev", "ResolvesWithType('biolink:Disease', 'EXAMPLE:2')", "fail"),
+        ]
+        assert feedback_triage.check_summary(rows) == {"ci": {"pass": 1, "fail": 1}, "dev": {"fail": 2}}
+
+    def test_a_placeholder_and_an_unknown_assertion_are_reported(self):
+        marker = "{{BabelTest|" + "Needed}}\n{{BabelTest|" + "NoSuchAssertion|EXAMPLE:1}}\n"
+        rows = feedback_triage.check_tests(marker, {"ci": (FakeNodeNorm({}), None)})
+        statuses = {test: status for _target, test, status, _message in rows}
+        assert statuses["Needed"] == "fail"
+        assert statuses["NoSuchAssertion('EXAMPLE:1')"] == "unknown assertion"
