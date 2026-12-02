@@ -185,7 +185,12 @@ has not been promoted, a NodeNorm Redis or NameRes ES discrepancy that needs an 
 ## When this goes wrong
 
 - **Many "failed before they ran" rows at once**: someone inserted or deleted rows in the sheet.
-  Each message names the entry and what the row now holds.
+  Each message names the entry and what the row now holds. Every entry below the change is off
+  by the same amount, so work out which rows went or came and shift the entries by that, then
+  let the run confirm each one. Don't move an entry to the first row its query matches: some
+  rows repeat a neighbour's Query ID and Preferred ID, and an entry that carries only one of
+  them matches both. Fix it on the branch the other open branches are stacked on, and merge
+  that into them: the sheet is live, so every branch with the file fails until it has the fix.
 - **`tests/test_environment/test_env.py::test_sheet_expectations_name_rows_with_tests` fails**:
   an entry names a row that has no test at all (past the end of the sheet, or a row the service
   does not test).
