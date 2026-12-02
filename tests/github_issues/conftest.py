@@ -161,3 +161,12 @@ def github_issue(github_issue_id):
 @pytest.fixture(scope="session")
 def github_issues_test_cases():
     return _get_github_issues_test_cases()
+
+
+@pytest.fixture
+def all_test_issue_ids():
+    """The "org/repo#N" ID of every issue carrying a BabelTest assertion, as collected for this run."""
+    ids = _get_all_test_issue_ids()
+    if ids == [_AUTH_ERROR_ID]:
+        pytest.fail(_github_auth_error or _AUTH_HELP)
+    return ids
