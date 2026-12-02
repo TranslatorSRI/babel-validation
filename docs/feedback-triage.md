@@ -79,14 +79,15 @@ uv run python -m babel_validation.tools.feedback_triage survey
 ## The loop
 
 ```bash
-T="uv run python -m babel_validation.tools.feedback_triage"
-$T survey                      # recompute states; drop entries whose reply was posted
-$T next                        # claim the next unclaimed report and its group (or: next --state all-linked-closed, claim N)
+# A function, not T="uv run ...": zsh, the macOS default, does not split a variable into words.
+T() { uv run python -m babel_validation.tools.feedback_triage "$@"; }
+T survey                      # recompute states; drop entries whose reply was posted
+T next                        # claim the next unclaimed report and its group (or: next --state all-linked-closed, claim N)
 # ... investigate; find the issue, or draft one and file it:
-$T file-issue N --repo NCATSTranslator/Babel --title "..." --body-file draft.md --agent "<who you are>" [--label L] [--parent M]
+T file-issue N --repo NCATSTranslator/Babel --title "..." --body-file draft.md --agent "<who you are>" [--label L] [--parent M]
 # ... write queue/<N>.yaml and queue/<N>.reply.md ...
-$T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
-$T status                      # what is claimed, what is waiting for review
+T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
+T status                      # what is claimed, what is waiting for review
 ```
 
 `sync` refuses an entry it cannot vouch for, so run it before saying an entry is ready.
@@ -109,7 +110,7 @@ $T status                      # what is claimed, what is waiting for review
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
   while the UMLS ID a knowledge source used for it is wrong.
-- **Make the Babel Explorer link** with `$T link nodenorm CURIE... ` (or `nameres`,
+- **Make the Babel Explorer link** with `T link nodenorm CURIE... ` (or `nameres`,
   `autocomplete`), and put what each target returned beside it.
 
 Then decide the verdict: `babel` (a component's problem), `fixed` (it no longer happens where
