@@ -62,9 +62,16 @@ class TestOrdering:
         ]
 
     def test_bucket_detection(self):
-        """Undated legacy priority buckets are buckets; anything with a due date is a release."""
+        """Undated standing buckets are buckets; anything with a due date is listed by that date."""
         assert is_bucket(_milestone("Needed soon"))
         assert is_bucket(_milestone("immediate"))  # matched case-insensitively
+        # Every standing bucket, not only the three "can wait" ones: an undated Critical
+        # listed among the releases reads as a release nobody has dated.
+        for title in ("Critical", "Needed later", "Not urgent", "Upstream", "Needs triage", "Urgent"):
+            assert is_bucket(_milestone(title)), title
+        # A bucket is given a due date only while it is urgent, and then it belongs among
+        # the deadlines, where a missed date shows.
+        assert not is_bucket(_milestone("Critical", _utc(2026, 12, 1)))
         assert not is_bucket(_milestone("Babel v1.19", _utc(2026, 8, 19)))
         assert not is_bucket(_milestone("Some other undated milestone"))
 

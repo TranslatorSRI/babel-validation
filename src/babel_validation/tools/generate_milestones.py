@@ -38,15 +38,28 @@ from pathlib import Path
 
 from github import Auth, Github
 
-from babel_validation.tools.generate_report import read_repositories, read_targets
+from babel_validation.sources.github.github_issues_test_cases import github_token, read_repositories
+from babel_validation.tools.generate_report import read_targets
 from babel_validation.tools.sanitize import sanitize, validate_issue_id
 
 _logger = logging.getLogger(__name__)
 
-# Milestones used as priority buckets rather than release trains. They have no due
-# date and never close, so they'd sit at the bottom of the page forever. Listed so
-# the page can group them separately instead of pretending they're deadlines.
-BUCKET_TITLES = {"immediate", "needed soon", "needed later", "not urgent"}
+# Milestones used as standing buckets rather than release trains: they say how urgent
+# an issue is, not when it is due, and are never closed
+# (https://github.com/gaurav/milestones/blob/main/MILESTONES.md). Listed so the page
+# can group them separately instead of pretending they're deadlines; an undated
+# milestone whose title is not here is taken for a release nobody has dated. "Immediate"
+# and "Urgent" are older names for Critical that some repositories still have.
+BUCKET_TITLES = {
+    "critical",
+    "immediate",
+    "urgent",
+    "needed soon",
+    "needed later",
+    "not urgent",
+    "upstream",
+    "needs triage",
+}
 
 # Titles and label names are short by nature; a 500-character one is someone
 # testing what happens, not a milestone. Kept well under sanitize()'s default so a
@@ -66,7 +79,12 @@ def sort_key(milestone):
 
 
 def is_bucket(milestone) -> bool:
-    """True for the legacy priority-bucket milestones (see BUCKET_TITLES)."""
+    """
+    True for a standing bucket (see BUCKET_TITLES) with no due date.
+
+    A bucket is given a date only while it is urgent, and then it is listed among the
+    deadlines, where a date that has passed shows.
+    """
     return milestone.due_on is None and milestone.title.lower() in BUCKET_TITLES
 
 

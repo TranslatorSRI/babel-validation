@@ -2,8 +2,8 @@
   Milestones.vue - every open milestone across the Babel repositories, by due
   date, with the open issues in each.
 
-  Two sections, not one list: the legacy priority buckets (Immediate, Needed
-  soon, ...) have no due date and never close, so sorting them among real
+  Two sections, not one list: the standing buckets (Critical, Needed soon,
+  ...) have no due date and never close, so sorting them among real
   deadlines would either bury the deadlines or dress the buckets up as ones.
   The generator flags them; this only honours the flag.
 

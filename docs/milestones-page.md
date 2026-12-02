@@ -73,8 +73,9 @@ slowest environment in it.
 ## Not done yet
 
 - Priority/component labels aren't surfaced or sorted on — all labels render undifferentiated.
-- Closed milestones are ignored, which hides ~253 open Babel issues parked in closed
-  milestones (`Needed soon`, `Needs tests`, `Needs investigation`, …).
+- Closed milestones are ignored, which hides any open issue still parked in one
+  (NCATSTranslator/Babel#1048).
 - No grouping by repository or component; one flat chronological list.
-- The legacy priority-bucket milestones are recognised by title in `BUCKET_TITLES`. If they
-  get cleaned up, drop that list.
+- The standing bucket milestones (`Critical`, `Needed soon`, `Upstream`, …) are recognised by
+  title in `BUCKET_TITLES`, and only while they have no due date. A repository that names a
+  bucket something else gets it listed as an undated release until the title is added there.
