@@ -1,0 +1,19 @@
+# Where a test case is expected to do something other than what its own source says.
+#
+# A Google Sheet row says in the sheet whether it should pass NodeNorm and NameRes, and a GitHub
+# issue's BabelTests are expected to fail while the issue is open and pass once it is closed.
+# An entry here overrides that for one row (in one service) or one issue, on every target, and
+# says why. The ci target is the reference: this file is kept so that the suite is clear on ci,
+# and other targets then show where they differ from it.
+#
+# docs/release-triage.md describes when to add and remove entries, and
+# src/babel_validation/core/expectations.py describes each field and rejects anything else.
+# Each run checks every entry against what it names, and fails the test for:
+#   - a sheet entry whose query_id / query_label / preferred_id is not what that row holds
+#     (rows are numbered by position, so an inserted or deleted row moves them);
+#   - an entry that says what the sheet or the issue's state already says (delete it).
+google_sheet:
+  nodenorm: []
+  nameres: []
+
+github_issues: []
