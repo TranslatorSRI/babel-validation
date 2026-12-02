@@ -446,7 +446,10 @@ export default {
                     >{{ expectationOf(row.result).issue }}</a>
                     <span v-else>{{ expectationOf(row.result).issue }}</span>.
                   </template>
-                  <div>{{ expectationOf(row.result).reason }}</div>
+                  <!-- The entry's reason is someone's words, set apart from this page's own. -->
+                  <blockquote class="border-start border-3 ps-3 mt-2 mb-0" data-expectation-reason>
+                    {{ expectationOf(row.result).reason }}
+                  </blockquote>
                 </div>
                 <template v-for="target in targetNames" :key="target">
                   <div v-if="row.result.outcomes[target]?.msg" class="mb-2">

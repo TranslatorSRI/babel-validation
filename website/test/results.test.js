@@ -198,7 +198,8 @@ describe('Results expectations', () => {
     const note = wrapper.find('[data-expectation-note]');
     expect(note.text()).toContain('expected to fail');
     expect(note.text()).toContain('recorded against Babel 2026jul22');
-    expect(note.text()).toContain('NodeNorm ES returns null for this CURIE');
+    // The reason is quoted, set apart from the page's own sentence about the entry.
+    expect(note.find('blockquote').text()).toBe('NodeNorm ES returns null for this CURIE');
     expect(note.find('a').attributes('href')).toBe('https://github.com/NCATSTranslator/Babel/issues/12');
   });
 
