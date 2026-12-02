@@ -424,10 +424,14 @@ def load_entry(path: Path) -> dict:
         if not str(evidence.get("explorer", EXPLORER)).startswith("https://"):
             raise ValueError(f"{where}: evidence link {evidence.get('explorer')!r} is not an https URL")
     for linked in entry.get("babel_issues", []):
-        if not isinstance(linked, dict) or set(linked) - {"issue", "filed_by", "note"}:
-            raise ValueError(f"{where}: each babel_issues item has 'issue', 'filed_by' and 'note' only")
+        if not isinstance(linked, dict) or set(linked) - {"issue", "url", "filed_by", "note"}:
+            raise ValueError(f"{where}: each babel_issues item has 'issue', 'url', 'filed_by' and 'note' only")
         if not _ISSUE_ID_RE.fullmatch(str(linked.get("issue"))):
             raise ValueError(f"{where}: {linked.get('issue')!r} is not an issue written as owner/repo#N")
+        # The maintainer reads entries in an editor or on GitHub, where a bare owner/repo#N is not
+        # a link. Checked against the issue, because a url that leads elsewhere is worse than none.
+        if linked.get("url") != issue_url(linked["issue"]):
+            raise ValueError(f"{where}: {linked['issue']} needs 'url: {issue_url(linked['issue'])}'")
         if linked.get("filed_by") not in ("agent", "existing"):
             raise ValueError(f"{where}: filed_by must be 'agent' or 'existing' for {linked['issue']}")
     reply = path.with_name(f"{path.stem}.reply.md")
@@ -496,9 +500,15 @@ def _cell(text, max_chars: int = 200) -> str:
     return sanitize(text, max_chars).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").replace("`", "'")
 
 
-def _issue_link(issue_id: str) -> str:
+def issue_url(issue_id: str) -> str:
+    """https://github.com/owner/repo/issues/N for 'owner/repo#N'. GitHub redirects it to /pull/N
+    for a pull request, so one form serves both."""
     repository, number = issue_id.split("#")
-    return f"[{issue_id}](https://github.com/{repository}/issues/{number})"
+    return f"https://github.com/{repository}/issues/{number}"
+
+
+def _issue_link(issue_id: str) -> str:
+    return f"[{issue_id}]({issue_url(issue_id)})"
 
 
 def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
@@ -871,7 +881,7 @@ def file_issue(
 
     # Recorded before anything else can fail, so that a filed issue is never missing from its entry.
     entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
-    filed = {"issue": issue_id, "filed_by": "agent"}
+    filed = {"issue": issue_id, "url": issue_url(issue_id), "filed_by": "agent"}
     if notes:
         filed["note"] = " ".join(notes)
     entry["babel_issues"] = [*(entry.get("babel_issues") or []), filed]

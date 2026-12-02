@@ -151,6 +151,22 @@ class TestEntries:
         with pytest.raises(ValueError, match=message):
             load_entry(self.write(tmp_path, self.drafted(**changes)))
 
+    def test_an_issue_row_carries_its_url(self, tmp_path):
+        url = "https://github.com/example/widgets/issues/12"
+        row = {"issue": "example/widgets#12", "url": url, "filed_by": "existing"}
+        assert load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))["babel_issues"][0]["url"] == url
+
+    @pytest.mark.parametrize(
+        "url",
+        [None, "https://github.com/example/widgets/issues/13", "https://example.org/example/widgets/issues/12"],
+        ids=["missing", "another-issue", "another-site"],
+    )
+    def test_an_issue_row_without_its_own_url_is_refused_and_told_the_right_one(self, tmp_path, url):
+        # The url is there to be clicked, so one that leads anywhere but the issue is worse than none.
+        row = {"issue": "example/widgets#12", "filed_by": "existing", **({"url": url} if url else {})}
+        with pytest.raises(ValueError, match=re.escape("url: https://github.com/example/widgets/issues/12")):
+            load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))
+
     def test_a_drafted_entry_needs_its_reply_file(self, tmp_path):
         with pytest.raises(ValueError, match="reply"):
             load_entry(self.write(tmp_path, self.drafted(), reply=None))
@@ -630,7 +646,12 @@ class TestFileIssue(TestTriageClone):
         )
         entry = load_entry(clone / "queue" / "7.yaml")
         assert entry["babel_issues"] == [
-            {"issue": "example/widgets#41", "filed_by": "agent", "note": "Sub-issue of example/widgets#30."}
+            {
+                "issue": "example/widgets#41",
+                "url": "https://github.com/example/widgets/issues/41",
+                "filed_by": "agent",
+                "note": "Sub-issue of example/widgets#30.",
+            }
         ]
         assert entry["curies"] == ["EXAMPLE:1", "EXAMPLE:2"]
 

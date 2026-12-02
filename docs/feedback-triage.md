@@ -176,6 +176,7 @@ evidence:
     observed: Two cliques on dev, ci, test and prod.
 babel_issues:
   - issue: NCATSTranslator/Babel#9999
+    url: https://github.com/NCATSTranslator/Babel/issues/9999   # required; must match 'issue'
     filed_by: agent                # or 'existing'
     note: Sub-issue of Babel#9000. Its test fails on ci.
 check:                             # what the maintainer should look at before posting
