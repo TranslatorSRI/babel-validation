@@ -144,6 +144,26 @@ resets every 60 seconds, so its counter is often back at zero by the time you lo
 $ curl -s -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit
 ```
 
+### After a Babel release
+
+A new Babel release changes which Google Sheet rows and which issues' assertions pass. Neither
+the sheet nor the issues are edited to match it. Where the `ci` target does something other
+than what a row's "expected to pass" cell or an issue's open/closed state says, an entry in
+[`tests/expectations.yaml`](./tests/expectations.yaml) says so, with a reason: an `expect: fail`
+on a row that fails for a known cause, an `expect: pass` on an open issue whose assertions pass
+but which has not been verified and closed yet. A run against `ci` is kept clear this way, so
+that anything red on another target is a difference from `ci`.
+
+```shell
+$ uv run pytest tests --target ci -m "not unit" --report-jsonl data/ci.jsonl
+$ uv run python -m babel_validation.tools.release_triage --jsonl data/ci.jsonl --target ci
+```
+
+The second command sorts everything that failed or unexpectedly passed by what to do about it,
+and proposes the entries. [`docs/release-triage.md`](./docs/release-triage.md) is the whole
+procedure, and [`docs/test-data/README.md`](./docs/test-data/README.md) explains why
+expectations are kept in this repository.
+
 #### Who wrote each assertion
 
 An issue's author is whoever reported the problem; who turned the report into a test is in the
