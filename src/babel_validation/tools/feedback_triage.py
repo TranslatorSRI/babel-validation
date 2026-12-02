@@ -648,9 +648,34 @@ def lock(triage_dir: Path) -> FileLock:
 
 
 def pull(triage_dir: Path) -> None:
+    """Rebase this clone's unpushed commits onto the remote.
+
+    A rebase that stops on a conflict is aborted before raising, never left in progress. Sessions
+    may not run git here, so a clone left mid-rebase could not be repaired by the session that
+    found it, and every later command would fail at this pull. The lock covers one clone only, so
+    two clones (two computers, or two on one) that claim the same report at once conflict here.
+    """
     branch = _run(["git", "symbolic-ref", "--short", "HEAD"], cwd=triage_dir).strip()
-    if _run(["git", "ls-remote", "--heads", "origin", branch], cwd=triage_dir).strip():
+    if not _run(["git", "ls-remote", "--heads", "origin", branch], cwd=triage_dir).strip():
+        return
+    try:
         _run(["git", "pull", "--quiet", "--rebase", "--autostash", "origin", branch], cwd=triage_dir)
+    except RuntimeError:
+        rebasing = [
+            Path(_run(["git", "rev-parse", "--path-format=absolute", "--git-path", state], cwd=triage_dir).strip())
+            for state in ("rebase-merge", "rebase-apply")
+        ]
+        if not any(path.exists() for path in rebasing):
+            raise
+        conflicts = _run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=triage_dir).split()
+        _run(["git", "rebase", "--abort"], cwd=triage_dir)
+        unpushed = _run(["git", "log", "--format=%s", f"origin/{branch}..HEAD"], cwd=triage_dir).splitlines()
+        raise RuntimeError(
+            f"another clone pushed changes to {', '.join(conflicts) or 'the same files'} that conflict with "
+            f"this clone's commits {[sanitize(s, 200) for s in unpushed]!r}, which are not pushed. The rebase "
+            "was aborted, so this clone is as it was. Do not run git here: tell the maintainer "
+            "(docs/feedback-triage.md, 'When it goes wrong')"
+        ) from None
 
 
 def commit_and_push(triage_dir: Path, message: str) -> str:

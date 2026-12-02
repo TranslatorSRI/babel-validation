@@ -61,6 +61,10 @@ gitignored). The tool finds it from any worktree of this repository, through the
 all worktrees share. From another repository, set `BABEL_TRIAGE_DIR`. The tool reads GitHub
 through `gh`, so `gh auth status` must show an account that can read the tracker.
 
+Keep **one clone per computer**, and point every session at it. The lock that makes a claim
+exclusive lives in the clone's `.git`, so two clones on one computer race each other just as two
+computers do (see "When it goes wrong").
+
 ```bash
 gh repo clone <owner>/<triage repository> data/babel-triage
 uv run python -m babel_validation.tools.feedback_triage survey
@@ -218,6 +222,12 @@ Two things do:
 
 - **`git commit` fails in the triage clone** (a signing agent that is locked, say). The files
   are written; run `sync` again. Never bypass signing.
+- **"another clone pushed changes … that conflict"**: two clones changed the same file, usually
+  by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
+  with its own commits unpushed, and every command fails the same way until a maintainer fixes it.
+  Sessions stop and say so. The maintainer reads `git -C <clone> log -p origin/main..HEAD`. If it
+  is only a claim that lost the race, drop it with `git -C <clone> reset --keep origin/main`, and
+  the session takes other work. Otherwise rebase by hand.
 - **A claim nobody is working on**: `release N` gives it back. `status` shows how old each is.
 - **`sync` rejects an entry**: the message names the file and the field. Fix the entry; do not
   delete it.

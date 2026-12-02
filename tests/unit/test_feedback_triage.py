@@ -319,6 +319,51 @@ class TestTriageClone:
         with pytest.raises(RuntimeError):
             feedback_triage.commit_and_push(clone, "First")
 
+    def second_clone(self, clone, tmp_path):
+        """Another clone of the same remote, as on a second computer (or a second clone on this one)."""
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(clone.parent / "remote.git"), str(other)], check=True)
+        for key, value in [("user.name", "u"), ("user.email", "u@example.org"), ("commit.gpgsign", "false")]:
+            subprocess.run(["git", "-C", str(other), "config", key, value], check=True)
+        return other
+
+    def test_two_clones_claiming_one_report_leave_the_loser_usable_not_mid_rebase(self, clone, tmp_path):
+        # A claim is exclusive only within one clone: the file lock lives in its .git. Two clones
+        # that claim the same report both commit queue/7.yaml, and the second one's pull conflicts.
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        for each in (clone, other):
+            (each / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        claim(other, 7, "Report 7", owner="two@desktop", now="2026-01-04T00:00:01Z")
+        assert feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "one@laptop"]) == 0
+        winner = self.remote_head(clone)
+
+        with pytest.raises(RuntimeError, match=r"queue/7\.yaml") as error:
+            feedback_triage.commit_and_push(other, "Claim #7 for two@desktop")
+        assert "not pushed" in str(error.value) and "Claim #7 for two@desktop" in str(error.value)
+
+        def git(*arguments):
+            return subprocess.run(["git", "-C", str(other), *arguments], capture_output=True, text=True).stdout
+
+        for state in ("rebase-merge", "rebase-apply"):
+            assert not (other / git("rev-parse", "--git-path", state).strip()).exists()
+        assert git("status", "--porcelain") == ""
+        assert git("log", "-1", "--format=%s").strip() == "Claim #7 for two@desktop"
+        assert self.remote_head(clone) == winner
+        # Every later command meets the same conflict and says so, rather than failing on a rebase
+        # that is still in progress.
+        with pytest.raises(RuntimeError, match=r"queue/7\.yaml"):
+            feedback_triage.pull(other)
+
+    def test_a_pull_that_fails_without_a_rebase_keeps_its_own_message(self, clone):
+        feedback_triage.commit_and_push(clone, "First")
+        subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)
+        with pytest.raises(RuntimeError, match="git ls-remote"):
+            feedback_triage.pull(clone)
+
     def test_claiming_from_the_command_line_commits_the_claim_and_refuses_a_second(self, clone, capsys):
         rows = [
             {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
