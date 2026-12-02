@@ -249,7 +249,9 @@ allowlist *before* the call, or the value reaches the GitHub API as a URL path.
 
 **Fail loudly; skipping looks like passing.** Reject a bad issue rather than silently running a
 truncated part of it. The same goes for missing credentials: the GitHub issue tests *skip* without
-a token, so a green run may have tested nothing.
+a token, so a green run may have tested nothing. A search that finds no issue at all, though,
+fails the run (`github-search-found-nothing` in `tests/github_issues/conftest.py`), because GitHub
+answers some searches it does not accept with an empty result rather than an error.
 
 **The dashboard publishes untrusted text on a public website.**
 `src/babel_validation/tools/generate_report.py` is the choke point between the raw pytest

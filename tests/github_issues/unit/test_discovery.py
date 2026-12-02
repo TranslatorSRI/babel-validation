@@ -129,6 +129,43 @@ class TestGithubToken:
         assert github_token() is None
 
 
+class TestEmptySearch:
+    """A search that finds nothing must fail the run: GitHub answers some searches it does not
+    accept with no results and no error, and a run that collected no issue tests looks green."""
+
+    def _parametrize(self, monkeypatch, ids):
+        from tests.github_issues import conftest as issues_conftest
+
+        monkeypatch.setattr(issues_conftest, "_get_all_test_issue_ids", lambda: ids)
+        monkeypatch.setattr(issues_conftest, "deselected_by_markexpr", lambda metafunc: False)
+        metafunc = MagicMock(fixturenames=["github_issue_id"])
+        metafunc.config.getoption.return_value = []
+        issues_conftest.pytest_generate_tests(metafunc)
+        return issues_conftest, metafunc.parametrize.call_args
+
+    def test_an_empty_search_collects_one_sentinel(self, monkeypatch):
+        issues_conftest, call = self._parametrize(monkeypatch, [])
+        sentinel = issues_conftest._NOTHING_FOUND_ID
+        assert call.args == ("github_issue_id", [sentinel]) and call.kwargs == {"ids": [sentinel]}
+
+    def test_the_sentinel_fails_rather_than_skips(self, monkeypatch):
+        issues_conftest, _ = self._parametrize(monkeypatch, [])
+        with pytest.raises(pytest.fail.Exception, match="found no issue"):
+            issues_conftest.github_issue.__wrapped__(issues_conftest._NOTHING_FOUND_ID)
+
+    def test_the_failure_names_the_repositories_searched(self):
+        # Rather than claiming they hold assertions, which a fork or a new repository may not.
+        from tests.github_issues import conftest as issues_conftest
+
+        assert issues_conftest._repos
+        for repo in issues_conftest._repos:
+            assert repo in issues_conftest._NOTHING_FOUND_HELP
+
+    def test_issues_found_are_collected_as_they_are(self, monkeypatch):
+        _, call = self._parametrize(monkeypatch, ["NCATSTranslator/Babel#1"])
+        assert call.args == ("github_issue_id", ["NCATSTranslator/Babel#1"])
+
+
 class TestIssueId:
     """issue_id() reads html_url, because issue.repository costs two extra REST
     calls for an issue that came out of the search API."""
