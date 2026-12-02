@@ -556,11 +556,20 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
 
 
 def next_unclaimed(rows: list[dict], triage_dir, state: str | None = None) -> dict | None:
-    """The first surveyed report with no queue file: by state as in STATES, then newest first."""
+    """The first surveyed report with no queue file: released ones first, because somebody handed
+    them over on purpose and their earlier work is waiting, then by state as in STATES, then
+    newest first."""
     queue = Path(triage_dir) / "queue"
+    released = Path(triage_dir) / RELEASED
     wanted = [state] if state else STATES
     candidates = [row for row in rows if row["state"] in wanted and not (queue / f"{row['number']}.yaml").exists()]
-    candidates.sort(key=lambda row: (wanted.index(row["state"]), -row["number"]))
+    candidates.sort(
+        key=lambda row: (
+            not (released / f"{row['number']}.yaml").exists(),
+            wanted.index(row["state"]),
+            -row["number"],
+        )
+    )
     return candidates[0] if candidates else None
 
 

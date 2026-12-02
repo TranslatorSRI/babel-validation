@@ -274,6 +274,14 @@ class TestClaims:
         assert next_unclaimed(self.rows(), tmp_path, state="waiting")["number"] == 3
         assert next_unclaimed(self.rows(), tmp_path, state="all-linked-closed") is None
 
+    def test_next_hands_out_released_work_before_new_reports(self, tmp_path):
+        # Someone handed the released report over on purpose, and its earlier work is waiting.
+        released = tmp_path / "queue" / "released"
+        released.mkdir(parents=True)
+        (released / "3.yaml").write_text("feedback: 3\n")
+        assert next_unclaimed(self.rows(), tmp_path)["number"] == 3
+        assert next_unclaimed(self.rows(), tmp_path, state="unanswered")["number"] == 2
+
 
 class TestConfig:
     def test_reads_the_triage_repository_config(self):
