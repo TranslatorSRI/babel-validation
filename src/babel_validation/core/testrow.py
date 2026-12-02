@@ -124,6 +124,28 @@ class TestRow:
             + (f" ({source_url})" if source_url else "")
         )
 
+    def nodenorm_conflation_params(self) -> dict[str, str]:
+        """
+        The conflation parameters of a NodeNorm get_normalized_nodes request for this row.
+
+        Both are always named, "true" if the Conflations cell lists `gene_protein` or
+        `drug_chemical` and "false" otherwise. Left out of a request, drug_chemical_conflate takes
+        the server's default, which is true on NodeNorm Redis's GET and false on NodeNorm ES
+        (NCATSTranslator/NodeNormalization#398), so a row asking for no conflation would be a
+        different question on each backend.
+
+        Raises ValueError for any other name in the cell rather than ignoring it: a misspelt
+        conflation would otherwise run as a test without it.
+        """
+        asked_for = {c for c in self.Conflations if c}
+        unknown = asked_for - {"gene_protein", "drug_chemical"}
+        if unknown:
+            raise ValueError(f"Unknown conflations {sorted(unknown)!r} in {self}")
+        return {
+            "conflate": "true" if "gene_protein" in asked_for else "false",
+            "drug_chemical_conflate": "true" if "drug_chemical" in asked_for else "false",
+        }
+
     @staticmethod
     def from_data_row(row):
         return TestRow(

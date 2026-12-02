@@ -73,18 +73,9 @@ def test_normalization(target_info, test_row, test_category, record_property, re
             continue
 
         nodenorm_url_lookup = urllib.parse.urljoin(nodenorm_url, "get_normalized_nodes")
-        request = {"curie": [query_id], "conflate": "false"}
-        if test_row.Conflations:
-            leftover_conflations = set(test_row.Conflations)
-            if "" in leftover_conflations:
-                leftover_conflations.remove("")
-            if "gene_protein" in test_row.Conflations:
-                request["conflate"] = "true"
-                leftover_conflations.remove("gene_protein")
-            if "drug_chemical" in test_row.Conflations:
-                request["drug_chemical_conflate"] = "true"
-                leftover_conflations.remove("drug_chemical")
-            assert leftover_conflations == set(), f"Unknown conflations in for {test_row}: {leftover_conflations}"
+        # Both conflations are always named, so a row means the same thing on NodeNorm Redis and
+        # NodeNorm ES, whose defaults differ (TestRow.nodenorm_conflation_params()).
+        request = {"curie": [query_id], **test_row.nodenorm_conflation_params()}
 
         test_summary = f"Queried {query_id} ({preferred_label}) on {nodenorm_url_lookup} with test_row {test_row}"
         response = requests.get(nodenorm_url_lookup, request, timeout=NODENORM_TIMEOUT)
