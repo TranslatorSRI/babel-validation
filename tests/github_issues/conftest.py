@@ -116,6 +116,9 @@ def pytest_generate_tests(metafunc):
         return
     issue_id_filter = metafunc.config.getoption("issue", default=[])
     if issue_id_filter:
+        # No _NOTHING_FOUND_ID fallback is needed here: get_issues_by_ids() raises ValueError for
+        # any ID it cannot resolve (TestGetIssuesByIdsNotFound), which fails collection, so a
+        # non-empty --issue list never comes back empty.
         try:
             issues = _get_github_issues_test_cases().get_issues_by_ids(issue_id_filter)
         except GithubException as e:
