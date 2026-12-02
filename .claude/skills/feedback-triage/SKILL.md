@@ -39,6 +39,8 @@ to hold in mind while doing so.
 ## Working method
 
 1. `survey` if the last one is old, then `next` (or `claim N`) and read what it prints.
+   If it says earlier work was restored, the entry already holds a verdict, filed issues and a
+   reply from another session: start from them, but check them as you would a report.
 2. Read the whole report, screenshots included, then replicate on dev, ci, test and prod before
    believing anything in it, a triage agent's comment included.
 3. Search for an existing issue before drafting one. Run `check` on the draft, then

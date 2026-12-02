@@ -354,14 +354,14 @@ def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: st
     return problems
 
 
-def overlapping_entries(curies: list[str], entries: list[dict], number: int) -> list[str]:
+def overlapping_entries(curies: list[str], entries: list[dict], number: int, folder: str = "queue") -> list[str]:
     """Other queue entries that involve any of *curies*: each may be the same problem."""
     overlaps = []
     for entry in entries:
         shared = sorted(set(curies) & set(entry.get("curies") or []))
         if shared and entry.get("feedback") != number:
             issues = ", ".join(i["issue"] for i in entry.get("babel_issues") or []) or "no issue yet"
-            overlaps.append(f"queue/{entry['feedback']}.yaml also involves {', '.join(shared)} ({issues})")
+            overlaps.append(f"{folder}/{entry['feedback']}.yaml also involves {', '.join(shared)} ({issues})")
     return overlaps
 
 
@@ -397,7 +397,7 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
     only be a GitHub issue link with the report's number.
     """
     path = Path(path)
-    where = f"queue/{path.name}"
+    where = f"{RELEASED}/{path.name}" if path.parent.name == Path(RELEASED).name else f"queue/{path.name}"
     entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
     if not isinstance(entry, dict):
         raise ValueError(f"{where} must be a mapping")
@@ -446,7 +446,7 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
             raise ValueError(f"{where}: filed_by must be 'agent' or 'existing' for {linked['issue']}")
     reply = path.with_name(f"{path.stem}.reply.md")
     if entry["verdict"] not in VERDICTS_WITHOUT_REPLY and not (reply.is_file() and reply.read_text().strip()):
-        raise ValueError(f"{where} is drafted but queue/{reply.name} has no reply in it")
+        raise ValueError(f"{where} is drafted but {reply.name} beside it has no reply in it")
     return entry
 
 
@@ -469,11 +469,54 @@ def entry_status(entry: dict, issue: dict | None, me: str) -> str:
     return "stale" if issue["updatedAt"] > entry["seen"] else "drafted"
 
 
-def read_queue(triage_dir: Path) -> list[dict]:
+def read_queue(triage_dir: Path, folder: str = "queue") -> list[dict]:
     config = Path(triage_dir) / "config.yaml"
     upstream = parse_config(config.read_text(encoding="utf8"))["upstream"] if config.is_file() else None
-    paths = sorted((Path(triage_dir) / "queue").glob("*.yaml"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)
+    paths = sorted((Path(triage_dir) / folder).glob("*.yaml"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)
     return [load_entry(path, upstream) for path in paths]
+
+
+# Where `release --keep` puts an entry's work: unclaimed again, so `next` hands the report out,
+# and restored by whichever claim takes it next. A subdirectory, so the claim on queue/<N>.yaml
+# stays an exclusive create, and it is no longer counted against the review cap.
+RELEASED = "queue/released"
+
+
+def read_released(triage_dir: Path) -> list[dict]:
+    return read_queue(triage_dir, RELEASED)
+
+
+def release_problem(triage_dir: Path, number: int, keep: bool) -> str | None:
+    """Why *number* cannot be released, or None. Without *keep*, an entry with work in it is
+    refused, because deleting it would lose that work."""
+    queue = Path(triage_dir) / "queue"
+    path = queue / f"{int(number)}.yaml"
+    if not path.is_file():
+        return f"#{number} is not in the queue"
+    entry = load_entry(path)
+    has_work = entry["state"] != "claimed" or entry.get("babel_issues") or (queue / f"{number}.reply.md").is_file()
+    if has_work and not keep:
+        return f"#{number} has drafted work or filed issues: 'release --keep' sets them aside for the next claim"
+    return None
+
+
+def release(triage_dir: Path, number: int, keep: bool) -> None:
+    """Give a claim back. With *keep*, set the entry and its reply aside in RELEASED instead of
+    deleting them."""
+    problem = release_problem(triage_dir, number, keep)
+    if problem:
+        raise ValueError(problem)
+    queue = Path(triage_dir) / "queue"
+    path = queue / f"{int(number)}.yaml"
+    reply = queue / f"{int(number)}.reply.md"
+    if keep:
+        released = Path(triage_dir) / RELEASED
+        released.mkdir(parents=True, exist_ok=True)
+        if reply.is_file():
+            reply.replace(released / reply.name)
+        path.replace(released / path.name)
+    else:
+        path.unlink()
 
 
 def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: str) -> str | None:
@@ -499,6 +542,16 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
     except FileExistsError:
         existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
         return str(existing.get("owner") or "another session")
+    # Only the session that won the create above gets here, so restoring released work is safe.
+    earlier = Path(triage_dir) / RELEASED / path.name
+    if earlier.is_file():
+        kept = yaml.load(earlier.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader) or {}
+        kept.update({key: entry[key] for key in ("url", "title", "state", "owner", "claimed_at")})
+        path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+        reply = earlier.with_name(f"{int(number)}.reply.md")
+        if reply.is_file():
+            reply.replace(queue / reply.name)
+        earlier.unlink()
     return None
 
 
@@ -544,13 +597,19 @@ def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
     for entry, status in entries:
         number = entry["feedback"]
         report = f"[#{number}](https://github.com/{upstream}/issues/{number}) {_cell(entry['title'], 80)}"
-        if entry["state"] == "claimed":
-            lines.append(f"| {report} | claimed by {_cell(entry['owner'])} since {entry['claimed_at']} | | | | | |")
-            continue
         issues = "<br>".join(
             _issue_link(i["issue"]) + (" (filed by an agent)" if i["filed_by"] == "agent" else "")
             for i in entry.get("babel_issues", [])
         )
+        if status == "released":
+            lines.append(
+                f"| {report} | released; earlier work by {_cell(entry['owner'])} | {entry.get('verdict', '')} "
+                f"| {_cell(entry.get('summary', ''), 400)} | {issues} | | ([entry]({RELEASED}/{number}.yaml)) |"
+            )
+            continue
+        if entry["state"] == "claimed":
+            lines.append(f"| {report} | claimed by {_cell(entry['owner'])} since {entry['claimed_at']} | | | | | |")
+            continue
         evidence = "<br>".join(
             f"[Explorer]({e['explorer']})" if e.get("explorer") else _cell(e.get("observed", ""))
             for e in entry.get("evidence", [])
@@ -879,7 +938,11 @@ def file_issue(
         )
 
     curies = draft_curies(body)
-    overlaps = overlapping_entries(curies, read_queue(triage_dir), number) + existing_issues(repository, curies)
+    overlaps = (
+        overlapping_entries(curies, read_queue(triage_dir), number)
+        + overlapping_entries(curies, read_released(triage_dir), number, RELEASED)
+        + existing_issues(repository, curies)
+    )
     if overlaps and not allow_overlap:
         raise ValueError(
             "Something else may already cover this. Read each of these, then file with --allow-overlap "
@@ -937,6 +1000,13 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
         if status in ("stale", "gone"):
             messages.append(f"#{entry['feedback']}: {status}; read the report again before using this entry")
         pairs.append((entry, status))
+    for entry in read_released(triage_dir):
+        if entry_status(entry, by_number.get(entry["feedback"]), me) == "posted":
+            for path in (triage_dir / RELEASED).glob(f"{entry['feedback']}.*"):
+                path.unlink()
+            messages.append(f"#{entry['feedback']}: reply posted, released entry removed")
+            continue
+        pairs.append((entry, "released"))
     queued = {entry["feedback"]: status for entry, status in pairs}
 
     rows = []
@@ -977,7 +1047,13 @@ def rebuild_index(triage_dir: Path, config: dict) -> None:
         recorded = {
             r["number"]: r.get("queue") for r in json.loads((triage_dir / "survey.json").read_text())["reports"]
         }
-    pairs = [(entry, recorded.get(entry["feedback"]) or entry["state"]) for entry in read_queue(triage_dir)]
+    # A report released since the last survey and claimed again is no longer "released".
+    pairs = [
+        (entry, recorded.get(entry["feedback"]) if recorded.get(entry["feedback"]) != "released" else None)
+        for entry in read_queue(triage_dir)
+    ]
+    pairs = [(entry, status or entry["state"]) for entry, status in pairs]
+    pairs += [(entry, "released") for entry in read_released(triage_dir)]
     (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"]))
 
 
@@ -1067,7 +1143,10 @@ def main(argv=None):
     claim_parser.add_argument("number", type=int)
     claim_parser.add_argument("--owner")
     release_parser = commands.add_parser("release", help="Give a claim back")
-    release_parser.add_argument("number", type=int)
+    release_parser.add_argument("number", type=int, nargs="+")
+    release_parser.add_argument(
+        "--keep", action="store_true", help="Set drafted work aside for the next claim instead of deleting it"
+    )
     sync_parser = commands.add_parser("sync", help="Check every entry, rebuild the index, commit and push")
     sync_parser.add_argument("-m", "--message", default="Update the queue")
     file_parser = commands.add_parser("file-issue", help="File a component issue for a claimed report")
@@ -1125,6 +1204,10 @@ def main(argv=None):
             )
         drafted = sum(entry["state"] == "drafted" for entry in entries)
         print(f"{len(entries)} in the queue, {drafted} drafted and waiting for review (cap {config['drafted_cap']}).")
+        released = read_released(triage_dir)
+        if released:
+            numbers = ", ".join(f"#{entry['feedback']}" for entry in released)
+            print(f"Released, with earlier work for the next claim: {numbers}")
         return 0
 
     with lock(triage_dir):
@@ -1140,12 +1223,15 @@ def main(argv=None):
             rebuild_index(triage_dir, config)
             print(commit_and_push(triage_dir, args.message))
         elif args.command == "release":
-            path = triage_dir / "queue" / f"{args.number}.yaml"
-            if not path.is_file() or load_entry(path)["state"] != "claimed":
-                sys.exit(f"#{args.number} is not a claim: a drafted entry leaves the queue when its reply is posted")
-            path.unlink()
+            # Every report is checked before any is released, so a refusal changes nothing.
+            problems = [p for p in (release_problem(triage_dir, n, args.keep) for n in args.number) if p]
+            if problems:
+                sys.exit("\n".join(problems))
+            for number in args.number:
+                release(triage_dir, number, args.keep)
             rebuild_index(triage_dir, config)
-            print(commit_and_push(triage_dir, f"Release #{args.number}"))
+            numbers = ", ".join(f"#{n}" for n in args.number)
+            print(commit_and_push(triage_dir, f"Release {numbers}" + (", keeping their work" if args.keep else "")))
         elif args.command == "file-issue":
             issue_id = file_issue(
                 triage_dir,
@@ -1183,6 +1269,7 @@ def main(argv=None):
                         f"#{args.number} is not in the last survey: run 'survey', or check it is open and in scope"
                     )
             owner = args.owner or default_owner()
+            had_work = {r["number"] for r in rows if (triage_dir / RELEASED / f"{r['number']}.yaml").is_file()}
             holder = claim(triage_dir, row["number"], row["title"], owner, now_utc(), config["upstream"])
             if holder:
                 sys.exit(f"#{row['number']} is already claimed by {holder}")
@@ -1201,6 +1288,12 @@ def main(argv=None):
             print(f"Claimed {numbers} for {owner} ({pushed})")
             keys = ("number", "title", "url", "state", "refs", "agent_triaged", "group_shares")
             print(json.dumps([{k: r.get(k) for k in keys} for r in claimed], indent=1))
+            for r in claimed:
+                if r["number"] in had_work:
+                    print(
+                        f"Earlier work on #{r['number']} is restored into queue/{r['number']}.yaml and its reply: "
+                        "start from it, and check it before trusting it."
+                    )
             for mate, mate_holder in elsewhere:
                 who = f"claimed by {mate_holder}" if mate_holder else "unclaimed"
                 print(f"Same group, {who}: #{mate['number']} {mate['title']!r}. Check it before filing anything.")

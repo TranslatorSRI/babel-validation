@@ -237,6 +237,12 @@ Two things do:
   is only a claim that lost the race, drop it with `git -C <clone> reset --keep origin/main`, and
   the session takes other work. Otherwise rebase by hand.
 - **A claim nobody is working on**: `release N` gives it back. `status` shows how old each is.
+- **Work to hand to another session**, a drafted entry included (to redo it from a Babel
+  checkout, say): `release --keep N...` moves the entry and its reply to `queue/released/`, so
+  `next` hands the report out again, and the session that claims it gets that work back in its
+  claim, filed issues and all. A plain `release` refuses an entry with work in it, since it
+  deletes the entry. Released entries still count when `file-issue` looks for overlaps, and leave
+  when a reply is posted.
 - **`sync` rejects an entry**: the message names the file and the field. Fix the entry; do not
   delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the

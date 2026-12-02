@@ -710,6 +710,52 @@ class TestFileIssue(TestTriageClone):
             self.file(clone, **changes)
         assert created == []
 
+    def drafted_with_work(self, clone):
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        row = {
+            "issue": "example/widgets#41",
+            "url": "https://github.com/example/widgets/issues/41",
+            "filed_by": "agent",
+        }
+        entry = TestEntries().drafted(owner="one@laptop", curies=["EXAMPLE:1"], babel_issues=[row])
+        TestEntries().write(clone, entry, reply="The drafted reply.\n")
+
+    def test_release_keep_sets_the_work_aside_and_the_next_claim_starts_from_it(self, clone, capsys):
+        self.drafted_with_work(clone)
+        assert feedback_triage.main(["--dir", str(clone), "release", "--keep", "7"]) == 0
+        queue = clone / "queue"
+        assert not (queue / "7.yaml").exists() and not (queue / "7.reply.md").exists()
+        assert (queue / "released" / "7.yaml").is_file() and (queue / "released" / "7.reply.md").is_file()
+        assert "released" in (clone / "README.md").read_text()
+
+        assert feedback_triage.main(["--dir", str(clone), "next", "--owner", "two@desktop"]) == 0
+        assert "Earlier work on #7" in capsys.readouterr().out
+        entry = load_entry(queue / "7.yaml", upstream="example/reports")
+        assert (entry["state"], entry["owner"]) == ("claimed", "two@desktop")
+        assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["verdict"] == "babel"
+        assert (queue / "7.reply.md").read_text() == "The drafted reply.\n"
+        assert not (queue / "released").exists() or not any((queue / "released").iterdir())
+
+    def test_a_plain_release_of_drafted_work_is_refused_and_points_to_keep(self, clone):
+        self.drafted_with_work(clone)
+        with pytest.raises(SystemExit, match="--keep"):
+            feedback_triage.main(["--dir", str(clone), "release", "7"])
+        assert (clone / "queue" / "7.yaml").is_file()
+
+    def test_a_released_entry_still_counts_as_an_overlap(self, filing):
+        clone, created = filing
+        released = clone / "queue" / "released"
+        released.mkdir(parents=True)
+        other = TestEntries().drafted(feedback=9, curies=["EXAMPLE:2"])
+        (released / "9.yaml").write_text(yaml.safe_dump(other))
+        (released / "9.reply.md").write_text("A reply.\n")
+        with pytest.raises(ValueError, match="queue/released/9.yaml"):
+            self.file(clone)
+        assert created == []
+
     def test_refuses_when_another_entry_or_an_open_issue_covers_the_same_identifiers(self, filing, monkeypatch):
         clone, created = filing
         monkeypatch.setattr(
