@@ -279,10 +279,9 @@ google_sheet:
       reason: >-
         MESH:D019268 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
         NodeNorm ES returns null for it and for UMLS:C0103647 (biothings/NodeNormalizationAPI#62);
-        NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques. The
-        row also expects biolink:ChemicalEntity, which the Protein clique Redis serves does not have, so
-        it fails there too.
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques. The row also expects biolink:ChemicalEntity, which
+        the Protein clique Redis serves does not have, so it fails there too.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
   nameres:
