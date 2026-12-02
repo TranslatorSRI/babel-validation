@@ -42,9 +42,12 @@ rather than adding a `CLAUDE.md`.
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from repo root:
 
 ```bash
-# With -n (xdist), always pass the tests path explicitly (`pytest tests -n 8 ...`):
-# without it, workers do not load tests/conftest.py early enough to know the
-# custom options, and every worker dies at argparse — or collects nothing.
+# Every command runs one worker per core, at most 8 (`addopts = "-n auto"` in pyproject.toml,
+# capped in tests/conftest.py); add `-n 0` for one process or `-n 16` for a fixed count. --pdb
+# needs nothing extra under the default, but fails with a fixed `-n N`. pytest-xdist is required:
+# `-p no:xdist` fails on the `-n auto` default, so use `-n 0`. If the xdist workers die at argparse on
+# one of this suite's options, or collect nothing, pass the tests path explicitly
+# (`pytest tests ...`) so they load tests/conftest.py; dashboard.yaml always does.
 pytest -m unit                         # Offline unit tests only — no network, no live services (what CI runs)
 pytest --target dev                    # Run all tests against dev environment (default if no --target)
 pytest --target prod                   # Run against production
@@ -354,7 +357,7 @@ issue, so they stay here:
   present in `os.environ`, so this defeats the token in the developer's `.env` file
 - **Anything fetched at collection time must go through a shared cache.**
   `pytest_generate_tests` runs in *every* xdist worker, so an uncached download is one request
-  per worker (8 in `dashboard.yaml`, 14 on a laptop with `-n auto`), fired simultaneously at an
+  per worker (8 in `dashboard.yaml` and by default, more with an explicit `-n`), fired simultaneously at an
   unauthenticated endpoint. If one of them fails or comes back different, that worker collects a
   different set of tests and xdist aborts the whole run before executing anything:
   `ERROR gw2 - Different tests were collected between gw0 and gw2`. Use

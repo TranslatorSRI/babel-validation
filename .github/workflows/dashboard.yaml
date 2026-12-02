@@ -45,9 +45,11 @@ jobs:
         # ponytail: sequential loop, and ~25 of the run's ~26 minutes. Splitting it
         # into a matrix job with artifact merging is #122; the 6h job limit is not
         # the reason to do it, the feedback loop is.
-        # The explicit `tests` path is required: without a path argument,
-        # pytest-xdist workers do not load tests/conftest.py early enough to
-        # know --target/--report-jsonl, and every worker dies at argparse.
+        # The explicit `tests` path is a precaution. Each pytest-xdist worker
+        # needs tests/conftest.py loaded before argparse to know
+        # --target/--report-jsonl, or it dies there. With no path, only
+        # `testpaths = ["tests"]` in pyproject.toml gets it loaded, and the
+        # path keeps this run from depending on that setting.
         run: |
           mkdir -p raw
           # Ask the report generator which targets exist rather than keeping a
