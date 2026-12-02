@@ -38,8 +38,9 @@ def test_setid_empty(request, target_info, nodenorm_url):
     # NodeNorm ES 1.2.0 answers with Tornado's HTML error page ("<html><title>400: Bad
     # Request</title>...", Content-Type text/html) where it used to send the JSON error below,
     # so a client that parses the body of an error response gets a JSON decoding error. Seen on
-    # ci, test and prod on 2026-12-01. biothings/NodeNormalizationAPI#47 (closed) turned an
-    # HTTP 500 here into this 400; that its body is HTML has not been reported there yet.
+    # ci, test and prod on 2026-12-01. NodeNorm ES sent the JSON error when this test first
+    # allowed for it (2025-10); the change to HTML has not been reported to
+    # biothings/NodeNormalizationAPI yet. A POST of an empty list gets the same HTML page.
     if target_info.get("NodeNormBackend", "redis") == "elasticsearch":
         request.applymarker(
             pytest.mark.xfail(
