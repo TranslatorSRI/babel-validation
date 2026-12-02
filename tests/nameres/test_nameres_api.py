@@ -9,15 +9,57 @@ import requests
 from openapi_spec_validator import validate
 from openapi_spec_validator.validation.exceptions import OpenAPIValidationError
 
-from babel_validation.services.service_checks import assert_x_translator, get_openapi
+from babel_validation.services.service_checks import (
+    assert_x_translator,
+    get_openapi,
+    nameres_version,
+    truncated_keys_repr,
+)
+
+# NameRes v1.7.0 was built against FastAPI 0.137.0 or later, which stopped serving a schema
+# assigned to `app.openapi_schema`, so its /openapi.json has FastAPI's default `info` block
+# with no `x-translator` (https://github.com/NCATSTranslator/NameResolution/issues/294). The
+# cause is the FastAPI version an image was built with, not NameRes's own code: v1.5.2 serves
+# the block, v1.7.1 restores it, and no release between those two was checked. So only v1.7.0
+# is expected to fail, and any other release that drops the block fails this test plainly.
+NAMERES_VERSION_WITHOUT_X_TRANSLATOR = (1, 7, 0)
 
 
-def test_openapi_json(target_info):
+class XTranslatorBlockDropped(AssertionError):
+    """
+    Raised only when the OpenAPI document has an `info` block with no `x-translator` in it,
+    which is the ``raises=`` of the strict xfail on NameRes v1.7.0. A block with the wrong
+    infores, or a document that does not validate, fails the test as it would anywhere else.
+    """
+
+
+def test_openapi_json(request, target_info):
     """
     Test the OpenAPI specification.
     """
 
     url, openapi_json = get_openapi(target_info, "NameResURL", "NameResOpenAPIPath")
+
+    # The Elasticsearch-backed NameRes reports no nameres_version, so it is not asked for one.
+    if (
+        target_info.get("NameResBackend", "solr") == "solr"
+        and nameres_version(target_info) == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
+    ):
+        # applymarker, not pytest.xfail(): that stops the test unrun, so it could never XPASS.
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=True,
+                raises=XTranslatorBlockDropped,
+                reason="NameRes v1.7.0 serves no info.x-translator block; fixed in v1.7.1: "
+                "https://github.com/NCATSTranslator/NameResolution/issues/294",
+            )
+        )
+        info = openapi_json.get("info") if isinstance(openapi_json, dict) else None
+        if isinstance(info, dict) and "x-translator" not in info:
+            raise XTranslatorBlockDropped(
+                f"{url} has no info.x-translator block (info keys: {truncated_keys_repr(info)})."
+            )
+
     assert_x_translator(url, openapi_json, "infores:sri-name-resolver")
 
     try:

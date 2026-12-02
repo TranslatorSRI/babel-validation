@@ -10,12 +10,10 @@
 # once UMLS:C0011847, until a Babel release merged that CURIE into another clique. Nor do they name a concept
 # with no taxa, since which concepts have taxa changes between Babel releases too
 # (https://github.com/NCATSTranslator/Babel/issues/1168).
-import re
-
 import pytest
 import requests
 
-from babel_validation.services.service_checks import get_status, truncated_repr
+from babel_validation.services.service_checks import get_status, parse_nameres_version, truncated_repr
 
 DIABETES_MELLITUS = "MONDO:0005015"
 HUMAN = "NCBITaxon:9606"
@@ -29,10 +27,6 @@ LOOKUP_TIMEOUT_SECONDS = 30
 # does not have the flag, was released after v1.6.x. And check the NameRes version rather than the Babel release:
 # this is NameRes behaviour, and CI has served Babel 2026jul22 through NameRes v1.5.2.
 FIRST_TAXON_SPECIFIC_VERSION = (1, 6, 0)
-# A release number with an optional 'v', ignoring anything after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as
-# nodenorm_version() does: a pre-release of the version that added a feature normally has it. A fourth number
-# ('1.2.3.4') is not a suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
-NAMERES_VERSION_RE = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
 
 
 class OnlyTaxaDropsConceptsWithNoTaxa(AssertionError):
@@ -55,12 +49,6 @@ class DiabetesTaggedWithOtherTaxa(AssertionError):
     that is down, an only_taxa that drops every concept with no taxa, or a MONDO:0005015 dropped for any other reason
     fails the test as it would anywhere else, instead of reading as the bug we expected.
     """
-
-
-def parse_nameres_version(nameres_version):
-    """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
-    match = NAMERES_VERSION_RE.match(nameres_version) if isinstance(nameres_version, str) else None
-    return tuple(map(int, match.groups())) if match else None
 
 
 def is_elasticsearch(target_info):
@@ -167,31 +155,6 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
             f"only_taxa={taxon} removed every concept with no taxa: all {len(results)} results have taxa"
         )
     return results
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "nameres_version,expected",
-    [
-        ("v1.6.0", (1, 6, 0)),
-        ("1.6.0", (1, 6, 0)),
-        ("v1.10.0", (1, 10, 0)),
-        ("v1.5.2", (1, 5, 2)),
-        ("v1.7.0-rc1", (1, 7, 0)),
-        ("1.8.0.dev3", (1, 8, 0)),
-        ("v1.7.0+abc123", (1, 7, 0)),
-        ("1.2.3.4", None),
-        ("1.6", None),
-        ("latest", None),
-        ("", None),
-        # An explicit id, or pytest would put all 5000 digits in the test's node ID.
-        pytest.param("1" * 5000 + ".0.0", None, id="overlong-number"),
-        (None, None),
-        (1.7, None),
-    ],
-)
-def test_parse_nameres_version(nameres_version, expected):
-    assert parse_nameres_version(nameres_version) == expected
 
 
 @pytest.mark.unit

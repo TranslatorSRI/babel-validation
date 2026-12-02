@@ -49,6 +49,12 @@ OPENAPI_TIMEOUT_SECONDS = 30
 # NodeNorm ES is a Python project). A fourth number ('1.2.3.4') is not a suffix: rejected.
 NODENORM_VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?!\d|\.\d)")
 
+# A NameRes /status nameres_version: a release number with an optional 'v', ignoring anything
+# after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as nodenorm_version() does: a pre-release of
+# the version that added a feature normally has it. A fourth number ('1.2.3.4') is not a
+# suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
+NAMERES_VERSION = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
+
 
 @functools.cache
 def _fetch_json(url, timeout):
@@ -250,6 +256,32 @@ def nodenorm_version(target_info):
     match = NODENORM_VERSION.match(version) if isinstance(version, str) else None
     assert match, f"{status_url} reports no NodeNorm release number such as '1.2.0': {truncated_repr(version)}"
     return tuple(int(part or 0) for part in match.groups())
+
+
+def parse_nameres_version(nameres_version):
+    """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
+    match = NAMERES_VERSION.match(nameres_version) if isinstance(nameres_version, str) else None
+    return tuple(map(int, match.groups())) if match else None
+
+
+def nameres_version(target_info):
+    """
+    Return the NameRes release a target's /status reports, as a tuple of three ints.
+
+    Only the Solr-backed NameRes reports one: the Elasticsearch-backed NameRes has no
+    nameres_version, so check ``NameResBackend`` before gating a test on this. A target that
+    reports no version we can read fails rather than guessing which side of a gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info, "NameResURL")
+    reported = status_json.get("nameres_version")
+    version = parse_nameres_version(reported)
+    assert version is not None, (
+        f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(reported)}"
+    )
+    return version
 
 
 def require_babel_release(target_info, minimum_version):
