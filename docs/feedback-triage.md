@@ -65,6 +65,12 @@ Keep **one clone per computer**, and point every session at it. The lock that ma
 exclusive lives in the clone's `.git`, so two clones on one computer race each other just as two
 computers do (see "When it goes wrong").
 
+To triage from a Babel checkout, where the code and the build data are to find a report's cause,
+read Babel's `docs/FeedbackTriage.md`
+([NCATSTranslator/Babel#1336](https://github.com/NCATSTranslator/Babel/pull/1336) while it is
+open). The short version: run the tool with `uv run --project <this checkout>` and set
+`BABEL_TRIAGE_DIR`. `check` and `file-issue` find this checkout's `tests/targets.ini` themselves.
+
 ```bash
 gh repo clone <owner>/<triage repository> data/babel-triage
 uv run python -m babel_validation.tools.feedback_triage survey

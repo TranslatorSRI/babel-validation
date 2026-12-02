@@ -952,6 +952,22 @@ def rebuild_index(triage_dir: Path, config: dict) -> None:
     (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"]))
 
 
+# This checkout's targets, found beside the package rather than in the working directory, because
+# a session in another repository (Babel) runs the tool from its own directory with
+# `uv run --project <this checkout>`.
+CHECKOUT_TARGETS_INI = Path(__file__).resolve().parents[3] / "tests" / "targets.ini"
+
+
+def targets_ini_path(argument: Path | None) -> Path:
+    """``--targets-ini`` if given, else this checkout's. An installed copy of the package has no
+    tests/ beside it, and then the flag is required rather than a guess at the working directory."""
+    if argument:
+        return Path(argument)
+    if CHECKOUT_TARGETS_INI.is_file():
+        return CHECKOUT_TARGETS_INI
+    raise ValueError(f"No targets.ini at {str(CHECKOUT_TARGETS_INI)!r}: pass --targets-ini")
+
+
 def target_services(targets: list[str], targets_ini: Path) -> dict:
     """{target: (NodeNorm, NameRes)} for the named targets in tests/targets.ini."""
     # Imported here so that surveying and claiming do not need the services' modules.
@@ -1039,11 +1055,11 @@ def main(argv=None):
     file_parser.add_argument(
         "--allow-overlap", action="store_true", help="File although something else involves the same CURIEs"
     )
-    file_parser.add_argument("--targets-ini", type=Path, default=Path("tests/targets.ini"))
+    file_parser.add_argument("--targets-ini", type=Path, help="Default: tests/targets.ini in this checkout")
     check_parser = commands.add_parser("check", help="Run the BabelTests in a draft against several targets")
     check_parser.add_argument("file", type=Path)
     check_parser.add_argument("--target", action="append", help="A target in tests/targets.ini; may repeat")
-    check_parser.add_argument("--targets-ini", type=Path, default=Path("tests/targets.ini"))
+    check_parser.add_argument("--targets-ini", type=Path, help="Default: tests/targets.ini in this checkout")
     link_parser = commands.add_parser("link", help="Print a Babel Explorer link")
     link_parser.add_argument("page", choices=["nodenorm", "nameres", "autocomplete"])
     link_parser.add_argument("queries", nargs="+")
@@ -1057,7 +1073,7 @@ def main(argv=None):
         print(explorer_link(args.page, args.queries, targets=targets, expected=args.expected, preset=args.preset))
         return 0
     if args.command == "check":
-        services = target_services(args.target or ["ci"], args.targets_ini)
+        services = target_services(args.target or ["ci"], targets_ini_path(args.targets_ini))
         rows = check_tests(args.file.read_text(encoding="utf8"), services)
         for target, test, status, message in rows:
             print(f"{target:6} {status:8} {test}\n{'':16}{message}")
@@ -1110,7 +1126,7 @@ def main(argv=None):
                 title=args.title,
                 body=args.body_file.read_text(encoding="utf8"),
                 agent=args.agent,
-                services=target_services([config["reference_target"]], args.targets_ini),
+                services=target_services([config["reference_target"]], targets_ini_path(args.targets_ini)),
                 labels=args.label,
                 parent=args.parent,
                 note=args.note,

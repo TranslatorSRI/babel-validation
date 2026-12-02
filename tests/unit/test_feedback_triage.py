@@ -286,6 +286,22 @@ class TestTriageDirectory:
         assert feedback_triage.find_triage_dir(str(tmp_path / "arg"), cwd=tmp_path) == tmp_path / "arg"
 
 
+class TestTargetsIni:
+    def test_defaults_to_this_checkouts_copy_wherever_it_runs_from(self, tmp_path, monkeypatch):
+        # A session in another repository (Babel) runs the tool with `uv run --project`, from its
+        # own directory, where tests/targets.ini is not this repository's.
+        monkeypatch.chdir(tmp_path)
+        found = feedback_triage.targets_ini_path(None)
+        assert found.is_file() and found.parts[-2:] == ("tests", "targets.ini")
+        assert feedback_triage.targets_ini_path(tmp_path / "mine.ini") == tmp_path / "mine.ini"
+
+    def test_without_a_checkout_it_asks_for_the_flag_rather_than_guessing(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(feedback_triage, "CHECKOUT_TARGETS_INI", tmp_path / "missing.ini")
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(ValueError, match="--targets-ini"):
+            feedback_triage.targets_ini_path(None)
+
+
 class TestTriageClone:
     """The tool's own Git operations, against a throwaway clone and a bare remote."""
 
