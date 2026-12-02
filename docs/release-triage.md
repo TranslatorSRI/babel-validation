@@ -87,8 +87,8 @@ Places to look, roughly in order of how often they answer the question:
   the bug.
 
 To learn what a row would do with a different cell, run the test's body over a changed copy of
-the row rather than editing the sheet. This is how "with `drug_chemical` in its Conflations
-cell the row passes" was checked for rows 152, 161 and 301:
+the row rather than editing the sheet. This asks whether row 152 would pass with
+`drug_chemical` in its Conflations cell:
 
 ```python
 # uv run python this-file.py, from the repository root
