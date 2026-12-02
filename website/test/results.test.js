@@ -157,6 +157,106 @@ describe('Results filters', () => {
   });
 });
 
+describe('Results expectations', () => {
+  const OVERRIDDEN = 'nodenorm/test_nodenorm_from_gsheet.py::test_normalization[row=1]';
+  const BLOCKLIST = 'nameres/test_blocklist.py::test_check_blocklist_entry[blocklist_entry47]';
+
+  // Row 1 has an entry; so, wrongly, does a blocklist row.
+  function overridden(expectation = {}) {
+    const data = report(4);
+    data.results[OVERRIDDEN].expectation = {
+      expect: 'fail',
+      reason: 'NodeNorm ES returns null for this CURIE',
+      since: '2026jul22',
+      issue: 'NCATSTranslator/Babel#12',
+      issue_linked: true,
+      ...expectation,
+    };
+    data.results[BLOCKLIST] = {
+      kind: 'blocklist',
+      expectation: { expect: 'fail', reason: 'a blocked term', since: '2026jul22' },
+      outcomes: { dev: { o: 'failed' } },
+    };
+    return data;
+  }
+
+  it('marks an overridden test, and only that one', async () => {
+    const wrapper = await mountAt('/?all=1', overridden());
+    const marked = wrapper
+      .findAll('tbody tr[role="button"]')
+      .filter((row) => row.text().includes('overridden'));
+    expect(marked).toHaveLength(1);
+    expect(marked[0].text()).toContain('row 1');
+    expect(marked[0].text()).toContain('overridden: expected to fail');
+    expect(marked[0].find('.badge[title]').attributes('title')).toBe(
+      'NodeNorm ES returns null for this CURIE'
+    );
+  });
+
+  it('shows the reason and the tracked issue in the expanded row', async () => {
+    const wrapper = await mountAt(`/?all=1&test=${encodeURIComponent(OVERRIDDEN)}`, overridden());
+    const note = wrapper.find('[data-expectation-note]');
+    expect(note.text()).toContain('expected to fail');
+    expect(note.text()).toContain('recorded against Babel 2026jul22');
+    expect(note.text()).toContain('NodeNorm ES returns null for this CURIE');
+    expect(note.find('a').attributes('href')).toBe('https://github.com/NCATSTranslator/Babel/issues/12');
+  });
+
+  it('names an issue outside the allowlist without linking it', async () => {
+    const data = overridden({ issue: 'biothings/NodeNormalizationAPI#61', issue_linked: undefined });
+    const wrapper = await mountAt(`/?all=1&test=${encodeURIComponent(OVERRIDDEN)}`, data);
+    const note = wrapper.find('[data-expectation-note]');
+    expect(note.text()).toContain('biothings/NodeNormalizationAPI#61');
+    expect(note.find('a').exists()).toBe(false);
+  });
+
+  it('renders a hostile reason as text, in the row and in its tooltip', async () => {
+    const data = overridden({ reason: '<img src=x onerror=alert(1)>' });
+    const wrapper = await mountAt(`/?all=1&test=${encodeURIComponent(OVERRIDDEN)}`, data);
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('[data-expectation-note]').text()).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('filters to the overridden tests with ?exp=1, and keeps it in the URL', async () => {
+    const wrapper = await mountAt('/?all=1&exp=1', overridden());
+    expect(wrapper.vm.filters.exp).toBe(true);
+    // Not the blocklist row, whatever the report says about it.
+    expect(wrapper.vm.filteredRows.map((row) => row.key)).toEqual([OVERRIDDEN]);
+    wrapper.vm.filters.q = 'row';
+    await flushPromises();
+    expect(new URLSearchParams(window.location.search).get('exp')).toBe('1');
+  });
+
+  it('switches the filter on from the filter bar', async () => {
+    const wrapper = await mountAt('/?all=1', overridden());
+    await wrapper.find('#overridden-only').setValue(true);
+    await flushPromises();
+    expect(wrapper.vm.filteredRows.map((row) => row.key)).toEqual([OVERRIDDEN]);
+    expect(window.location.search).toContain('exp=1');
+  });
+
+  it('narrows to one service by the directory in the key, as the landing page links', async () => {
+    const data = overridden();
+    data.results['nameres/test_nameres_from_gsheet.py::test_label[row=5]'] = {
+      kind: 'gsheet',
+      row: 5,
+      expectation: { expect: 'pass', reason: 'now the top hit', since: '2026jul22' },
+      outcomes: { dev: { o: 'passed' } },
+    };
+    const wrapper = await mountAt('/?all=1&exp=1&kinds=gsheet&q=nameres%2F', data);
+    expect(wrapper.vm.filteredRows.map((row) => row.result.row)).toEqual([5]);
+  });
+
+  it('says nothing about a blocklist row that carries an entry', async () => {
+    const wrapper = await mountAt(`/?all=1&test=${encodeURIComponent(BLOCKLIST)}`, overridden());
+    const row = wrapper
+      .findAll('tbody tr[role="button"]')
+      .find((tr) => tr.text().includes('blocklist entry (details withheld)'));
+    expect(row.text()).not.toContain('overridden');
+    expect(wrapper.html()).not.toContain('a blocked term');
+  });
+});
+
 describe('Results pagination', () => {
   it('really disables the arrow at each end, and never renders page 0', async () => {
     // Bootstrap's .disabled class only styles the <li>: the button underneath
@@ -229,6 +329,7 @@ describe('FilterBar', () => {
       src: '',
       env: '',
       sig: '',
+      exp: false,
     });
     expect(window.location.search).toBe('');
   });

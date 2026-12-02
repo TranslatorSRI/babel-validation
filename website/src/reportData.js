@@ -280,6 +280,81 @@ export function issueLink(result) {
   return `https://github.com/${match[1]}/issues/${match[2]}`;
 }
 
+// --- tests/expectations.yaml ----------------------------------------------
+// The generator copies the file's entries into the report: every entry under
+// report.expectations, and the one that applies to a result as its
+// `expectation`. An entry says a test is expected to do something other than
+// its own source says (an open issue whose BabelTests pass, a sheet row whose
+// cell says otherwise) and gives the reason.
+
+export const EXPECT_LABELS = { pass: 'expected to pass', fail: 'expected to fail' };
+
+// The services a sheet row entry can be for, in the order the page lists them,
+// with the directory prefix every test key of that service starts with.
+export const EXPECTATION_SERVICES = [
+  { key: 'nodenorm', title: 'NodeNorm', keyPrefix: 'nodenorm/' },
+  { key: 'nameres', title: 'NameRes', keyPrefix: 'nameres/' },
+];
+
+function isEntry(entry) {
+  // hasOwn, not a raw index: `expect` is report text, and "constructor" would
+  // otherwise find an Object.prototype member and pass for a label.
+  return (
+    !!entry &&
+    typeof entry === 'object' &&
+    typeof entry.expect === 'string' &&
+    Object.hasOwn(EXPECT_LABELS, entry.expect)
+  );
+}
+
+// A result's entry, or null. Never for a blocklist row, whatever the report
+// carries: nothing describes one.
+export function expectationOf(result) {
+  if (!result || result.kind === 'blocklist') return null;
+  return isEntry(result.expectation) ? result.expectation : null;
+}
+
+// The link to the issue an entry names, or null. The generator shows an issue
+// in any repository as text, and sets issue_linked only for one in the
+// repository allowlist; the URL is still built here, from the id's parts.
+export function expectationIssueLink(entry) {
+  return entry?.issue_linked === true ? issueLink(entry) : null;
+}
+
+// The key of the result that tests an issue, or null if this run has none.
+// Issue ids are compared without case, as the generator matches them.
+export function issueResultKey(results, issue) {
+  if (typeof issue !== 'string') return null;
+  const wanted = issue.toLowerCase();
+  for (const [key, result] of Object.entries(results ?? {})) {
+    if (result.kind === 'issue' && typeof result.issue === 'string') {
+      if (result.issue.toLowerCase() === wanted) return key;
+    }
+  }
+  return null;
+}
+
+// What the landing page lists, or null for a report made without the file
+// (one published before the generator read it). An entry that is not shaped
+// like one is left out rather than rendered half-empty.
+//   heldOpen: issues still open although their BabelTests pass (expect: pass)
+//   closedFailing: closed issues whose BabelTests are expected to fail
+//   sheetRows: per service, how many sheet rows have an entry
+export function expectationSummary(report) {
+  const section = report?.expectations;
+  if (!section || typeof section !== 'object') return null;
+  const issues = (Array.isArray(section.issues) ? section.issues : []).filter(isEntry);
+  const rows = (Array.isArray(section.sheet_rows) ? section.sheet_rows : []).filter(isEntry);
+  return {
+    heldOpen: issues.filter((entry) => entry.expect === 'pass'),
+    closedFailing: issues.filter((entry) => entry.expect === 'fail'),
+    sheetRows: EXPECTATION_SERVICES.map((service) => ({
+      ...service,
+      count: rows.filter((entry) => entry.service === service.key).length,
+    })).filter((service) => service.count),
+  };
+}
+
 export function isNodeNorm(key) {
   return key.startsWith('nodenorm/') || key.startsWith('github_issues/');
 }
