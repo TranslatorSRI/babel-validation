@@ -39,15 +39,20 @@ google_sheet:
       expect: fail
       reason: >-
         CHEBI:82297 (carbon black) is its own clique in 2026jul22 on both NodeNorm backends, rather than
-        part of CHEBI:27594 (activated charcoal) as the row expects. Not yet reported to Babel.
+        part of CHEBI:27594 (carbon) as the row expects, although DrugBank's and UMLS's carbon black are
+        in that clique (Babel#1320). Babel PR #1321 joins the two in the DrugChemical conflation only,
+        so it will not change a lookup made without that conflation.
+      issue: NCATSTranslator/Babel#1320
       since: 2026jul22
     - row: 138
       query_label: "Glucose"
       expect: fail
       reason: >-
         CHEBI:15903 does not normalize to CHEBI:4167 in 2026jul22 on either NodeNorm backend: it is its
-        own clique, and conflates to CHEBI:17234 (D-glucose) under drug_chemical conflation. Not yet
-        reported to Babel.
+        own clique, and conflates to CHEBI:17234 (D-glucose) under drug_chemical conflation, which
+        leaves CHEBI:4167 (D-glucopyranose) out. Babel#1232 lists glucose as a case for its
+        stereo-unspecified conflation.
+      issue: NCATSTranslator/Babel#1232
       since: 2026jul22
     - row: 141
       query_label: "INFLUENZA VIRUS VACCINE"
@@ -143,8 +148,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D053379 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0055633; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0055633 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 340
@@ -152,8 +158,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D022622 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0074448; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0074448 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 457
@@ -161,8 +168,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D059909 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0062817; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0062817 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 461
@@ -170,8 +178,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D015243 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0023826; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0023826 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 469
@@ -179,8 +188,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D034961 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0069115; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0069115 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 502
@@ -188,8 +198,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D022621 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0074447; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0074447 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 530
@@ -197,8 +208,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D007128 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0021009; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0021009 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 756
@@ -206,8 +218,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D059908 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0062816; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0062816 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 899
@@ -215,8 +228,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D057127 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C1883036; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C1883036 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 930
@@ -224,8 +238,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D015234 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0019728; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0019728 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 1059
@@ -233,8 +248,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D019267 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0062200; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0062200 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 1088
@@ -242,8 +258,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D015846 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0026484; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0026484 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 1214
@@ -251,8 +268,9 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D022603 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0148323; NodeNorm Redis serves the Protein clique
-        for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques.
+        NodeNorm ES returns null for it and for UMLS:C0148323 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
     - row: 1274
@@ -260,7 +278,8 @@ google_sheet:
       expect: fail
       reason: >-
         MESH:D019268 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
-        NodeNorm ES returns null for it and for UMLS:C0103647; NodeNorm Redis serves the Protein clique
+        NodeNorm ES returns null for it and for UMLS:C0103647 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique
         for both. Babel#1124, merged after 2026jul22 was built, stops a CURIE leading two cliques. The
         row also expects biolink:ChemicalEntity, which the Protein clique Redis serves does not have, so
         it fails there too.
