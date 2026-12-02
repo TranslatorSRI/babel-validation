@@ -35,8 +35,9 @@ To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-start
 tools are listed; `uv self update` upgrades a standalone install).
 You can then use `uv` to run the tests. The file [`tests/targets.ini`](./tests/targets.ini) allows you to
 control which NodeNorm instance is tested. The `[DEFAULT]` section applies defaults for all the environments.
-Tests run on every core by default (`-n auto` in `pyproject.toml`). Pass `-n 8` for a fixed number of
-workers, or `-n 0` to run in one process, which `--pdb` needs.
+Tests run in parallel by default, one worker per core up to 8 (`-n auto` in `pyproject.toml`). Pass
+`-n 16` for a fixed number of workers, or `-n 0` to run in one process; `--pdb` turns parallelism off by
+itself. To turn it off, use `-n 0` rather than `-p no:xdist`, which fails on the `-n auto` default.
 For example, to run all the tests on the `dev` instance, you can use `--target`:
 
 ```shell

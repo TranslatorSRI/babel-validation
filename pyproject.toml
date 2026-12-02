@@ -54,8 +54,11 @@ testpaths = ["tests"]
 # until `uv sync` was re-run. This also lets a bare `pytest` run with no install at all.
 pythonpath = ["src"]
 timeout = 300
-# Run on every core by default. A later -n on the command line wins (`-n 8`, or `-n 0` to run
-# in one process, as --pdb needs).
+# Run one xdist worker per core by default, at most 8 (pytest_xdist_auto_num_workers in
+# tests/conftest.py). A later -n on the command line wins: `-n 16` for more, `-n 0` for one
+# process. --pdb works as it is, since xdist turns itself off for it under `auto` (but not under
+# a fixed `-n N`). This makes pytest-xdist, in the dev dependency group, required:
+# `-p no:xdist` or a `uv sync --no-dev` environment fails with "unrecognized arguments: -n".
 addopts = "-n auto"
 # Canonical marker definitions. Every test that talks to a live service or downloads the
 # Google Sheet is unmarked, so `pytest -m unit` is the offline subset CI can run on every PR.

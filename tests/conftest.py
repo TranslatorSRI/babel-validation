@@ -85,6 +85,17 @@ _report_file = None
 _summary_records = []
 
 
+# `addopts = "-n auto"` in pyproject.toml starts one xdist worker per core. Cap it at 8, what
+# dashboard.yaml uses, so a plain `pytest --target prod` on a 32-core machine does not send 32
+# simultaneous requests to a live NodeNorm or NameRes. The cap goes here rather than a fixed
+# `-n 8` in addopts because xdist turns itself off for --pdb only under `-n auto`; under a fixed
+# count --pdb is a usage error. An explicit `-n N` skips this hook. optionalhook, so loading
+# this file without pytest-xdist doesn't fail hook validation.
+@pytest.hookimpl(wrapper=True, optionalhook=True)
+def pytest_xdist_auto_num_workers(config):
+    return min((yield), 8)
+
+
 def pytest_configure(config):
     global _report_file
     report_path = config.getoption("--report-jsonl")
