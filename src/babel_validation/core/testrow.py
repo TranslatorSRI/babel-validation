@@ -34,6 +34,16 @@ def current_source_url(url):
     return f"{prefix}{renamed}{sep}{path}"
 
 
+def split_pipes(value: str) -> list[str]:
+    """Split a pipe-separated cell into its stripped, non-empty entries, in sheet order.
+
+    A bare `value.split("|")` turns a blank cell into `[""]`, which is truthy, so a filter column
+    like Prefixes or Only Taxa would look filled in on every row and send an empty filter to
+    NameRes.
+    """
+    return [v.strip() for v in value.split("|") if v.strip()]
+
+
 @dataclass(frozen=True)
 class TestRow:
     """
@@ -55,8 +65,11 @@ class TestRow:
     # (it stops at the first class that misses) and its request's prefix order depend on the hash
     # seed (#193).
     BiolinkClasses: list[str]
-    # Empty entries dropped, so an empty cell is [] and test_label sends no prefix filter.
+    # These three drop empty entries (split_pipes()), so an empty cell is [] and test_label sends
+    # no empty filter. An empty BiolinkClasses still gets the lookup with no class: test_label
+    # always adds it.
     Prefixes: list[str]
+    OnlyTaxa: list[str]
     Source: str
     # Free text in the sheet, so it could link anywhere, including to another Google Sheet, whose
     # ID is its capability. pytest prints a failing test's arguments (`test_row = TestRow(...)`)
@@ -125,8 +138,9 @@ class TestRow:
             PreferredLabel=row.get("Preferred Label", ""),
             AdditionalLabels=row.get("Additional Labels", "").split("|"),
             Conflations=set(row.get("Conflations", "").split("|")),
-            BiolinkClasses=row.get("Biolink Classes", "").split("|"),
-            Prefixes=[p for p in row.get("Prefixes", "").split("|") if p],
+            BiolinkClasses=split_pipes(row.get("Biolink Classes", "")),
+            Prefixes=split_pipes(row.get("Prefixes", "")),
+            OnlyTaxa=split_pipes(row.get("Only Taxa", "")),
             Source=row.get("Source", ""),
             SourceURL=current_source_url(row.get("Source URL", "")),
             Notes=row.get("Notes", ""),
