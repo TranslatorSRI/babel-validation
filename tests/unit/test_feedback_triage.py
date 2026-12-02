@@ -739,6 +739,20 @@ class TestFileIssue(TestTriageClone):
         assert (queue / "7.reply.md").read_text() == "The drafted reply.\n"
         assert not (queue / "released").exists() or not any((queue / "released").iterdir())
 
+    def test_survey_drops_a_released_entry_once_its_reply_is_posted(self, clone, monkeypatch):
+        released = clone / "queue" / "released"
+        released.mkdir(parents=True)
+        for number in (7, 8):
+            (released / f"{number}.yaml").write_text(yaml.safe_dump(TestEntries().drafted(feedback=number)))
+            (released / f"{number}.reply.md").write_text("A reply.\n")
+        posted = issue(7, updated="2026-01-06T00:00:00Z", comments=[comment(ME, "2026-01-06T00:00:00Z")])
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [posted, issue(8)])
+        monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {})
+        rows, messages = feedback_triage.survey(clone, parse_config(self.CONFIG))
+        assert messages == ["#7: reply posted, released entry removed"]
+        assert sorted(path.name for path in released.iterdir()) == ["8.reply.md", "8.yaml"]
+        assert "released" in (clone / "README.md").read_text()
+
     def test_a_plain_release_of_drafted_work_is_refused_and_points_to_keep(self, clone):
         self.drafted_with_work(clone)
         with pytest.raises(SystemExit, match="--keep"):
