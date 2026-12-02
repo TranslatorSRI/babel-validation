@@ -153,6 +153,14 @@ class TestEmptySearch:
         with pytest.raises(pytest.fail.Exception, match="found no issue"):
             issues_conftest.github_issue.__wrapped__(issues_conftest._NOTHING_FOUND_ID)
 
+    def test_the_failure_names_the_repositories_searched(self):
+        # Rather than claiming they hold assertions, which a fork or a new repository may not.
+        from tests.github_issues import conftest as issues_conftest
+
+        assert issues_conftest._repos
+        for repo in issues_conftest._repos:
+            assert repo in issues_conftest._NOTHING_FOUND_HELP
+
     def test_issues_found_are_collected_as_they_are(self, monkeypatch):
         _, call = self._parametrize(monkeypatch, ["NCATSTranslator/Babel#1"])
         assert call.args == ("github_issue_id", ["NCATSTranslator/Babel#1"])

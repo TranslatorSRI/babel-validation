@@ -25,15 +25,6 @@ _github_token = None
 _github_auth_error: str | None = None
 
 _AUTH_ERROR_ID = "github-auth-error"
-# Collected in place of the issue tests when the search finds none, so that an empty search
-# fails the run rather than passing it with nothing tested.
-_NOTHING_FOUND_ID = "github-search-found-nothing"
-_NOTHING_FOUND_HELP = (
-    "Searching the configured repositories found no issue carrying a BabelTest assertion, though "
-    "they hold dozens. GitHub answers some searches it does not accept with no results and no "
-    "error (see SEARCH_KINDS in src/babel_validation/sources/github/github_issues_test_cases.py), "
-    "so this is a failure, not a run with nothing to test."
-)
 _AUTH_HELP = (
     "GitHub token is expired or invalid. Generate a new one at "
     "https://github.com/settings/tokens and set it as the GITHUB_TOKEN "
@@ -42,6 +33,20 @@ _AUTH_HELP = (
 )
 
 _repos = read_repositories(Path(__file__).parent.parent / "targets.ini")
+
+# Collected in place of the issue tests when the search finds none, so that an empty search
+# fails the run rather than passing it with nothing tested. The message names the repositories
+# searched rather than claiming they hold assertions: targets.ini may point at a fork or a new
+# repository that has none yet.
+_NOTHING_FOUND_ID = "github-search-found-nothing"
+_NOTHING_FOUND_HELP = (
+    f"Searching {', '.join(_repos)} (the Repositories in tests/targets.ini) found no issue "
+    "carrying a BabelTest assertion. GitHub answers some searches it does not accept with no "
+    "results and no error (see SEARCH_KINDS in "
+    "src/babel_validation/sources/github/github_issues_test_cases.py), so an empty search fails "
+    "rather than passing a run that tested nothing. If these repositories really hold no "
+    "assertions yet, leave tests/github_issues out of the run."
+)
 _github_issues_test_cases = None
 
 # Module-level cache to avoid re-fetching issues already retrieved during collection.
