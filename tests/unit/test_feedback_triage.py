@@ -115,6 +115,7 @@ class TestEntries:
     def drafted(self, **changes):
         entry = {
             "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
             "title": "Report 7",
             "state": "drafted",
             "owner": "wt@laptop",
@@ -124,6 +125,8 @@ class TestEntries:
             "summary": "Two identifiers that should be one.",
         }
         entry.update(changes)
+        if "url" not in changes:
+            entry["url"] = f"https://github.com/example/reports/issues/{entry['feedback']}"
         return entry
 
     def write(self, tmp_path, entry, number=7, reply="Thanks, tracked.\n"):
@@ -150,6 +153,23 @@ class TestEntries:
     def test_rejects_an_entry_that_cannot_be_trusted(self, tmp_path, changes, message):
         with pytest.raises(ValueError, match=message):
             load_entry(self.write(tmp_path, self.drafted(**changes)))
+
+    @pytest.mark.parametrize(
+        "url",
+        [None, "https://github.com/example/reports/issues/8", "https://example.org/example/reports/issues/7"],
+        ids=["missing", "another-report", "another-site"],
+    )
+    def test_an_entry_without_its_reports_url_is_refused(self, tmp_path, url):
+        entry = self.drafted(url=url)
+        if url is None:
+            del entry["url"]
+        with pytest.raises(ValueError, match="url"):
+            load_entry(self.write(tmp_path, entry))
+
+    def test_knowing_the_tracker_it_names_the_url_to_write(self, tmp_path):
+        path = self.write(tmp_path, self.drafted(url="https://github.com/elsewhere/reports/issues/7"))
+        with pytest.raises(ValueError, match=re.escape("url: https://github.com/example/reports/issues/7")):
+            load_entry(path, upstream="example/reports")
 
     def test_an_issue_row_carries_its_url(self, tmp_path):
         url = "https://github.com/example/widgets/issues/12"
@@ -178,6 +198,7 @@ class TestEntries:
     def test_a_claim_needs_nothing_else(self, tmp_path):
         claimed = {
             "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
             "title": "Report 7",
             "state": "claimed",
             "owner": "a",
@@ -211,16 +232,31 @@ class TestEntries:
 
 
 class TestClaims:
+    def test_a_claim_links_its_report(self, tmp_path):
+        claim(tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        entry = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert list(entry)[:2] == ["feedback", "url"]
+        assert entry["url"] == "https://github.com/example/reports/issues/7"
+
     def test_a_claim_is_exclusive(self, tmp_path):
-        first = claim(tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        first = claim(
+            tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports"
+        )
         assert first is None
-        assert claim(tmp_path, 7, "Report 7", owner="two@laptop", now="2026-01-04T00:01:00Z") == "one@laptop"
+        assert (
+            claim(tmp_path, 7, "Report 7", owner="two@laptop", now="2026-01-04T00:01:00Z", upstream="example/reports")
+            == "one@laptop"
+        )
         assert yaml.safe_load((tmp_path / "queue" / "7.yaml").read_text())["owner"] == "one@laptop"
 
     def test_two_processes_claiming_at_once_get_one_winner(self, tmp_path):
         with multiprocessing.get_context("spawn").Pool(6) as pool:
             results = pool.starmap(
-                claim, [(tmp_path, 7, "Report 7", f"session{i}@laptop", "2026-01-04T00:00:00Z") for i in range(6)]
+                claim,
+                [
+                    (tmp_path, 7, "Report 7", f"session{i}@laptop", "2026-01-04T00:00:00Z", "example/reports")
+                    for i in range(6)
+                ],
             )
         assert results.count(None) == 1
 
@@ -233,7 +269,7 @@ class TestClaims:
 
     def test_next_prefers_reports_nobody_has_answered_and_skips_claimed_ones(self, tmp_path):
         assert next_unclaimed(self.rows(), tmp_path)["number"] == 2
-        claim(tmp_path, 2, "b", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        claim(tmp_path, 2, "b", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         assert next_unclaimed(self.rows(), tmp_path)["number"] == 1
         assert next_unclaimed(self.rows(), tmp_path, state="waiting")["number"] == 3
         assert next_unclaimed(self.rows(), tmp_path, state="all-linked-closed") is None
@@ -369,7 +405,7 @@ class TestTriageClone:
         ]
         for each in (clone, other):
             (each / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
-        claim(other, 7, "Report 7", owner="two@desktop", now="2026-01-04T00:00:01Z")
+        claim(other, 7, "Report 7", owner="two@desktop", now="2026-01-04T00:00:01Z", upstream="example/reports")
         assert feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "one@laptop"]) == 0
         winner = self.remote_head(clone)
 
@@ -417,7 +453,7 @@ class TestTriageClone:
 
     def test_next_claims_a_whole_group_from_the_command_line(self, clone, capsys):
         (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
-        claim(clone, 8, "Report 8", owner="other@laptop", now="2026-01-04T00:00:00Z")
+        claim(clone, 8, "Report 8", owner="other@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         assert feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"]) == 0
         output = capsys.readouterr().out
         assert "Claimed #9, #7 for one@laptop" in output
@@ -535,7 +571,7 @@ class TestGroups:
             {"number": 7, "state": "unanswered", "title": "g", "group": 7},
             {"number": 6, "state": "unanswered", "title": "f", "group": None},
         ]
-        claim(tmp_path, 8, "h", owner="other@laptop", now="2026-01-04T00:00:00Z")
+        claim(tmp_path, 8, "h", owner="other@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         first = next_unclaimed(rows, tmp_path)
         assert first["number"] == 9
         mates = feedback_triage.group_mates(rows, first, tmp_path)
@@ -605,7 +641,7 @@ class TestFileIssue(TestTriageClone):
     @pytest.fixture
     def filing(self, clone, monkeypatch):
         """A clone with report 7 claimed, and GitHub replaced by a recorder."""
-        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         created = []
 
         def create_issue(repository, title, body, labels):

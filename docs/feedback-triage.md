@@ -162,6 +162,7 @@ should report an expected failure.
 
 ```yaml
 feedback: 123                      # the report; must match the file name
+url: https://github.com/NCATSTranslator/Feedback/issues/123   # written by `claim`; must match
 title: Two results for the same drug
 state: drafted                     # 'claimed' until the work is done
 owner: babel-validation@laptop     # written by `claim`

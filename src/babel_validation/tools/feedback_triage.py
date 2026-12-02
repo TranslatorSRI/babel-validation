@@ -68,7 +68,7 @@ VERDICTS = {"babel", "not-babel", "fixed", "not-reproducible", "needs-you"}
 # A verdict whose entry asks the maintainer a question instead of proposing an answer.
 VERDICTS_WITHOUT_REPLY = {"needs-you"}
 
-_CLAIM_KEYS = {"feedback", "title", "state", "owner", "claimed_at"}
+_CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
 _ENTRY_KEYS = _DRAFT_KEYS | {"curies", "evidence", "babel_issues", "check", "notes"}
 _CONFIG_KEYS = {
@@ -386,12 +386,15 @@ def _text(entry: dict, key: str, where: str) -> str:
     return value
 
 
-def load_entry(path: Path) -> dict:
+def load_entry(path: Path, upstream: str | None = None) -> dict:
     """Read and check queue/<N>.yaml. Anything it cannot vouch for is an error, never skipped.
 
     An entry decides what gets said to a reporter, so it is held to the standard of
     tests/expectations.yaml: no unknown keys, no placeholder text, and a drafted entry must have
     its reply file unless its verdict is one that asks the maintainer instead.
+
+    *upstream* (the config's tracker) pins the report's ``url`` exactly; without it the url need
+    only be a GitHub issue link with the report's number.
     """
     path = Path(path)
     where = f"queue/{path.name}"
@@ -403,6 +406,13 @@ def load_entry(path: Path) -> dict:
         raise ValueError(f"{where} has unknown key(s) {unknown!r}")
     if str(entry.get("feedback")) != path.stem:
         raise ValueError(f"{where} names issue {entry.get('feedback')!r}; the file name and 'feedback' must agree")
+    # A link to the report, for the maintainer who would rather answer it directly than review the
+    # draft. Checked, because a link to the wrong report would be followed and answered.
+    if upstream:
+        if entry.get("url") != issue_url(f"{upstream}#{path.stem}"):
+            raise ValueError(f"{where} needs 'url: {issue_url(f'{upstream}#{path.stem}')}'")
+    elif not re.fullmatch(rf"https://github\.com/{_REPO_RE.pattern}/issues/{path.stem}", str(entry.get("url"))):
+        raise ValueError(f"{where} needs 'url:', the report's link on GitHub")
     if entry.get("state") not in ("claimed", "drafted"):
         raise ValueError(f"{where}: state must be 'claimed' or 'drafted', not {entry.get('state')!r}")
     for key in ("title", "owner"):
@@ -460,11 +470,13 @@ def entry_status(entry: dict, issue: dict | None, me: str) -> str:
 
 
 def read_queue(triage_dir: Path) -> list[dict]:
+    config = Path(triage_dir) / "config.yaml"
+    upstream = parse_config(config.read_text(encoding="utf8"))["upstream"] if config.is_file() else None
     paths = sorted((Path(triage_dir) / "queue").glob("*.yaml"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)
-    return [load_entry(path) for path in paths]
+    return [load_entry(path, upstream) for path in paths]
 
 
-def claim(triage_dir, number: int, title: str, owner: str, now: str) -> str | None:
+def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: str) -> str | None:
     """Claim report *number* for *owner*. Returns None on success, or whoever already has it.
 
     The claim is the exclusive creation of queue/<N>.yaml, which the filesystem makes atomic:
@@ -473,7 +485,14 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str) -> str | No
     queue = Path(triage_dir) / "queue"
     queue.mkdir(parents=True, exist_ok=True)
     path = queue / f"{int(number)}.yaml"
-    entry = {"feedback": int(number), "title": title, "state": "claimed", "owner": owner, "claimed_at": now}
+    entry = {
+        "feedback": int(number),
+        "url": issue_url(f"{upstream}#{int(number)}"),
+        "title": title,
+        "state": "claimed",
+        "owner": owner,
+        "claimed_at": now,
+    }
     try:
         with open(path, "x", encoding="utf8") as f:
             yaml.safe_dump(entry, f, sort_keys=False, allow_unicode=True)
@@ -1164,7 +1183,7 @@ def main(argv=None):
                         f"#{args.number} is not in the last survey: run 'survey', or check it is open and in scope"
                     )
             owner = args.owner or default_owner()
-            holder = claim(triage_dir, row["number"], row["title"], owner, now_utc())
+            holder = claim(triage_dir, row["number"], row["title"], owner, now_utc(), config["upstream"])
             if holder:
                 sys.exit(f"#{row['number']} is already claimed by {holder}")
             # `next` hands out a group whole, because its reports probably share a cause; `claim N`
@@ -1172,7 +1191,7 @@ def main(argv=None):
             claimed, elsewhere = [row], []
             for mate, mate_holder in group_mates(rows, row, triage_dir):
                 if mate_holder is None and args.command == "next":
-                    claim(triage_dir, mate["number"], mate["title"], owner, now_utc())
+                    claim(triage_dir, mate["number"], mate["title"], owner, now_utc(), config["upstream"])
                     claimed.append(mate)
                 else:
                     elsewhere.append((mate, mate_holder))
