@@ -81,27 +81,7 @@ google_sheet:
         belong together, and its BabelTests expect the two to stay separate.
       issue: NCATSTranslator/Babel#559
       since: 2026jul22
-    - row: 152
-      query_id: "CHEMBL.COMPOUND:CHEMBL2367706"
-      expect: fail
-      reason: >-
-        CHEMBL.COMPOUND:CHEMBL2367706 normalizes to CHEBI:9313 only under drug_chemical conflation;
-        without it, to PUBCHEM.COMPOUND:178255441. The row sets no drug_chemical conflation, so the
-        request leaves drug_chemical_conflate to the server's default: true on NodeNorm Redis's GET
-        (NodeNormalization#398), false on NodeNorm ES.
-      issue: NCATSTranslator/NodeNormalization#398
-      since: 2026jul22
-    - row: 161
-      query_id: "RXCUI:1161795"
-      expect: fail
-      reason: >-
-        RXCUI:1161795 normalizes to CHEBI:15377 only under drug_chemical conflation; without it, to
-        itself. The row sets no drug_chemical conflation, so the request leaves drug_chemical_conflate
-        to the server's default: true on NodeNorm Redis's GET (NodeNormalization#398), false on NodeNorm
-        ES.
-      issue: NCATSTranslator/NodeNormalization#398
-      since: 2026jul22
-    - row: 277
+    - row: 276
       query_id: "UMLS:C1952586"
       query_label: "safflower extract"
       expect: fail
@@ -113,7 +93,7 @@ google_sheet:
         DRUGBANK:DB10905.
       issue: biothings/NodeNormalizationAPI#40
       since: 2026jul22
-    - row: 291
+    - row: 290
       query_id: "UMLS:C0031453"
       query_label: "phenylalanine"
       expect: fail
@@ -123,7 +103,7 @@ google_sheet:
         CHEBI:17295, as the row expects.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 293
+    - row: 292
       query_id: "UMLS:C0106127"
       query_label: "Beta Sitosterol"
       expect: fail
@@ -134,17 +114,7 @@ google_sheet:
         six-identifier beta-sitosterol clique.
       issue: NCATSTranslator/Babel#532
       since: 2026jul22
-    - row: 301
-      query_id: "UMLS:C0699142"
-      expect: fail
-      reason: >-
-        UMLS:C0699142 (Tylenol) normalizes to CHEBI:46195 only under drug_chemical conflation; without
-        it, to itself. The row sets no drug_chemical conflation, so the request leaves
-        drug_chemical_conflate to the server's default: true on NodeNorm Redis's GET
-        (NodeNormalization#398), false on NodeNorm ES.
-      issue: NCATSTranslator/NodeNormalization#398
-      since: 2026jul22
-    - row: 318
+    - row: 316
       query_id: "UMLS:C0055633"
       expect: fail
       reason: >-
@@ -154,7 +124,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 340
+    - row: 338
       query_id: "UMLS:C0074448"
       expect: fail
       reason: >-
@@ -164,7 +134,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 457
+    - row: 455
       query_id: "UMLS:C0062817"
       expect: fail
       reason: >-
@@ -174,7 +144,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 461
+    - row: 459
       query_id: "UMLS:C0023826"
       expect: fail
       reason: >-
@@ -184,7 +154,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 469
+    - row: 467
       query_id: "UMLS:C0069115"
       expect: fail
       reason: >-
@@ -194,7 +164,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 502
+    - row: 500
       query_id: "UMLS:C0074447"
       expect: fail
       reason: >-
@@ -204,7 +174,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 530
+    - row: 528
       query_id: "UMLS:C0021009"
       expect: fail
       reason: >-
@@ -214,7 +184,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 756
+    - row: 754
       query_id: "UMLS:C0062816"
       expect: fail
       reason: >-
@@ -224,7 +194,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 899
+    - row: 897
       query_id: "UMLS:C1883036"
       expect: fail
       reason: >-
@@ -234,7 +204,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 930
+    - row: 928
       query_id: "UMLS:C0019728"
       expect: fail
       reason: >-
@@ -244,7 +214,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 1059
+    - row: 1057
       query_id: "UMLS:C0062200"
       expect: fail
       reason: >-
@@ -254,7 +224,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 1088
+    - row: 1086
       query_id: "UMLS:C0026484"
       expect: fail
       reason: >-
@@ -264,7 +234,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 1214
+    - row: 1212
       query_id: "UMLS:C0148323"
       expect: fail
       reason: >-
@@ -274,7 +244,7 @@ google_sheet:
         built, stops a CURIE leading two cliques.
       issue: NCATSTranslator/Babel#308
       since: 2026jul22
-    - row: 1274
+    - row: 1272
       query_id: "UMLS:C0103647"
       expect: fail
       reason: >-
@@ -326,7 +296,7 @@ google_sheet:
       reason: >-
         NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
       since: 2026jul22
-    - row: 183
+    - row: 182
       query_id: "RXCUI:353484"
       query_label: "Humira"
       expect: fail
