@@ -274,12 +274,23 @@ def require_babel_release(target_info, minimum_version):
         pytest.skip(f"{status_url} serves Babel {babel_version}; this test needs {minimum_version} or later")
 
 
+class NotNormalizable(AssertionError):
+    """
+    Raised by get_normalized_node() when NodeNorm answers a CURIE with null, and by nothing else.
+
+    A test for a known bug whose signature is "NodeNorm does not know this CURIE" gives its
+    strict xfail ``raises=NotNormalizable``, so that an outage, an HTTP error or a response of
+    the wrong shape still fails the test rather than reading as the known bug.
+    """
+
+
 def get_normalized_node(target_info, curie, **params):
     """
     POST one CURIE to a target's get_normalized_nodes, and return its node.
 
     Asserts the response is an object whose entry for curie is itself an object, so that
-    an unexpected shape fails with a readable message rather than an AttributeError.
+    an unexpected shape fails with a readable message rather than an AttributeError. A CURIE
+    that NodeNorm answers with null raises NotNormalizable, an AssertionError of its own.
 
     :param target_info: The target information for this set of tests.
     :param curie: The CURIE to normalize.
@@ -291,7 +302,11 @@ def get_normalized_node(target_info, curie, **params):
     assert response.ok, f"POST {url} returned HTTP {response.status_code}: {truncated_repr(response.text)}"
     result = response.json()
     assert isinstance(result, dict), f"{url} did not return a JSON object: {truncated_repr(result)}"
-    node = result.get(curie)
-    assert node is not None, f"{curie} is not normalizable on {url}"
+    # Only an explicit null counts: a response that leaves the CURIE out altogether is a
+    # response of the wrong shape, which a test expecting NotNormalizable should not absorb.
+    assert curie in result, f"{url} returned no entry for {curie}: {truncated_keys_repr(result)}"
+    node = result[curie]
+    if node is None:
+        raise NotNormalizable(f"{curie} is not normalizable on {url}")
     assert isinstance(node, dict), f"{url} returned a non-object for {curie}: {truncated_repr(node)}"
     return node
