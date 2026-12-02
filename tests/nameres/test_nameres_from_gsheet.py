@@ -56,10 +56,9 @@ def test_label(target_info, test_row, test_category, record_property, repositori
 
     source_info = f"{test_row.Source!r} ({source_url or 'no allowlisted Source URL'})"
 
-    # A row is queried without a Biolink class only if its cell is empty or has an empty entry.
-    # The `biolink_classes.update('')` that was here to add a class-less query for every row never
-    # did anything (updating a set from '' adds nothing); #176 adds that query.
-    biolink_classes = test_row.BiolinkClasses
+    # Look each label up with no Biolink class as well, after the row's own classes. A new list,
+    # because the same TestRow is shared by every target's test.
+    biolink_classes = [*test_row.BiolinkClasses, ""]
 
     # Query in sheet order, dropping repeats (dict.fromkeys keeps the first). The loop stops at the
     # first label that misses, xfailing or failing by how far down the expected CURIE is, so a
@@ -100,15 +99,24 @@ def test_label(target_info, test_row, test_category, record_property, repositori
                 exclude_prefixes = []
                 for prefix in test_row.Prefixes:
                     if prefix.startswith("^"):
-                        exclude_prefixes.append(prefix[1:])
+                        # Strip again: "^ HP" or a lone "^" would otherwise send " HP" or "".
+                        prefix = prefix[1:].strip()
+                        if prefix:
+                            exclude_prefixes.append(prefix)
                     else:
                         only_prefixes.append(prefix)
                 if only_prefixes:
                     request["only_prefixes"] = "|".join(only_prefixes)
                 if exclude_prefixes:
                     request["exclude_prefixes"] = "|".join(exclude_prefixes)
+            if test_row.OnlyTaxa:
+                request["only_taxa"] = "|".join(test_row.OnlyTaxa)
 
             test_summary = f"querying {nameres_url_lookup} with label '{label}' and biolink_type {biolink_class}"
+            # Name the filters too, or a failing filtered row reads like a plain label search.
+            for param in ("only_prefixes", "exclude_prefixes", "only_taxa"):
+                if param in request:
+                    test_summary += f", {param} {request[param]!r}"
             if not test_row.PreferredID:
                 pytest.xfail(f"Test {test_summary} cannot be tested without a preferred ID, skipping.")
 

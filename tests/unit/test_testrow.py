@@ -76,9 +76,10 @@ def test_biolink_classes_keep_sheet_order_and_repeats():
     assert row.BiolinkClasses == classes
 
 
-def test_empty_biolink_classes_cell_is_one_empty_entry():
-    # An empty cell is what makes test_label query without a Biolink class.
-    assert TestRow.from_data_row({}).BiolinkClasses == [""]
+@pytest.mark.parametrize("cell,expected", [("", []), (" biolink:Disease | |", ["biolink:Disease"])])
+def test_biolink_classes_drop_empty_entries(cell, expected):
+    # test_label adds the query without a Biolink class itself, for every row.
+    assert TestRow.from_data_row({"Biolink Classes": cell}).BiolinkClasses == expected
 
 
 def test_prefixes_keep_sheet_order():
@@ -92,6 +93,28 @@ def test_prefixes_keep_sheet_order():
 def test_prefixes_drop_empty_entries(cell, expected):
     # An empty entry used to make test_label send only_prefixes='' for every row.
     assert TestRow.from_data_row({"Prefixes": cell}).Prefixes == expected
+
+
+@pytest.mark.parametrize(
+    "cell,expected",
+    [
+        ("", []),
+        ("NCBITaxon:9606", ["NCBITaxon:9606"]),
+        (
+            "NCBITaxon:9606|NCBITaxon:10090|NCBITaxon:10116|NCBITaxon:7955",
+            ["NCBITaxon:9606", "NCBITaxon:10090", "NCBITaxon:10116", "NCBITaxon:7955"],
+        ),
+        (" NCBITaxon:9606 | |NCBITaxon:10090|", ["NCBITaxon:9606", "NCBITaxon:10090"]),
+    ],
+)
+def test_only_taxa(cell, expected):
+    # test_label sends only_taxa only when this is non-empty.
+    assert TestRow.from_data_row({"Only Taxa": cell}).OnlyTaxa == expected
+
+
+def test_missing_columns_parse_empty():
+    row = TestRow.from_data_row({})
+    assert row.BiolinkClasses == row.Prefixes == row.OnlyTaxa == []
 
 
 SHEET_LINK = "https://docs.google.com/spreadsheets/d/ANOTHER_SHEET_ID/edit"
