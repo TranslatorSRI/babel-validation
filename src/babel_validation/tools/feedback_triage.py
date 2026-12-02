@@ -23,8 +23,9 @@ kept here, and why this module names no tracker: config.yaml does.
 Commands (``uv run python -m babel_validation.tools.feedback_triage <command>``):
 
     survey      read the tracker, recompute every state, drop entries whose answer was posted
-    next        claim the next report nobody has claimed and print it
+    next        claim the next report nobody has claimed, with the rest of its group
     claim N     claim one report
+    file-issue  file a component issue for a claimed report, after checking the draft
     release N   give a claim back
     status      what is claimed and what is waiting for review
     sync        check every entry, rebuild the index, commit and push
@@ -70,7 +71,19 @@ VERDICTS_WITHOUT_REPLY = {"needs-you"}
 _CLAIM_KEYS = {"feedback", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
 _ENTRY_KEYS = _DRAFT_KEYS | {"curies", "evidence", "babel_issues", "check", "notes"}
-_CONFIG_KEYS = {"upstream", "labels", "assignee", "me", "components", "aliases", "agent_markers", "drafted_cap"}
+_CONFIG_KEYS = {
+    "upstream",
+    "labels",
+    "assignee",
+    "me",
+    "components",
+    "aliases",
+    "agent_markers",
+    "drafted_cap",
+    "file_unasked",
+    "forbidden_in_issues",
+    "reference_target",
+}
 
 _REPO_RE = re.compile(r"[\w.-]{1,39}/[\w.-]{1,100}")
 _ISSUE_ID_RE = re.compile(r"[\w.-]{1,39}/[\w.-]{1,100}#\d{1,9}")
@@ -80,6 +93,22 @@ _TIMESTAMP_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 # The lookbehind matters. Without it a match attempt starts at every position of a long run of
 # word characters and scans the rest of the run, which is quadratic on text a reporter controls.
 _REF_RE = re.compile(r"(?<![\w.-])([\w.-]{1,39}/[\w.-]{1,100})(?:/(?:issues|pull)/|#)(\d{1,9})")
+
+
+# A CURIE written in running text. The lookbehind keeps a match from starting inside a word or a
+# URL, which also keeps it linear on a long run of letters; report_curies() then keeps only the
+# ones whose prefix has two capitals and whose local part has a digit, which is what separates
+# CHEBI:15365 from NOTE:this, biolink:Disease and width:100.
+_CURIE_RE = re.compile(r"(?<![\w.:/])([A-Za-z][A-Za-z0-9_.]{1,30}):([A-Za-z0-9_.\-]{1,40})")
+_OBO_PURL_RE = re.compile(r"obo/([A-Za-z]{2,12})_(\d{1,12})")
+_TEST_CURIE_RE = re.compile(r"[A-Za-z][\w.]{0,30}:\S{1,100}")
+
+# The last thing in every issue the tool files. `file-issue` adds it, so that it cannot be left out.
+AGENT_NOTICE = (
+    "*Filed by {agent} from the report linked above, without human review. "
+    "Delete this notice once a maintainer has checked the issue.*"
+)
+_NOTICE_MARK = "without human review"
 
 
 def now_utc() -> str:
@@ -117,8 +146,22 @@ def parse_config(text: str) -> dict:
         if str(current).lower() not in components:
             raise ValueError(f"config.yaml: alias {old!r} points at {current!r}, which is not a component")
         components[old.lower()] = components[str(current).lower()]
+    file_unasked = []
+    for repository in config.get("file_unasked") or []:
+        if str(repository).lower() not in components:
+            raise ValueError(f"config.yaml: file_unasked names {repository!r}, which is not a component")
+        file_unasked.append(components[str(repository).lower()])
+    forbidden = [str(pattern) for pattern in config.get("forbidden_in_issues") or []]
+    for pattern in forbidden:
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ValueError(f"config.yaml: forbidden_in_issues pattern {pattern!r} is not a regular expression: {e}")
     return {
         "upstream": config["upstream"],
+        "file_unasked": file_unasked,
+        "forbidden_in_issues": forbidden,
+        "reference_target": str(config.get("reference_target", "ci")),
         "labels": list(config.get("labels") or []),
         "assignee": config.get("assignee"),
         "me": config.get("me"),
@@ -193,6 +236,133 @@ def classify(issue: dict, *, me: str, components: dict[str, str], linked: dict, 
         "others_since_me": len(others_since),
         "last_answered": last_mine,
     }
+
+
+def report_curies(text: str | None, limit: int = 200) -> list[str]:
+    """The CURIEs a report mentions, written as CURIEs or as OBO PURLs: sorted, at most *limit*.
+
+    Used only to notice that two reports are about the same thing, so it errs towards leaving
+    out anything that might not be an identifier.
+    """
+    found = set()
+    for match in _CURIE_RE.finditer(text or ""):
+        prefix, local = match.group(1), match.group(2).rstrip(".-")
+        if sum(c.isupper() for c in prefix) >= 2 and any(c.isdigit() for c in local):
+            found.add(f"{prefix}:{local}")
+    for match in _OBO_PURL_RE.finditer(text or ""):
+        found.add(f"{match.group(1).upper()}:{match.group(2)}")
+    return sorted(found)[:limit]
+
+
+def group_reports(rows: list[dict]) -> None:
+    """Give each row a ``group`` and the ``group_shares`` that put it there.
+
+    Two reports are in one group when they mention the same CURIE or link the same component
+    issue, directly or through a third report. Such reports usually have one cause, and two
+    sessions working them at the same moment would each file an issue for it, so `next` hands
+    out a group whole. ``group`` is the smallest report number in the group, or None for a
+    report on its own.
+    """
+    holders: dict[str, list[int]] = {}
+    for row in rows:
+        for key in [*row.get("curies", []), *row.get("refs", [])]:
+            holders.setdefault(key, []).append(row["number"])
+    parent = {row["number"]: row["number"] for row in rows}
+
+    def find(number):
+        while parent[number] != number:
+            parent[number] = parent[parent[number]]
+            number = parent[number]
+        return number
+
+    for numbers in holders.values():
+        for number in numbers[1:]:
+            a, b = find(numbers[0]), find(number)
+            parent[max(a, b)] = min(a, b)
+    sizes: dict[int, int] = {}
+    for row in rows:
+        sizes[find(row["number"])] = sizes.get(find(row["number"]), 0) + 1
+    for row in rows:
+        root = find(row["number"])
+        row["group"] = root if sizes[root] > 1 else None
+        keys = [*row.get("curies", []), *row.get("refs", [])]
+        row["group_shares"] = sorted(key for key in keys if len(holders[key]) > 1)
+
+
+def group_mates(rows: list[dict], row: dict, triage_dir) -> list[tuple[dict, str | None]]:
+    """The other reports in *row*'s group, each with whoever has claimed it (None if nobody)."""
+    if row.get("group") is None:
+        return []
+    mates = []
+    for other in sorted(rows, key=lambda r: r["number"]):
+        if other.get("group") == row["group"] and other["number"] != row["number"]:
+            path = Path(triage_dir) / "queue" / f"{other['number']}.yaml"
+            holder = None
+            if path.exists():
+                existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
+                holder = str(existing.get("owner") or "another session")
+            mates.append((other, holder))
+    return mates
+
+
+# ---- an issue about to be filed -------------------------------------------------------------
+
+
+def draft_curies(text: str) -> list[str]:
+    """The CURIEs the BabelTests in a draft are about: what a duplicate would also be about."""
+    from babel_validation import parse_babel_tests
+
+    found = set()
+    for assertion in parse_babel_tests(text, source_id="draft"):
+        for param_set in assertion.param_sets:
+            found.update(p for p in param_set if _TEST_CURIE_RE.fullmatch(p) and not p.lower().startswith("biolink:"))
+    return sorted(found)
+
+
+def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: str, forbidden: list[str]) -> list[str]:
+    """Why a draft may not be filed as it stands: an empty list means it may.
+
+    The component repositories are public and the tracker is not, so most of this is about what
+    must not cross over: who reported it, their words, and links only they could have. The rest
+    is what every filed issue must carry.
+    """
+    problems = []
+    text = f"{title}\n{body}"
+    report_url = f"https://github.com/{upstream}/issues/{report['number']}"
+    if not re.search(re.escape(report_url) + r"(?!\d)", body):
+        problems.append(f"It has no link to the report ({report_url}).")
+    if EXPLORER not in body:
+        problems.append("It has no Babel Explorer link.")
+    if not body_has_tests(body):
+        problems.append("It has no BabelTests. Use the Needed placeholder if the expected value is undecided.")
+    if _NOTICE_MARK in body:
+        problems.append("It already carries a notice: leave it out, file-issue adds it.")
+    comments = report.get("comments") or []
+    logins = {_login(report), *(_login(c) for c in comments)} - {"", me.lower()}
+    for login in sorted(logins):
+        if re.search(rf"(?<![\w-]){re.escape(login)}(?![\w-])", text, re.IGNORECASE):
+            problems.append(f"It names {login!r}, who wrote on the report. Nobody from the report is named in public.")
+    for pattern in forbidden:
+        if re.search(pattern, text):
+            problems.append(f"It matches {pattern}, which config.yaml forbids in a public issue.")
+    report_lines = "\n".join([report.get("body") or "", *[c.get("body") or "" for c in comments]]).splitlines()
+    for line in report_lines:
+        line = line.strip()
+        if len(line) >= 40 and len(line.split()) >= 6 and line in body:
+            problems.append(f"It quotes the report: {sanitize(line, 60)!r}. Restate it from what the services return.")
+            break
+    return problems
+
+
+def overlapping_entries(curies: list[str], entries: list[dict], number: int) -> list[str]:
+    """Other queue entries that involve any of *curies*: each may be the same problem."""
+    overlaps = []
+    for entry in entries:
+        shared = sorted(set(curies) & set(entry.get("curies") or []))
+        if shared and entry.get("feedback") != number:
+            issues = ", ".join(i["issue"] for i in entry.get("babel_issues") or []) or "no issue yet"
+            overlaps.append(f"queue/{entry['feedback']}.yaml also involves {', '.join(shared)} ({issues})")
+    return overlaps
 
 
 # ---- queue entries --------------------------------------------------------------------------
@@ -369,6 +539,24 @@ def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
 def render_survey(rows: list[dict], *, upstream: str, when: str) -> str:
     """survey.md: every report in scope, grouped by state."""
     lines = [f"# Survey of {upstream}", "", f"{len(rows)} open reports in scope, read {when}.", ""]
+    groups: dict[int, list[dict]] = {}
+    for row in rows:
+        if row.get("group") is not None:
+            groups.setdefault(row["group"], []).append(row)
+    if groups:
+        lines += [
+            "## Groups",
+            "",
+            "Reports that share an identifier or a linked issue. Work a group in one session.",
+            "",
+        ]
+        for members in sorted(groups.values(), key=lambda members: -len(members)):
+            shares = sorted({key for row in members for key in row.get("group_shares", [])})
+            numbers = ", ".join(
+                f"[#{row['number']}]({row['url']})" for row in sorted(members, key=lambda r: r["number"])
+            )
+            lines.append(f"- {numbers}: {_cell(', '.join(shares[:8]), 300)}{' and more' if len(shares) > 8 else ''}")
+        lines.append("")
     for state in STATES:
         group = sorted((row for row in rows if row["state"] == state), key=lambda row: -row["number"])
         lines += [f"## {state} ({len(group)})", ""]
@@ -544,6 +732,129 @@ def fetch_linked(refs: list[str], upstream: str) -> dict:
     return linked
 
 
+def fetch_report(upstream: str, number: int) -> dict:
+    fields = "number,title,body,author,comments,updatedAt,state"
+    return gh_json("issue", "view", str(number), "--repo", upstream, "--json", fields)
+
+
+def existing_issues(repository: str, curies: list[str]) -> list[str]:
+    """Open issues in *repository* that mention any of the first few *curies*, as 'repo#N title'."""
+    found = {}
+    for curie in curies[:8]:
+        query = f'repo:{repository} is:issue is:open "{curie}"'
+        for item in gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=10")["items"]:
+            found[item["number"]] = f"{repository}#{item['number']} {sanitize(item['title'], 80)} (mentions {curie})"
+    return [found[number] for number in sorted(found)]
+
+
+def create_issue(repository: str, title: str, body: str, labels: list[str]) -> dict:
+    """File the issue and return GitHub's record of it (``number`` and ``id`` are what is used)."""
+    payload = json.dumps({"title": title, "body": body, "labels": list(labels)})
+    command = ["gh", "api", "-X", "POST", f"repos/{repository}/issues", "--input", "-"]
+    result = subprocess.run(command, input=payload, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"Filing in {repository} failed: {sanitize(result.stderr.strip(), 500)!r}")
+    return json.loads(result.stdout)
+
+
+def add_sub_issue(repository: str, parent: int, issue_id: int) -> None:
+    _run(
+        ["gh", "api", "-X", "POST", f"repos/{repository}/issues/{parent}/sub_issues", "-F", f"sub_issue_id={issue_id}"]
+    )
+
+
+def file_issue(
+    triage_dir: Path,
+    config: dict,
+    *,
+    number: int,
+    repository: str,
+    title: str,
+    body: str,
+    agent: str,
+    services: dict,
+    labels=(),
+    parent: int | None = None,
+    note: str | None = None,
+    allow_overlap: bool = False,
+) -> str:
+    """File a component issue for report *number* and record it in the report's queue entry.
+
+    Everything the runbook asks of a filed issue is checked first, and a draft that fails any of
+    it raises ValueError and files nothing:
+
+    - the report is claimed (it has a queue entry), and *repository* is one config.yaml lets an
+      agent file in without asking;
+    - the draft links the report and Babel Explorer, has BabelTests, and carries nothing from
+      the report that must stay private (issue_problems());
+    - its BabelTests were run on the reference target and at least one fails there. If all
+      pass, the problem is fixed there already, and an open issue would be an unexpected pass;
+    - no other queue entry, and no open issue in *repository*, involves the same CURIEs, unless
+      *allow_overlap* says that was looked at. This is the check that stops two sessions
+      filing for one cause, and it works only because the caller holds the lock.
+
+    The notice that an agent filed it without review is appended here. Returns 'owner/repo#N'.
+    """
+    path = Path(triage_dir) / "queue" / f"{int(number)}.yaml"
+    if not path.is_file():
+        raise ValueError(f"#{number} has no queue entry: claim it first")
+    allowed = {name.lower(): name for name in config["file_unasked"]}
+    if repository.lower() not in allowed:
+        raise ValueError(
+            f"config.yaml does not list {repository} under file_unasked: put the draft in the entry and ask first"
+        )
+    repository = allowed[repository.lower()]
+    me = config["me"] or gh_json("api", "user")["login"]
+    report = fetch_report(config["upstream"], number)
+    problems = issue_problems(
+        title, body, report=report, upstream=config["upstream"], me=me, forbidden=config["forbidden_in_issues"]
+    )
+    if problems:
+        raise ValueError("The draft cannot be filed. " + " ".join(problems))
+
+    reference = config["reference_target"]
+    counts = check_summary(check_tests(body, services)).get(reference)
+    if not counts:
+        raise ValueError(f"The draft's BabelTests were not run on {reference}, the reference target")
+    if set(counts) - {"pass", "fail"}:
+        raise ValueError(f"The draft's BabelTests did not run cleanly on {reference}: {counts}. Run 'check' on it.")
+    if not counts.get("fail"):
+        raise ValueError(
+            f"The draft's BabelTests all pass on {reference}: the problem is fixed there, so this is a "
+            f"'fixed' reply and not a new issue"
+        )
+
+    curies = draft_curies(body)
+    overlaps = overlapping_entries(curies, read_queue(triage_dir), number) + existing_issues(repository, curies)
+    if overlaps and not allow_overlap:
+        raise ValueError(
+            "Something else may already cover this. Read each of these, then file with --allow-overlap "
+            "if this is still a separate issue: " + "; ".join(overlaps)
+        )
+
+    created = create_issue(
+        repository, title, body.rstrip() + "\n\n---\n\n" + AGENT_NOTICE.format(agent=agent) + "\n", labels
+    )
+    issue_id = f"{repository}#{created['number']}"
+    notes = [note] if note else []
+    if parent is not None:
+        try:
+            add_sub_issue(repository, parent, created["id"])
+            notes.insert(0, f"Sub-issue of {repository}#{parent}.")
+        except RuntimeError as e:
+            notes.insert(0, f"Could not be made a sub-issue of {repository}#{parent}: {e}")
+
+    # Recorded before anything else can fail, so that a filed issue is never missing from its entry.
+    entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
+    filed = {"issue": issue_id, "filed_by": "agent"}
+    if notes:
+        filed["note"] = " ".join(notes)
+    entry["babel_issues"] = [*(entry.get("babel_issues") or []), filed]
+    entry["curies"] = sorted({*(entry.get("curies") or []), *curies})
+    path.write_text(yaml.safe_dump(entry, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+    return issue_id
+
+
 def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
     """Recompute every report's state, write the survey and the index, and drop posted entries.
 
@@ -591,8 +902,12 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
                 **result,
                 "linked": {ref: linked[ref] for ref in result["refs"] if ref in linked},
                 "queue": queued.get(report["number"]),
+                "curies": report_curies(
+                    "\n".join([report["title"], report["body"] or "", *[c["body"] or "" for c in report["comments"]]])
+                ),
             }
         )
+    group_reports(rows)
     when = now_utc()
     (triage_dir / "survey.json").write_text(json.dumps({"read": when, "reports": rows}, indent=1) + "\n")
     (triage_dir / "survey.md").write_text(render_survey(rows, upstream=config["upstream"], when=when))
@@ -685,6 +1000,21 @@ def main(argv=None):
     release_parser.add_argument("number", type=int)
     sync_parser = commands.add_parser("sync", help="Check every entry, rebuild the index, commit and push")
     sync_parser.add_argument("-m", "--message", default="Update the queue")
+    file_parser = commands.add_parser("file-issue", help="File a component issue for a claimed report")
+    file_parser.add_argument("number", type=int, help="The report the issue is for")
+    file_parser.add_argument("--repo", required=True, help="Where to file it, as owner/name")
+    file_parser.add_argument("--title", required=True)
+    file_parser.add_argument("--body-file", type=Path, required=True)
+    file_parser.add_argument(
+        "--agent", required=True, help="Who is filing, for the notice: 'Claude ... (an AI coding agent)'"
+    )
+    file_parser.add_argument("--label", action="append", default=[])
+    file_parser.add_argument("--parent", type=int, help="Make it a sub-issue of this issue in the same repository")
+    file_parser.add_argument("--note", help="A note for the queue entry")
+    file_parser.add_argument(
+        "--allow-overlap", action="store_true", help="File although something else involves the same CURIEs"
+    )
+    file_parser.add_argument("--targets-ini", type=Path, default=Path("tests/targets.ini"))
     check_parser = commands.add_parser("check", help="Run the BabelTests in a draft against several targets")
     check_parser.add_argument("file", type=Path)
     check_parser.add_argument("--target", action="append", help="A target in tests/targets.ini; may repeat")
@@ -746,6 +1076,27 @@ def main(argv=None):
             path.unlink()
             rebuild_index(triage_dir, config)
             print(commit_and_push(triage_dir, f"Release #{args.number}"))
+        elif args.command == "file-issue":
+            issue_id = file_issue(
+                triage_dir,
+                config,
+                number=args.number,
+                repository=args.repo,
+                title=args.title,
+                body=args.body_file.read_text(encoding="utf8"),
+                agent=args.agent,
+                services=target_services([config["reference_target"]], args.targets_ini),
+                labels=args.label,
+                parent=args.parent,
+                note=args.note,
+                allow_overlap=args.allow_overlap,
+            )
+            rebuild_index(triage_dir, config)
+            pushed = commit_and_push(triage_dir, f"File {issue_id} for #{args.number}")
+            repository, issue_number = issue_id.split("#")
+            print(f"Filed https://github.com/{repository}/issues/{issue_number} ({pushed})")
+            print("Nobody has reviewed it. Tell the maintainer, and check the harness sees it:")
+            print(f"  uv run pytest tests/github_issues/test_github_issues.py --target ci --issue {issue_id}")
         else:  # next, claim
             rows = json.loads((triage_dir / "survey.json").read_text())["reports"]
             if args.command == "next":
@@ -765,12 +1116,24 @@ def main(argv=None):
             holder = claim(triage_dir, row["number"], row["title"], owner, now_utc())
             if holder:
                 sys.exit(f"#{row['number']} is already claimed by {holder}")
+            # `next` hands out a group whole, because its reports probably share a cause; `claim N`
+            # takes the one report asked for and says who has the rest.
+            claimed, elsewhere = [row], []
+            for mate, mate_holder in group_mates(rows, row, triage_dir):
+                if mate_holder is None and args.command == "next":
+                    claim(triage_dir, mate["number"], mate["title"], owner, now_utc())
+                    claimed.append(mate)
+                else:
+                    elsewhere.append((mate, mate_holder))
             rebuild_index(triage_dir, config)
-            pushed = commit_and_push(triage_dir, f"Claim #{row['number']} for {owner}")
-            print(f"Claimed #{row['number']} for {owner} ({pushed})")
-            print(
-                json.dumps({k: row[k] for k in ("number", "title", "url", "state", "refs", "agent_triaged")}, indent=1)
-            )
+            numbers = ", ".join(f"#{r['number']}" for r in claimed)
+            pushed = commit_and_push(triage_dir, f"Claim {numbers} for {owner}")
+            print(f"Claimed {numbers} for {owner} ({pushed})")
+            keys = ("number", "title", "url", "state", "refs", "agent_triaged", "group_shares")
+            print(json.dumps([{k: r.get(k) for k in keys} for r in claimed], indent=1))
+            for mate, mate_holder in elsewhere:
+                who = f"claimed by {mate_holder}" if mate_holder else "unclaimed"
+                print(f"Same group, {who}: #{mate['number']} {mate['title']!r}. Check it before filing anything.")
     return 0
 
 

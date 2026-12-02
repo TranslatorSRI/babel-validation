@@ -6,6 +6,7 @@ tracker the tool is used with is private, and this repository is not.
 
 import json
 import multiprocessing
+import re
 import subprocess
 
 import pytest
@@ -331,6 +332,29 @@ class TestTriageClone:
         with pytest.raises(SystemExit, match="not in the last survey"):
             feedback_triage.main(["--dir", str(clone), "claim", "8", "--owner", "two@laptop"])
 
+    def group_rows(self):
+        return [
+            {"number": n, "title": f"Report {n}", "url": "u", "state": "unanswered", "refs": [], "group": group}
+            for n, group in [(9, 7), (8, 7), (7, 7), (6, None)]
+        ]
+
+    def test_next_claims_a_whole_group_from_the_command_line(self, clone, capsys):
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        claim(clone, 8, "Report 8", owner="other@laptop", now="2026-01-04T00:00:00Z")
+        assert feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"]) == 0
+        output = capsys.readouterr().out
+        assert "Claimed #9, #7 for one@laptop" in output
+        assert "Same group, claimed by other@laptop: #8" in output
+        assert load_entry(clone / "queue" / "7.yaml")["owner"] == "one@laptop"
+        assert not (clone / "queue" / "6.yaml").exists()
+
+    def test_claim_takes_one_report_and_says_who_has_the_rest_of_its_group(self, clone, capsys):
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        assert feedback_triage.main(["--dir", str(clone), "claim", "9", "--owner", "one@laptop"]) == 0
+        output = capsys.readouterr().out
+        assert "Claimed #9 for one@laptop" in output and "Same group, unclaimed: #7" in output
+        assert not (clone / "queue" / "7.yaml").exists()
+
     def test_next_stops_at_the_review_cap(self, clone):
         (clone / "config.yaml").write_text(self.CONFIG + "drafted_cap: 1\n")
         rows = [
@@ -397,3 +421,183 @@ class TestCheck:
         statuses = {test: status for _target, test, status, _message in rows}
         assert statuses["Needed"] == "fail"
         assert statuses["NoSuchAssertion('EXAMPLE:1')"] == "unknown assertion"
+
+
+class TestGroups:
+    def test_finds_curies_and_obo_purls_in_a_report_and_little_else(self):
+        text = (
+            "CHEBI:131167 is not with UMLS:C3272847. See http://purl.obolibrary.org/obo/MONDO_0031219 "
+            "and (PUBCHEM.COMPOUND:11552706). NOTE:this biolink:Disease width:100 at 10:45, https://example.org:8080/x"
+        )
+        assert feedback_triage.report_curies(text) == [
+            "CHEBI:131167",
+            "MONDO:0031219",
+            "PUBCHEM.COMPOUND:11552706",
+            "UMLS:C3272847",
+        ]
+
+    def test_a_long_run_of_letters_is_fast(self):
+        assert feedback_triage.report_curies("a" * 200_000 + " CHEBI:1") == ["CHEBI:1"]
+
+    def test_reports_sharing_an_identifier_or_a_linked_issue_form_a_group(self):
+        rows = [
+            {"number": 5, "curies": ["C:3"], "refs": []},
+            {"number": 4, "curies": [], "refs": ["example/widgets#1"]},
+            {"number": 3, "curies": ["B:2"], "refs": ["example/widgets#1"]},
+            {"number": 2, "curies": ["A:1", "B:2"], "refs": []},
+            {"number": 1, "curies": ["A:1"], "refs": []},
+        ]
+        feedback_triage.group_reports(rows)
+        assert {row["number"]: row["group"] for row in rows} == {1: 1, 2: 1, 3: 1, 4: 1, 5: None}
+        assert rows[0]["group_shares"] == [] and rows[4]["group_shares"] == ["A:1"]
+
+    def test_next_claims_the_whole_group(self, tmp_path):
+        rows = [
+            {"number": 9, "state": "unanswered", "title": "i", "group": 7},
+            {"number": 8, "state": "waiting", "title": "h", "group": 7},
+            {"number": 7, "state": "unanswered", "title": "g", "group": 7},
+            {"number": 6, "state": "unanswered", "title": "f", "group": None},
+        ]
+        claim(tmp_path, 8, "h", owner="other@laptop", now="2026-01-04T00:00:00Z")
+        first = next_unclaimed(rows, tmp_path)
+        assert first["number"] == 9
+        mates = feedback_triage.group_mates(rows, first, tmp_path)
+        assert [(row["number"], holder) for row, holder in mates] == [(7, None), (8, "other@laptop")]
+
+
+ISSUE_BODY = (
+    "EXAMPLE:1 and EXAMPLE:2 are one drug in two cliques.\n\n"
+    "https://translatorsri.github.io/babel-explorer/nodenorm/#curie=EXAMPLE%3A1&target=ci\n\n"
+    "Also reported at https://github.com/example/reports/issues/7\n\n"
+    "```yaml\nbabel_tests:\n  ResolvesWithType:\n    - ['biolink:Drug', 'EXAMPLE:1', 'EXAMPLE:2']\n```\n"
+)
+
+
+class TestIssueDrafts:
+    def report(self):
+        return issue(
+            7,
+            body="I searched for the drug and the list showed two entries which is really confusing to me\nhttps://ui.example.org/results?q=abc",
+            comments=[comment("colleague", "2026-01-02T00:00:00Z", "same here")],
+        )
+
+    def problems(self, body, title="Identifiers should be merged"):
+        return feedback_triage.issue_problems(
+            title, body, report=self.report(), upstream="example/reports", me=ME, forbidden=[r"ui\.example\.org"]
+        )
+
+    def test_a_complete_draft_has_no_problems(self):
+        assert self.problems(ISSUE_BODY) == []
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            (lambda b: b.replace("example/reports/issues/7", "example/reports/issues/8"), "link to the report"),
+            (lambda b: b.replace("translatorsri.github.io/babel-explorer", "example.org"), "Babel Explorer link"),
+            (lambda b: b.replace("babel_tests", "tests"), "no BabelTests"),
+            (lambda b: b + "\nAs reporter said.", "names 'reporter'"),
+            (lambda b: b + "\nSee https://ui.example.org/results?q=abc", "ui\\\\.example\\\\.org"),
+            (
+                lambda b: (
+                    b + "\n> I searched for the drug and the list showed two entries which is really confusing to me"
+                ),
+                "quotes the report",
+            ),
+            (lambda b: b + "\n*Filed by x, without human review.*", "notice"),
+        ],
+    )
+    def test_what_a_draft_may_not_be_filed_with(self, change, message):
+        problems = self.problems(change(ISSUE_BODY))
+        assert len(problems) == 1 and re.search(message, problems[0]), problems
+
+    def test_the_curies_a_draft_tests(self):
+        assert feedback_triage.draft_curies(ISSUE_BODY) == ["EXAMPLE:1", "EXAMPLE:2"]
+
+    def test_another_entry_about_the_same_identifier_is_an_overlap(self):
+        mine = {"feedback": 7, "curies": ["EXAMPLE:1"]}
+        other = {"feedback": 9, "curies": ["EXAMPLE:2", "OTHER:5"], "babel_issues": [{"issue": "example/widgets#3"}]}
+        unrelated = {"feedback": 10, "curies": ["OTHER:5"]}
+        overlaps = feedback_triage.overlapping_entries(["EXAMPLE:1", "EXAMPLE:2"], [mine, other, unrelated], 7)
+        assert len(overlaps) == 1 and "queue/9.yaml" in overlaps[0] and "example/widgets#3" in overlaps[0]
+
+
+class TestFileIssue(TestTriageClone):
+    CONFIG = TestTriageClone.CONFIG + "file_unasked: [example/widgets]\nforbidden_in_issues: ['ui\\.example\\.org']\n"
+    TABLE = {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:SmallMolecule"]}}
+
+    @pytest.fixture
+    def filing(self, clone, monkeypatch):
+        """A clone with report 7 claimed, and GitHub replaced by a recorder."""
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        created = []
+
+        def create_issue(repository, title, body, labels):
+            created.append({"repository": repository, "title": title, "body": body, "labels": labels})
+            return {"number": 40 + len(created), "id": 1000 + len(created)}
+
+        monkeypatch.setattr(feedback_triage, "create_issue", create_issue)
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: TestIssueDrafts().report())
+        monkeypatch.setattr(feedback_triage, "existing_issues", lambda repository, curies: [])
+        monkeypatch.setattr(
+            feedback_triage, "add_sub_issue", lambda repository, parent, issue_id: created.append(parent)
+        )
+        return clone, created
+
+    def file(self, clone, table=None, **changes):
+        arguments = {
+            "number": 7,
+            "repository": "example/widgets",
+            "title": "Identifiers should be merged",
+            "body": ISSUE_BODY,
+            "agent": "a test agent",
+            "services": {"ci": (FakeNodeNorm(self.TABLE if table is None else table), None)},
+        }
+        arguments.update(changes)
+        return feedback_triage.file_issue(clone, parse_config(self.CONFIG), **arguments)
+
+    def test_files_the_issue_with_the_notice_last_and_records_it_in_the_entry(self, filing):
+        clone, created = filing
+        assert self.file(clone, parent=30, labels=["bug"]) == "example/widgets#41"
+        assert created[0]["labels"] == ["bug"] and created[1] == 30
+        assert (
+            created[0]["body"]
+            .rstrip()
+            .endswith(
+                "*Filed by a test agent from the report linked above, without human review. "
+                "Delete this notice once a maintainer has checked the issue.*"
+            )
+        )
+        entry = load_entry(clone / "queue" / "7.yaml")
+        assert entry["babel_issues"] == [
+            {"issue": "example/widgets#41", "filed_by": "agent", "note": "Sub-issue of example/widgets#30."}
+        ]
+        assert entry["curies"] == ["EXAMPLE:1", "EXAMPLE:2"]
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"number": 8}, "claim it first"),
+            ({"repository": "example/elsewhere"}, "ask first"),
+            ({"body": ISSUE_BODY.replace("example/reports/issues/7", "x")}, "link to the report"),
+            (
+                {"table": {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:Drug"]}}},
+                "pass on ci",
+            ),
+            ({"services": {"dev": (FakeNodeNorm({}), None)}}, "were not run on ci"),
+        ],
+    )
+    def test_refuses_and_files_nothing(self, filing, changes, message):
+        clone, created = filing
+        with pytest.raises(ValueError, match=message):
+            self.file(clone, **changes)
+        assert created == []
+
+    def test_refuses_when_another_entry_or_an_open_issue_covers_the_same_identifiers(self, filing, monkeypatch):
+        clone, created = filing
+        monkeypatch.setattr(
+            feedback_triage, "existing_issues", lambda repository, curies: ["example/widgets#3 Old one"]
+        )
+        with pytest.raises(ValueError, match="example/widgets#3 Old one"):
+            self.file(clone)
+        assert created == []
+        assert self.file(clone, allow_overlap=True) == "example/widgets#41"
