@@ -86,20 +86,17 @@ google_sheet:
       expect: fail
       reason: >-
         CHEMBL.COMPOUND:CHEMBL2367706 normalizes to CHEBI:9313 only under drug_chemical conflation;
-        without it, to PUBCHEM.COMPOUND:178255441. The row sets no drug_chemical conflation, so the
-        request leaves drug_chemical_conflate to the server's default: true on NodeNorm Redis's GET
-        (NodeNormalization#398), false on NodeNorm ES.
-      issue: NCATSTranslator/NodeNormalization#398
+        without it, to PUBCHEM.COMPOUND:178255441. The row's Conflations cell is empty, so the test
+        asks for none. With drug_chemical in that cell the row passes on NodeNorm ES and NodeNorm
+        Redis, and this entry should be deleted.
       since: 2026jul22
     - row: 161
       query_id: "RXCUI:1161795"
       expect: fail
       reason: >-
         RXCUI:1161795 normalizes to CHEBI:15377 only under drug_chemical conflation; without it, to
-        itself. The row sets no drug_chemical conflation, so the request leaves drug_chemical_conflate
-        to the server's default: true on NodeNorm Redis's GET (NodeNormalization#398), false on NodeNorm
-        ES.
-      issue: NCATSTranslator/NodeNormalization#398
+        itself. The row's Conflations cell is empty, so the test asks for none. With drug_chemical in
+        that cell the row passes on NodeNorm ES and NodeNorm Redis, and this entry should be deleted.
       since: 2026jul22
     - row: 277
       query_id: "UMLS:C1952586"
@@ -139,10 +136,9 @@ google_sheet:
       expect: fail
       reason: >-
         UMLS:C0699142 (Tylenol) normalizes to CHEBI:46195 only under drug_chemical conflation; without
-        it, to itself. The row sets no drug_chemical conflation, so the request leaves
-        drug_chemical_conflate to the server's default: true on NodeNorm Redis's GET
-        (NodeNormalization#398), false on NodeNorm ES.
-      issue: NCATSTranslator/NodeNormalization#398
+        it, to itself. The row's Conflations cell is empty, so the test asks for none. With
+        drug_chemical in that cell the row passes on NodeNorm ES and NodeNorm Redis, and this entry
+        should be deleted.
       since: 2026jul22
     - row: 318
       query_id: "UMLS:C0055633"
