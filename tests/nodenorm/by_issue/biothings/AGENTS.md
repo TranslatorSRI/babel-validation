@@ -16,16 +16,25 @@ biothings maintainers. Closing is not the same as deploying: #40 and #41 were cl
 has reached every ES target. Then take the marker out and keep the test as a regression
 guard, as `test_issue_10.py` and `test_issue_14.py` are.
 
+**Give each xfail here the bug's own exception, never a bare strict xfail.** A fix can
+replace one wrong answer with another, and a bare xfail absorbs both: after #41 was closed,
+NodeNorm ES stopped merging a duplicate leader's types and started answering it with `null`
+(#62), and `test_issue_41.py` went on reporting XFAIL "merged into a list-typed document"
+for an answer that had no types at all. For a bug whose signature is a `null`, use
+`raises=NotNormalizable`, which `get_normalized_node()` raises for a `null` answer and
+nothing else.
+
 ## Which deployment is which
 
 `/status` says everything you need: `backend`, `babel_version`, `version`. Check it first,
-because the ES deployments do not all track the same Babel release. On 2026-11-06:
+because the ES deployments do not always track the same Babel release: on 2026-11-06 `test`
+and `prod` were still on 2025sep1, and `prod` on ES 1.0.0. On 2026-12-02:
 
 | target | backend | Babel | notes |
 |---|---|---|---|
 | `ci` | elasticsearch 1.2.0 | 2026jul22 | the ES instance ORION builds against |
-| `test` | elasticsearch 1.2.0 | 2025sep1 | one release behind `ci` |
-| `prod` | elasticsearch 1.0.0 | 2025sep1 | moved from Redis in #154 |
+| `test` | elasticsearch 1.2.0 | 2026jul22 | |
+| `prod` | elasticsearch 1.2.0 | 2026jul22 | moved from Redis in #154 |
 | `dev`, `exp` | redis 2.5.1 | 2026jul22 | the Redis comparison point for `ci` |
 
 So "same Babel release, different backend" is `ci` vs `dev`. Both backends' `/status`
@@ -49,12 +58,16 @@ The ES service exposes only `/status`, `/get_normalized_nodes`, `/get_setid`,
 `/get_semantic_types` and `/get_allowed_conflations`: there is no raw-document or query
 endpoint, so what the index holds has to be inferred from API output. Two signatures:
 
-- **`null` on ES, a clique on Redis** for the same Babel release: the compendium the clique
-  lives in was not loaded (#40). Confirm by finding which `compendia/*.txt` file holds the
-  CURIE.
+- **`null` on ES, a clique on Redis** for the same Babel release, one of two things. The
+  compendium the clique lives in was not loaded (#40): confirm by finding which
+  `compendia/*.txt` file holds the CURIE. Or the CURIE leads a clique in two compendia
+  (#62): look it up in `duplicate_clique_leaders.tsv`, below. From ES 1.2.0 every duplicate
+  leader checked comes back `null`; `sample_duplicate_leaders.py` in this directory asks two
+  targets about a seeded sample of that report and prints how many each answered with `null`.
 - **`biolink:NamedThing` twice, or `biolink:Entity` anywhere, in `type`**: the document's
-  `type` is a list, i.e. two compendia's documents were merged (#41). The order of the
-  concatenated ancestor lists is the load order, so `type[0]` can flip category too.
+  `type` is a list, i.e. two compendia's documents were merged (#41, as ES answered a
+  duplicate leader before 1.2.0). The order of the concatenated ancestor lists is the load
+  order, so `type[0]` can flip category too.
 
 ## Babel's outputs are public
 

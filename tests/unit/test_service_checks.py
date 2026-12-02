@@ -357,6 +357,45 @@ class TestGetOpenAPI(FetchesJSON):
         assert calls == [service_checks.OPENAPI_TIMEOUT_SECONDS]
 
 
+class TestGetNormalizedNode:
+    """Only an explicit null is NotNormalizable; every other bad answer is a plain failure."""
+
+    TARGET = {"NodeNormURL": "https://example.org/"}
+
+    def _node(self, monkeypatch, status_code, body, text=""):
+        response = FakeResponse(status_code, body)
+        response.text = text
+        monkeypatch.setattr(service_checks.requests, "post", lambda url, json=None: response)
+        return service_checks.get_normalized_node(self.TARGET, "X:1")
+
+    def test_a_node_is_returned(self, monkeypatch):
+        node = {"id": {"identifier": "X:1"}}
+        assert self._node(monkeypatch, 200, {"X:1": node}) == node
+
+    def test_null_raises_not_normalizable(self, monkeypatch):
+        with pytest.raises(service_checks.NotNormalizable, match="X:1 is not normalizable"):
+            self._node(monkeypatch, 200, {"X:1": None})
+
+    def test_not_normalizable_is_an_assertion_error(self):
+        # So a test that does not expect it still reports it as a failed assertion.
+        assert issubclass(service_checks.NotNormalizable, AssertionError)
+
+    @pytest.mark.parametrize(
+        "status_code, body, expected_message",
+        [
+            (503, None, "returned HTTP 503"),
+            (200, ["X:1"], "did not return a JSON object"),
+            (200, {}, "returned no entry for X:1"),
+            (200, {"Y:2": None}, "returned no entry for X:1"),
+            (200, {"X:1": "a string"}, "returned a non-object for X:1"),
+        ],
+    )
+    def test_anything_else_is_a_plain_failure(self, monkeypatch, status_code, body, expected_message):
+        with pytest.raises(AssertionError, match=expected_message) as failure:
+            self._node(monkeypatch, status_code, body, text="Service Unavailable")
+        assert not isinstance(failure.value, service_checks.NotNormalizable)
+
+
 class TestNodeNormVersion(FetchesJSON):
     """A version gate needs a release number, in whichever of the usual spellings it comes."""
 

@@ -7,6 +7,7 @@
 import pytest
 
 from babel_validation.services.service_checks import (
+    NotNormalizable,
     get_normalized_node,
     require_babel_release,
     truncated_repr,
@@ -31,11 +32,16 @@ CURIES = {
 
 def _xfail_on_elasticsearch(request, target_info):
     """Strict xfail on the ES-backed targets until the issue is fixed: once the index
-    contains these compendia the XPASS will fail the run, and the marker comes out."""
+    contains these compendia the XPASS will fail the run, and the marker comes out.
+
+    Only a null answer is expected (``raises=NotNormalizable``), since that is all an unloaded
+    compendium produces. An outage, an HTTP error, or the CURIE resolving with the wrong type
+    fails the test as it would on Redis."""
     if target_info["NodeNormBackend"] == "elasticsearch":
         request.node.add_marker(
             pytest.mark.xfail(
                 strict=True,
+                raises=NotNormalizable,
                 reason="biothings/NodeNormalizationAPI#40: Food.txt and CellLine.txt are not loaded into NodeNorm ES",
             )
         )
