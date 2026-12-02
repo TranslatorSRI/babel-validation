@@ -86,6 +86,10 @@ Places to look, roughly in order of how often they answer the question:
 - **The service's version** on the dashboard's `/status` matrix, against the release that fixed
   the bug.
 
+The dashboard publishes each entry's reason on its first page (issues) and beside the test on
+its results page, so write it for someone who has only that: no link to the Google Sheet (the
+loader rejects one), and nothing that needs this file open to make sense.
+
 Group rows that share a cause and give them the same reason and `issue:`. If the cause has no
 issue yet, say "not yet reported" in the reason and bring it to the maintainer; a later
 triage can then add the `issue:`.
