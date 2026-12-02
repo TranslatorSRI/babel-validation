@@ -86,6 +86,25 @@ Places to look, roughly in order of how often they answer the question:
 - **The service's version** on the dashboard's `/status` matrix, against the release that fixed
   the bug.
 
+To learn what a row would do with a different cell, run the test's body over a changed copy of
+the row rather than editing the sheet. This is how "with `drug_chemical` in its Conflations
+cell the row passes" was checked for rows 152, 161 and 301:
+
+```python
+# uv run python this-file.py, from the repository root
+import dataclasses
+
+from babel_validation.core.testrow import TestRow
+from babel_validation.sources.google_sheets.google_sheet_test_cases import GoogleSheetTestCases
+from tests.nodenorm.test_nodenorm_from_gsheet import test_normalization
+
+row = TestRow.from_data_row(GoogleSheetTestCases().rows[152 - 2])  # sheet row 152
+changed = dataclasses.replace(row, Conflations={"drug_chemical"})
+for url in ("https://nodenorm-es.ci.transltr.io/", "https://nodenormalization-sri.renci.org/"):
+    # Raises AssertionError, with the test's own message, if the changed row would fail.
+    test_normalization({"NodeNormURL": url}, changed, lambda category: True, lambda *args: None, frozenset())
+```
+
 Group rows that share a cause and give them the same reason and `issue:`. If the cause has no
 issue yet, say "not yet reported" in the reason and bring it to the maintainer; a later
 triage can then add the `issue:`.
@@ -141,7 +160,10 @@ uv run python -m babel_validation.tools.release_triage \
     --baseline data/triage-<release>/before.jsonl
 ```
 
-`--baseline` lists every test whose outcome changed between the two files. Each change should
+`--baseline` lists every test whose outcome changed between the two files. Use it, or
+`classify_record()` from `generate_report.py`, rather than reading a record's `outcome`
+yourself: an xfailed test is written as `"outcome": "skipped"` with `"wasxfail": true`, a test
+has one record per phase (`when`), and its node ID is the `id` field. Each change should
 be one you made: `failed → xfailed` for an `expect: fail` entry, `xpassed → passed` for an
 `expect: pass` one. Anything else changed on the service between the runs.
 
