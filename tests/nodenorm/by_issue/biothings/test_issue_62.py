@@ -4,6 +4,7 @@
 # know the identifier; NodeNorm Redis serves one of the two cliques. Of a random
 # 400 of the 7,571 duplicate leaders in Babel 2026jul22, ES on ci returned null
 # for all 400 and Redis returned a clique for all 400 (2026-12-02).
+# sample_duplicate_leaders.py, beside this file, measures that again.
 #
 # Before the fix for #41, ES returned these CURIEs with both cliques' types
 # merged; test_issue_41.py tests that the types are well-formed. This file tests

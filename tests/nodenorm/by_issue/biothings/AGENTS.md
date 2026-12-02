@@ -62,7 +62,8 @@ endpoint, so what the index holds has to be inferred from API output. Two signat
   compendium the clique lives in was not loaded (#40): confirm by finding which
   `compendia/*.txt` file holds the CURIE. Or the CURIE leads a clique in two compendia
   (#62): look it up in `duplicate_clique_leaders.tsv`, below. From ES 1.2.0 every duplicate
-  leader checked comes back `null`.
+  leader checked comes back `null`; `sample_duplicate_leaders.py` in this directory asks two
+  targets about a seeded sample of that report and prints how many each answered with `null`.
 - **`biolink:NamedThing` twice, or `biolink:Entity` anywhere, in `type`**: the document's
   `type` is a list, i.e. two compendia's documents were merged (#41, as ES answered a
   duplicate leader before 1.2.0). The order of the concatenated ancestor lists is the load
