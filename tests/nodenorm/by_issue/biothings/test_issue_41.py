@@ -1,18 +1,26 @@
 # Test for https://github.com/biothings/NodeNormalizationAPI/issues/41
 # Babel emits some CURIEs as the clique leader in two compendia (Babel #276,
 # #308). Redis NodeNorm keeps whichever compendium loaded last; NodeNorm ES
-# merges the two documents so that `type` becomes a list, and the API then
-# concatenates the Biolink ancestor lists of both types: `biolink:NamedThing`
-# twice, `biolink:Entity` once (only the first copy is removed), and the first
-# type sometimes flips category altogether.
+# merged the two documents so that `type` became a list, and the API then
+# concatenated the Biolink ancestor lists of both types: `biolink:NamedThing`
+# twice, `biolink:Entity` once (only the first copy was removed), and the first
+# type sometimes flipped category altogether.
 #
 # The property asserted is that `type` is one well-formed ancestor chain: no
 # duplicates, no `biolink:Entity`, and not both of the two Babel types that were
 # merged. Which of the two cliques NodeNorm serves is arbitrary on both
 # backends, so that is deliberately not pinned.
+#
+# #41 is closed, and NodeNorm ES 1.2.0 no longer returns merged types for these
+# CURIEs: it returns null for them (biothings/NodeNormalizationAPI#62, which
+# test_issue_62.py tests). A null has no `type` to check, so on the ES targets
+# these tests are a strict xfail for that null and nothing else. When #62 is
+# fixed they XPASS if the types come back well-formed, and the marker comes out;
+# if the merged types come back instead, they fail, which is #41 again.
 import pytest
 
 from babel_validation.services.service_checks import (
+    NotNormalizable,
     get_normalized_node,
     require_babel_release,
     truncated_repr,
@@ -52,7 +60,9 @@ def _xfail_on_elasticsearch(request, target_info):
         request.node.add_marker(
             pytest.mark.xfail(
                 strict=True,
-                reason="biothings/NodeNormalizationAPI#41: duplicate clique leaders are merged into a list-typed document",
+                raises=NotNormalizable,
+                reason="biothings/NodeNormalizationAPI#62: NodeNorm ES returns null for a duplicate clique "
+                "leader, so its types (biothings/NodeNormalizationAPI#41) cannot be checked",
             )
         )
 
