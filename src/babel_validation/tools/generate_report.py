@@ -14,7 +14,7 @@
 # pass through a key whitelist, and blocklist test details are redacted entirely.
 #
 # Run as:
-#   uv run python -m src.babel_validation.tools.generate_report \
+#   uv run python -m babel_validation.tools.generate_report \
 #       --raw-dir raw --targets-ini tests/targets.ini \
 #       --history-in old_history.jsonl --out-dir website/public/data
 
@@ -29,10 +29,11 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 import requests
 
-from src.babel_validation.core.babel_release import babel_release_date
+from babel_validation.core.babel_release import babel_release_date
 
 logger = logging.getLogger(__name__)
 
@@ -71,9 +72,7 @@ def sanitize(text, max_chars=MAX_MESSAGE_CHARS):
     text = str(text)
     if len(text) > max_chars:
         text = text[:max_chars] + "…[truncated]"
-    return "".join(
-        ch if ch.isprintable() or ch in "\n\t" else repr(ch)[1:-1] for ch in text
-    )
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else repr(ch)[1:-1] for ch in text)
 
 
 def classify_record(record):
@@ -107,9 +106,7 @@ def read_targets(targets_ini_path):
     config.read(targets_ini_path, encoding="utf8")
     targets = [section for section in config.sections() if section != "localhost"]
     allowlist = [
-        repo.strip().lower()
-        for repo in config.defaults().get("repositories", "").splitlines()
-        if repo.strip()
+        repo.strip().lower() for repo in config.defaults().get("repositories", "").splitlines() if repo.strip()
     ]
     return targets, allowlist, config
 
@@ -160,12 +157,13 @@ def parse_nodeid(nodeid, targets):
 
 # Issue ids must look like org/repo#N *and* be in the checked-in allowlist
 # before we build a github.com link from them.
-ISSUE_ID_RE = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([0-9]+)$")
+ISSUE_ID_RE = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([0-9]+)")
 
 
 def validate_issue_id(issue_id, allowlist):
     """Return the validated 'org/repo#N' or None."""
-    match = ISSUE_ID_RE.match(issue_id or "")
+    # fullmatch, not match with "$", which also matches before a final newline.
+    match = ISSUE_ID_RE.fullmatch(issue_id or "")
     if not match:
         return None
     if match.group(1).lower() not in allowlist:
@@ -173,14 +171,35 @@ def validate_issue_id(issue_id, allowlist):
     return issue_id
 
 
+# The characters a Source URL may contain: RFC 3986's unreserved and reserved
+# characters and "%". No whitespace or control characters, because the end-of-run
+# summary prints the URL as it is into public Actions logs, where a newline
+# followed by "::error::" forges a workflow command and an ESC is a terminal
+# escape. No backslash either, which browsers read as "/" in an https URL.
+SOURCE_URL_RE = re.compile(r"https://github\.com/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*")
+SOURCE_URL_MAX_LENGTH = 512
+
+
 def validate_source_url(source_url, allowlist):
     """
     Return source_url only if it is a GitHub URL within an allowlisted
     org/repo; otherwise None. SourceURL is free text from the Google Sheet.
+
+    Callers may print or link the result without escaping it: it is at most
+    SOURCE_URL_MAX_LENGTH characters of SOURCE_URL_RE.
     """
-    if not source_url or not source_url.startswith("https://github.com/"):
+    if not source_url or len(source_url) > SOURCE_URL_MAX_LENGTH:
         return None
-    parts = source_url[len("https://github.com/") :].split("/")
+    # fullmatch, not match with "$", which also matches before a final newline.
+    if not SOURCE_URL_RE.fullmatch(source_url):
+        return None
+    path = re.split(r"[?#]", source_url[len("https://github.com/") :])[0]
+    # A browser resolves "." and ".." segments, and their percent-encoded forms
+    # such as "%2e%2e", before it requests the page, so ".../Babel/../../evil/x"
+    # passes the org/repo check below and opens github.com/evil/x.
+    if {".", ".."} & set(unquote(path).split("/")):
+        return None
+    parts = path.split("/")
     if len(parts) < 2:
         return None
     if f"{parts[0]}/{parts[1]}".lower() not in allowlist:
@@ -265,9 +284,7 @@ def trim_status(raw, service):
     if "babel_version" in raw:
         trimmed["babel_version"] = sanitize(raw["babel_version"], 50)
     url = raw.get("babel_version_url")
-    if isinstance(url, str) and url.lower().startswith(
-        "https://github.com/ncatstranslator/"
-    ):
+    if isinstance(url, str) and url.lower().startswith("https://github.com/ncatstranslator/"):
         trimmed["babel_version_url"] = sanitize(url, 200)
     # NodeNorm ES from 1.2.0 can serve several Babel releases, chosen per
     # request, and lists them under babel.available_versions. Keep only the
@@ -296,9 +313,7 @@ def trim_status(raw, service):
             if count is not None:
                 entry["count"] = count
             if "used_memory_rss_human" in db:
-                entry["used_memory_rss_human"] = sanitize(
-                    db["used_memory_rss_human"], 20
-                )
+                entry["used_memory_rss_human"] = sanitize(db["used_memory_rss_human"], 20)
             trimmed_dbs[sanitize(name, 50)] = entry
         trimmed["databases"] = trimmed_dbs
 
@@ -315,11 +330,7 @@ def trim_status(raw, service):
         # A node can report "version": null (mid-restart, say). sanitize() keeps
         # None as None, and sorting None among strings raises TypeError, which
         # fetch_status would turn into an error for the whole NodeNorm status.
-        versions = {
-            sanitize(n["version"], 20)
-            for n in node_list
-            if n.get("version") is not None
-        }
+        versions = {sanitize(n["version"], 20) for n in node_list if n.get("version") is not None}
         trimmed_es = {"nodes": len(node_list)}
         if versions:
             # Oldest first, compared as numbers: as strings, 8.10.0 sorts before
@@ -344,9 +355,7 @@ def trim_status(raw, service):
                 ("p99_ms", "p99_ms"),
             ]
         }
-        trimmed["recent_queries"] = {
-            key: value for key, value in latencies.items() if value is not None
-        }
+        trimmed["recent_queries"] = {key: value for key, value in latencies.items() if value is not None}
     # NameRes's search index: under "solr" before v1.7, at the top level from
     # v1.7 on, and at the top level in NameRes ES (which reports numDocs and
     # size, both 0 on ci-nameres-es). One "index" key whichever it was. Keyed
@@ -405,9 +414,7 @@ def fetch_status(status_url, service):
             status["response_ms"] = elapsed_ms
         return status
     except Exception as e:
-        logger.warning(
-            "Could not fetch status from %r: %s", status_url, type(e).__name__
-        )
+        logger.warning("Could not fetch status from %r: %s", status_url, type(e).__name__)
         return {"error": type(e).__name__}
 
 
@@ -423,9 +430,7 @@ def read_raw_records(raw_dir):
                     continue
                 try:
                     record = json.loads(line)
-                    if not isinstance(record, dict) or not isinstance(
-                        record.get("id"), str
-                    ):
+                    if not isinstance(record, dict) or not isinstance(record.get("id"), str):
                         raise ValueError("not a record object")
                     records.append(record)
                 except (json.JSONDecodeError, ValueError) as e:
@@ -447,10 +452,7 @@ def build_results(records, targets, allowlist):
         by_key.setdefault(key, []).append(record)
 
     results = {}
-    counts = {
-        target: {outcome: 0 for outcome in OUTCOME_SEVERITY}
-        for target in list(targets) + ["?"]
-    }
+    counts = {target: {outcome: 0 for outcome in OUTCOME_SEVERITY} for target in list(targets) + ["?"]}
     github_issues_ran = False
 
     for (key, target, rest), test_records in by_test.items():
@@ -478,7 +480,7 @@ def build_results(records, targets, allowlist):
         # Blocklist messages are withheld unconditionally, before any cell is
         # built — the blocklist sheet may not be public, and the messages
         # interpolate its entries.
-        if outcome in OUTCOMES_WITH_MESSAGES and "test_blocklist.py" not in key:
+        if outcome in OUTCOMES_WITH_MESSAGES and not is_blocklist(key):
             # str() for the same reason as in classify_record: join() raises
             # on a non-string, and that would sink every other result too.
             messages = [str(r["msg"]) for r in test_records if r.get("msg")]
@@ -487,44 +489,59 @@ def build_results(records, targets, allowlist):
         result["outcomes"][target] = cell
 
         if "kind" not in result:
-            _annotate_result(result, key, rest, by_key[key], allowlist)
+            props = {}
+            for record in by_key[key]:
+                props.update(record.get("props") or {})
+            result.update(annotate_result(key, rest, props, allowlist))
 
     return results, counts, github_issues_ran
 
 
-def _annotate_result(result, key, rest, test_records, allowlist):
-    """Attach kind and validated metadata/link parts to one result."""
-    if "test_blocklist.py" in key:
-        # The blocklist sheet may not be public: no metadata, no links.
+def is_blocklist(key):
+    """
+    Whether a test key belongs to the blocklist tests. The blocklist sheet may
+    not be public, so these get no messages, metadata or links anywhere: in
+    report.json and in the end-of-run summary alike.
+    """
+    return "test_blocklist.py" in key
+
+
+def issue_url(issue):
+    """The github.com URL of an 'org/repo#N' that validate_issue_id passed."""
+    repo, number = issue.split("#")
+    return f"https://github.com/{repo}/issues/{number}"
+
+
+def annotate_result(key, rest, props, allowlist):
+    """
+    A result's kind and its validated metadata and link parts: an allowlisted
+    "issue" for a GitHub issue test, a Google Sheet row's "row", metadata and
+    allowlisted "source_url". `props` are the test's user properties, merged
+    across its records. The end-of-run summary in tests/_pytest_helpers.py
+    takes its links from here too, so the two cannot disagree.
+    """
+    if is_blocklist(key):
         # Messages are already withheld in build_results.
-        result["kind"] = "blocklist"
-        return
+        return {"kind": "blocklist"}
 
     if key.startswith("github_issues/"):
         issue = validate_issue_id(rest, allowlist)
         if issue:
-            result["kind"] = "issue"
-            result["issue"] = issue
-            return
-        result["kind"] = "other"
-        return
+            return {"kind": "issue", "issue": issue}
+        return {"kind": "other"}
 
     row_match = re.search(r":row=([0-9]+)$", rest)
     if "_from_gsheet.py" in key and row_match:
-        result["kind"] = "gsheet"
-        result["row"] = int(row_match.group(1))
-        props = {}
-        for record in test_records:
-            props.update(record.get("props") or {})
+        result = {"kind": "gsheet", "row": int(row_match.group(1))}
         for prop in ("category", "source", "query_id", "query_label"):
             if props.get(prop):
                 result[prop] = sanitize(props[prop], 200)
         source_url = validate_source_url(props.get("source_url"), allowlist)
         if source_url:
             result["source_url"] = source_url
-        return
+        return result
 
-    result["kind"] = "other"
+    return {"kind": "other"}
 
 
 def side_branch_of(section, target, targets):
@@ -538,15 +555,13 @@ def side_branch_of(section, target, targets):
     if parent is None:
         return None
     if parent == target or parent not in targets:
-        logger.warning(
-            "[%s] has SideBranchOf = %r, which is not another target", target, parent
-        )
+        logger.warning("[%s] has SideBranchOf = %r, which is not another target", target, parent)
         return None
     return parent
 
 
 def build_report(results, counts, github_issues_ran, targets, allowlist, config):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     target_sections = {}
     for target in targets:
         section = config[target]
@@ -556,16 +571,10 @@ def build_report(results, counts, github_issues_ran, targets, allowlist, config)
         # /status does not report one, and the NodeNorm tests already check the
         # configured one against /status. None for a service the environment
         # does not run, or the Backend row would name one beside "NoURL".
-        nodenorm_backend = (
-            section.get("NodeNormBackend", "redis") if nodenorm_url else None
-        )
+        nodenorm_backend = section.get("NodeNormBackend", "redis") if nodenorm_url else None
         nameres_backend = section.get("NameResBackend", "solr") if nameres_url else None
-        nodenorm_docs_url, nodenorm_status_url = service_links(
-            nodenorm_url, nodenorm_backend
-        )
-        nameres_docs_url, nameres_status_url = service_links(
-            nameres_url, nameres_backend
-        )
+        nodenorm_docs_url, nodenorm_status_url = service_links(nodenorm_url, nodenorm_backend)
+        nameres_docs_url, nameres_status_url = service_links(nameres_url, nameres_backend)
         target_counts = counts[target]
         total = sum(target_counts.values())
         target_sections[target] = {
@@ -645,9 +654,7 @@ def run_has_tests(run):
     so such a row would sit in the trends table indefinitely."""
     for target in run.get("targets", {}).values():
         counts = target.get("counts") if isinstance(target, dict) else None
-        if isinstance(counts, dict) and any(
-            isinstance(n, int) and n > 0 for n in counts.values()
-        ):
+        if isinstance(counts, dict) and any(isinstance(n, int) and n > 0 for n in counts.values()):
             return True
     return False
 
@@ -665,17 +672,13 @@ def append_history(history_in_path, history_line):
                     continue
                 try:
                     prior = json.loads(line)
-                    if not isinstance(prior, dict) or not isinstance(
-                        prior.get("targets"), dict
-                    ):
+                    if not isinstance(prior, dict) or not isinstance(prior.get("targets"), dict):
                         raise ValueError("not a history object")
                 except (json.JSONDecodeError, ValueError):
                     logger.warning("Dropping bad history line: %.80r", line)
                     continue
                 if not run_has_tests(prior):
-                    logger.warning(
-                        "Dropping history run with no test results: %.80r", line
-                    )
+                    logger.warning("Dropping history run with no test results: %.80r", line)
                     continue
                 lines.append(line)
     if run_has_tests(history_line):
@@ -693,9 +696,7 @@ def main(argv=None):
         required=True,
         help="Directory of *.jsonl files from pytest --report-jsonl",
     )
-    parser.add_argument(
-        "--targets-ini", required=True, help="Path to tests/targets.ini"
-    )
+    parser.add_argument("--targets-ini", required=True, help="Path to tests/targets.ini")
     parser.add_argument(
         "--history-in",
         default=None,
@@ -712,9 +713,7 @@ def main(argv=None):
     records = read_raw_records(args.raw_dir)
     logger.info("Read %d raw records for targets %s", len(records), targets)
     results, counts, github_issues_ran = build_results(records, targets, allowlist)
-    report = build_report(
-        results, counts, github_issues_ran, targets, allowlist, config
-    )
+    report = build_report(results, counts, github_issues_ran, targets, allowlist, config)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
