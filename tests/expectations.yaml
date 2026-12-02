@@ -70,9 +70,11 @@ google_sheet:
       query_id: "UMLS:C1127610"
       expect: fail
       reason: >-
-        CHEBI:31934 (omeprazole sodium), one of the row's identifiers, is its own MolecularMixture
-        clique in 2026jul22 on both NodeNorm backends, rather than part of CHEBI:50275. Not yet reported
-        to Babel.
+        The row expects CHEBI:31934 (omeprazole sodium) to be part of CHEBI:50275 (esomeprazole). In
+        2026jul22 it is its own MolecularMixture clique, with or without DrugChemical conflation, on
+        both NodeNorm backends. Babel#559 (open) is about which omeprazole and esomeprazole forms
+        belong together, and its BabelTests expect the two to stay separate.
+      issue: NCATSTranslator/Babel#559
       since: 2026jul22
     - row: 152
       query_id: "CHEMBL.COMPOUND:CHEMBL2367706"
@@ -120,9 +122,11 @@ google_sheet:
       query_label: "Beta Sitosterol"
       expect: fail
       reason: >-
-        UMLS:C0106127 normalizes to CHEBI:27693 (beta-sitosterol) in 2026jul22 on both NodeNorm
-        backends, not to PUBCHEM.COMPOUND:86821, which is a separate six-identifier clique. Not yet
-        reported to Babel.
+        The row's Preferred ID predates how its source issue was resolved. Babel#532 (closed
+        2026-04-30) expects UMLS:C0106127 to resolve with CHEBI:27693 (beta-sitosterol), which it does
+        in 2026jul22 on both NodeNorm backends; the row names PUBCHEM.COMPOUND:86821, a separate
+        six-identifier beta-sitosterol clique.
+      issue: NCATSTranslator/Babel#532
       since: 2026jul22
     - row: 301
       query_id: "UMLS:C0699142"
@@ -310,7 +314,8 @@ google_sheet:
       reason: >-
         'Humira' filtered to biolink:Drug returns UMLS:C3495681 (a Humira package) first and
         UNII:FYS6T7F842 seventh, outside the top five that would count as a known near miss, on every
-        NameRes. Not yet reported.
+        NameRes. The row's source is Babel#637 (open), on brand names that do not find their drug.
+      issue: NCATSTranslator/Babel#637
       since: 2026jul22
 
 github_issues:
