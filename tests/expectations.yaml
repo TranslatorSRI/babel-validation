@@ -106,10 +106,11 @@ google_sheet:
       query_label: "safflower extract"
       expect: fail
       reason: >-
-        UMLS:C1952586 normalizes to DRUGBANK:DB09446, a Food clique, only under drug_chemical
-        conflation, which NodeNorm Redis's GET turns on by default (NodeNormalization#398). NodeNorm ES
-        on ci returns null for DRUGBANK:DB09446 itself: it does not serve the Food compendium
-        (biothings/NodeNormalizationAPI#40, closed, but its fix has not reached ci).
+        The row asks for drug_chemical conflation, under which NodeNorm Redis normalizes UMLS:C1952586
+        to DRUGBANK:DB09446, a Food clique. NodeNorm ES on ci returns null for DRUGBANK:DB09446 itself:
+        it does not serve the Food compendium (biothings/NodeNormalizationAPI#40, closed, but its fix
+        has not reached ci). With the conflation on or off, it normalizes UMLS:C1952586 to
+        DRUGBANK:DB10905.
       issue: biothings/NodeNormalizationAPI#40
       since: 2026jul22
     - row: 291
