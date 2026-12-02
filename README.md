@@ -225,7 +225,7 @@ format them with `!r` before they reach a terminal or a web page.
 
 ## Log Analysis
 
-The Jupyter Notebook in `log-analysis/` contains some basic analysis of the
+The Jupyter Notebook in `log-analysis/nodenorm/` contains some basic analysis of the
 logs from NodeNorm (and, someday, NameRes) instances.
 
 ## The dashboard website
