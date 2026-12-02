@@ -4,6 +4,7 @@ Every issue here is made up. Nothing from a real upstream tracker belongs in thi
 tracker the tool is used with is private, and this repository is not.
 """
 
+import json
 import multiprocessing
 import subprocess
 
@@ -282,3 +283,82 @@ class TestTriageDirectory:
         monkeypatch.setenv("BABEL_TRIAGE_DIR", str(tmp_path / "env"))
         assert feedback_triage.find_triage_dir(None, cwd=tmp_path) == tmp_path / "env"
         assert feedback_triage.find_triage_dir(str(tmp_path / "arg"), cwd=tmp_path) == tmp_path / "arg"
+
+
+class TestTriageClone:
+    """The tool's own Git operations, against a throwaway clone and a bare remote."""
+
+    CONFIG = "upstream: example/reports\nlabels: [bug]\nassignee: maintainer\nme: maintainer\ncomponents: [example/widgets]\n"
+
+    @pytest.fixture
+    def clone(self, tmp_path):
+        remote, clone = tmp_path / "remote.git", tmp_path / "clone"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", str(clone)], check=True)
+        # A fixture repository's own settings, so its commits need no signing agent or identity.
+        for key, value in [("user.name", "t"), ("user.email", "t@example.org"), ("commit.gpgsign", "false")]:
+            subprocess.run(["git", "-C", str(clone), "config", key, value], check=True)
+        subprocess.run(["git", "-C", str(clone), "remote", "add", "origin", str(remote)], check=True)
+        (clone / "config.yaml").write_text(self.CONFIG)
+        return clone
+
+    def remote_head(self, clone):
+        return subprocess.run(
+            ["git", "-C", str(clone), "ls-remote", "--heads", "origin", "main"], capture_output=True, text=True
+        ).stdout.split()[0]
+
+    def test_commit_and_push_confirms_the_push_against_the_remote(self, clone):
+        result = feedback_triage.commit_and_push(clone, "First")
+        head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+        assert result.startswith("committed; pushed") and self.remote_head(clone) == head.strip()
+        assert feedback_triage.commit_and_push(clone, "Again").startswith("nothing to commit")
+
+    def test_a_push_that_does_not_arrive_is_an_error_not_a_success(self, clone):
+        subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)
+        with pytest.raises(RuntimeError):
+            feedback_triage.commit_and_push(clone, "First")
+
+    def test_claiming_from_the_command_line_commits_the_claim_and_refuses_a_second(self, clone, capsys):
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        assert feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "one@laptop"]) == 0
+        assert "Claimed #7 for one@laptop" in capsys.readouterr().out
+        assert self.remote_head(clone)
+        with pytest.raises(SystemExit, match="already claimed by one@laptop"):
+            feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "two@laptop"])
+        with pytest.raises(SystemExit, match="not in the last survey"):
+            feedback_triage.main(["--dir", str(clone), "claim", "8", "--owner", "two@laptop"])
+
+    def test_next_stops_at_the_review_cap(self, clone):
+        (clone / "config.yaml").write_text(self.CONFIG + "drafted_cap: 1\n")
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        TestEntries().write(clone, TestEntries().drafted(feedback=3), number=3)
+        with pytest.raises(SystemExit, match="waiting for review"):
+            feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"])
+
+    def test_survey_removes_a_posted_entry_and_keeps_a_stale_one(self, clone, monkeypatch):
+        entries = TestEntries()
+        entries.write(clone, entries.drafted(feedback=7), number=7)
+        entries.write(clone, entries.drafted(feedback=8, title="Report 8"), number=8)
+        posted = issue(
+            7, updated="2026-01-06T00:00:00Z", comments=[comment(ME, "2026-01-06T00:00:00Z", "example/widgets#12")]
+        )
+        changed = issue(8, updated="2026-01-06T00:00:00Z", comments=[comment("reporter", "2026-01-06T00:00:00Z")])
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [posted, changed])
+        monkeypatch.setattr(
+            feedback_triage, "fetch_linked", lambda refs, upstream: {r: {"state": "open"} for r in refs}
+        )
+        rows, messages = feedback_triage.survey(clone, parse_config(self.CONFIG))
+        assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
+        assert (clone / "queue" / "8.yaml").exists()
+        assert messages == [
+            "#7: reply posted, entry removed",
+            "#8: stale; read the report again before using this entry",
+        ]
+        assert {row["number"]: row["state"] for row in rows} == {7: "waiting", 8: "unanswered"}
+        assert "stale" in (clone / "README.md").read_text() and "## waiting (1)" in (clone / "survey.md").read_text()

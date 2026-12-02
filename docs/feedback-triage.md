@@ -116,8 +116,10 @@ Search first, open and closed, by CURIE and by name (every search needs `is:issu
   It can then close on its own, and the reporter has one precise issue to watch.
 - **Nothing exists**: file it.
 
-An agent may file in the repositories the maintainer has cleared it for (Babel, at the time of
-writing) without asking. Anywhere else, draft the issue in the entry and ask.
+An agent may file without asking in `NCATSTranslator/Babel`, `NCATSTranslator/NodeNormalization`
+and `NCATSTranslator/NameResolution`. Anywhere else, draft the issue in the entry and ask first.
+That includes `biothings/NodeNormalizationAPI`, where NodeNorm ES bugs go: it is another
+group's tracker.
 
 A filed issue has four parts, and `$T check <draft> --target ci` is run on the draft first:
 

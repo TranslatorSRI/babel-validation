@@ -25,8 +25,9 @@ to hold in mind while doing so.
 - **Nothing from a report goes into a public repository** except a link to it and your own
   restatement of the problem from what the services return. No reporter's name, quotation,
   screenshot or UI link, in an issue, a commit, a pull request or a file in this repository.
-- **File an issue unasked only in a repository the maintainer has cleared** (ask which, if this
-  session has not been told). Elsewhere, put the draft in the entry.
+- **File an issue unasked only in Babel, NodeNormalization and NameResolution** (all under
+  `NCATSTranslator`). Anywhere else, `biothings/NodeNormalizationAPI` included, put the draft
+  in the entry and ask first.
 - **Every issue you file ends with the notice that a coding agent filed it without review.**
 - **Never run `git` in the triage clone, and never write a queue file you did not claim.** Use
   `next`, `claim`, `release` and `sync`.
