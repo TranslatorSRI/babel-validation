@@ -17,7 +17,9 @@ from tests._pytest_helpers import (
     GITHUB_ISSUES_CACHE_FILE,
     SUMMARY_DEFAULT_MAX_LISTED,
     build_summary,
+    expectation_problem,
     render_summary,
+    repo_expectations,
     sheet_row_section,
 )
 
@@ -380,6 +382,25 @@ def test_category(request):
             return True
 
     return category_test
+
+
+@pytest.fixture(autouse=True)
+def _fail_on_expectation_problem(request):
+    """
+    Fail a test whose entry in tests/expectations.yaml cannot be applied: one written for a
+    different sheet row, or one that repeats what the sheet says. Autouse, because the mark is
+    put on a parameter by GoogleSheetTestCases.test_rows(), and a mark nothing acts on would let
+    the row run as if it had no entry.
+    """
+    problem = expectation_problem(request.node)
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+@pytest.fixture(scope="session")
+def expectations():
+    """The entries in tests/expectations.yaml."""
+    return repo_expectations()
 
 
 # --issue is consumed by tests/github_issues/conftest.py; this fixture exposes it to any test that wants it.

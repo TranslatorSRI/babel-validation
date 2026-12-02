@@ -8,12 +8,17 @@ marker expression ourselves lets us skip the fetch when the test won't run.
 
 Also holds the GitHub issue cache paths, so the root conftest can clear the
 cache without duplicating the filenames the github_issues conftest owns, and
-the end-of-run summary that the root conftest prints.
+the end-of-run summary that the root conftest prints, and tests/expectations.yaml as the
+tests read it.
 """
 
+import functools
 from dataclasses import dataclass
+from pathlib import Path
 
 from babel_validation.core import cache_dir
+from babel_validation.core.expectations import EXPECTATION_PROBLEM_MARK, Expectations, load_expectations
+from babel_validation.sources.github.github_issues_test_cases import read_repositories
 from babel_validation.tools.generate_report import (
     OUTCOME_SEVERITY,
     annotate_result,
@@ -26,6 +31,30 @@ from babel_validation.tools.generate_report import (
 # IDs of issues carrying BabelTest assertions, shared across xdist workers.
 GITHUB_ISSUES_CACHE_FILE = cache_dir() / "issues_cache.json"
 GITHUB_ISSUES_LOCK_FILE = GITHUB_ISSUES_CACHE_FILE.with_suffix(".lock")
+
+
+TESTS_DIR = Path(__file__).parent
+
+
+@functools.cache
+def repo_expectations() -> Expectations:
+    """
+    tests/expectations.yaml, read once per process. The Google Sheet tests call this while they
+    are being parametrized and the GitHub issue tests through the `expectations` fixture, so
+    both see the same entries. A malformed file raises ExpectationsError, which fails collection:
+    running with some entries dropped would let through whatever they were holding back.
+    """
+    return load_expectations(TESTS_DIR / "expectations.yaml", read_repositories(TESTS_DIR / "targets.ini"))
+
+
+def expectation_problem(node) -> str | None:
+    """
+    Return why a test's entry in tests/expectations.yaml cannot be applied, or None if it has no
+    such problem. GoogleSheetTestCases.test_rows() records it as an EXPECTATION_PROBLEM_MARK on
+    the row's parameter, because a parameter can carry a mark but cannot fail by itself.
+    """
+    marker = node.get_closest_marker(EXPECTATION_PROBLEM_MARK)
+    return marker.args[0] if marker else None
 
 
 def deselected_by_markexpr(metafunc) -> bool:
