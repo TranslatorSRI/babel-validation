@@ -592,7 +592,11 @@ def default_waiting_for(entry: dict, refs: list[str]) -> str:
 
 def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_through: str, refs: list[str]) -> Path:
     """Move the entry at *path* to WAITING, recording *answer* (the comment that answered the
-    report) and dropping the reply file, which is on the report now. Returns the new path."""
+    report). Returns the new path.
+
+    The drafted reply moves with it, unchanged. Set beside the answer as posted, it shows what the
+    maintainer changed, which is what a retrospective learns from (#226).
+    """
     waiting = {key: value for key, value in entry.items() if key not in _WAITING_KEYS}
     waiting.update(
         {
@@ -607,8 +611,11 @@ def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_
     folder.mkdir(parents=True, exist_ok=True)
     destination = folder / f"{entry['feedback']}.yaml"
     destination.write_text(yaml.safe_dump(waiting, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+    reply = Path(path).with_name(f"{entry['feedback']}.reply.md")
+    if reply.is_file() and reply.parent.resolve() != folder.resolve():
+        reply.replace(folder / reply.name)
     for other in Path(path).parent.glob(f"{entry['feedback']}.*"):
-        if other.resolve() != destination.resolve():
+        if other.parent.resolve() != folder.resolve():
             other.unlink()
     return destination
 
@@ -632,6 +639,11 @@ def read_released(triage_dir: Path) -> list[dict]:
 
 def read_waiting(triage_dir: Path) -> list[dict]:
     return read_queue(triage_dir, WAITING)
+
+
+def waiting_replies(triage_dir: Path) -> set[int]:
+    """The waiting entries that kept their drafted reply."""
+    return {int(p.name.split(".")[0]) for p in (Path(triage_dir) / WAITING).glob("*.reply.md") if p.name[0].isdigit()}
 
 
 def release_problem(triage_dir: Path, number: int, keep: bool) -> str | None:
@@ -707,7 +719,11 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
         kept.update({key: entry[key] for key in ("url", "title", "state", "owner", "claimed_at")})
         path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
         reply = earlier.with_name(f"{int(number)}.reply.md")
-        if reply.is_file():
+        if reply.is_file() and earlier.parent.name == Path(WAITING).name:
+            # A waiting entry's reply was the last round's, and it has been posted: restored, it
+            # would pass as this round's draft unchanged. It stays in the triage repository's history.
+            reply.unlink()
+        elif reply.is_file():
             reply.replace(queue / reply.name)
         earlier.unlink()
     return None
@@ -750,7 +766,13 @@ def _issue_link(issue_id: str) -> str:
     return f"[{issue_id}]({issue_url(issue_id)})"
 
 
-def render_index(entries: list[tuple[dict, str]], *, upstream: str, waiting: list[tuple[dict, str]] = ()) -> str:
+def render_index(
+    entries: list[tuple[dict, str]],
+    *,
+    upstream: str,
+    waiting: list[tuple[dict, str]] = (),
+    waiting_replies: set[int] | None = None,
+) -> str:
     """README.md for the triage repository: one row per queue entry, with its status, then the
     answered reports in WAITING, each with the state the last survey found it in."""
     lines = [
@@ -804,9 +826,12 @@ def render_index(entries: list[tuple[dict, str]], *, upstream: str, waiting: lis
             report = f"[#{number}](https://github.com/{upstream}/issues/{number}) {_cell(entry['title'], 80)}"
             issues = "<br>".join(_issue_link(i["issue"]) for i in entry.get("babel_issues", []))
             state = state if state == "waiting" else f"**{state}**"
+            files = [f"[entry]({WAITING}/{number}.yaml)"]
+            if waiting_replies and number in waiting_replies:
+                files.append(f"[draft]({WAITING}/{number}.reply.md)")
             lines.append(
                 f"| {report} | {entry['waiting_for']} | {state} | [{entry['posted_at'][:10]}]({entry['posted']}) "
-                f"([entry]({WAITING}/{number}.yaml)) | {issues} |"
+                f"({', '.join(files)}) | {issues} |"
             )
     return "\n".join(lines) + "\n"
 
@@ -1246,7 +1271,11 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
     messages += [
         f"#{entry['feedback']}: answered, and now {state}" for entry, state in waiting_pairs if state != "waiting"
     ]
-    (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"], waiting=waiting_pairs))
+    (triage_dir / "README.md").write_text(
+        render_index(
+            pairs, upstream=config["upstream"], waiting=waiting_pairs, waiting_replies=waiting_replies(triage_dir)
+        )
+    )
     return rows, messages
 
 
@@ -1267,7 +1296,9 @@ def rebuild_index(triage_dir: Path, config: dict) -> None:
     pairs = [(entry, status or entry["state"]) for entry, status in pairs]
     pairs += [(entry, "released") for entry in read_released(triage_dir)]
     waiting = [(entry, states.get(entry["feedback"], "gone")) for entry in read_waiting(triage_dir)]
-    (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"], waiting=waiting))
+    (triage_dir / "README.md").write_text(
+        render_index(pairs, upstream=config["upstream"], waiting=waiting, waiting_replies=waiting_replies(triage_dir))
+    )
 
 
 def wait_problem(triage_dir: Path, report: dict, config: dict, *, me: str) -> str | None:

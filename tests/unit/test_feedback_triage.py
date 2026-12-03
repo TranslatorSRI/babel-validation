@@ -238,6 +238,7 @@ class TestWaiting:
             verdict="babel", summary="Two that should be one.", seen="2026-01-01T12:00:00Z", curies=["EXAMPLE:1"]
         )
         self.write(tmp_path, entry)
+        (tmp_path / "queue" / "waiting" / "7.reply.md").write_text("Last round's reply, now posted.\n")
         claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-05T00:00:00Z", upstream="example/reports")
         restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
         assert (restored["state"], restored["owner"], restored["verdict"]) == ("claimed", "two@desktop", "babel")
@@ -245,6 +246,9 @@ class TestWaiting:
         # Left in, 'seen' would make the answer already posted count as this draft's.
         assert not {"seen", "posted", "posted_at", "seen_through"} & set(restored)
         assert not (tmp_path / "queue" / "waiting" / "7.yaml").exists()
+        # Restored, the posted reply would pass as this round's draft unchanged.
+        assert not (tmp_path / "queue" / "7.reply.md").exists()
+        assert not (tmp_path / "queue" / "waiting" / "7.reply.md").exists()
 
 
 class TestEntries:
@@ -646,10 +650,12 @@ class TestTriageClone:
         assert (waiting["state"], waiting["waiting_for"]) == ("waiting", "fix")
         assert waiting["posted"] == "https://github.com/example/reports/issues/7#issuecomment-20260106000000"
         assert waiting["posted_at"] == waiting["seen_through"] == "2026-01-06T00:00:00Z"
-        assert sorted(p.name for p in (clone / "queue" / "waiting").iterdir()) == ["7.yaml"]
+        # The draft stays beside the entry, to be compared with the answer as posted (#226).
+        assert sorted(p.name for p in (clone / "queue" / "waiting").iterdir()) == ["7.reply.md", "7.yaml"]
         assert {row["number"]: row["state"] for row in rows} == {7: "waiting", 8: "unanswered"}
         readme = (clone / "README.md").read_text()
         assert "stale" in readme and "## Answered, and waiting" in readme and "queue/waiting/7.yaml" in readme
+        assert "[draft](queue/waiting/7.reply.md)" in readme
         assert "## waiting (1)" in (clone / "survey.md").read_text()
 
 
@@ -959,6 +965,7 @@ class TestFileIssue(TestTriageClone):
         entry = load_entry(clone / "queue" / "waiting" / "7.yaml")
         assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["waiting_for"] == "fix"
         assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
+        assert (clone / "queue" / "waiting" / "7.reply.md").read_text() == "The drafted reply.\n"
 
     def test_wait_refuses_a_claimed_or_unanswered_report_and_changes_nothing(self, clone, monkeypatch):
         claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")

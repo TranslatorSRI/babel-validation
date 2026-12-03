@@ -53,7 +53,7 @@ so nothing that quotes a report is committed here. The triage repository holds:
 | `queue/<N>.yaml` | one entry per report, from the claim until the reply is posted |
 | `queue/<N>.reply.md` | the proposed reply, ready to paste: GitHub's "copy raw file" button copies exactly it |
 | `queue/released/<N>.yaml` | work handed back with `release --keep`, restored by the next claim |
-| `queue/waiting/<N>.yaml` | the entry of a report that has been answered: what it waits for, a link to the answer, and the work, restored by the next claim when the report comes back |
+| `queue/waiting/<N>.yaml`, `<N>.reply.md` | the entry of a report that has been answered (what it waits for, a link to the answer, and the work, restored by the next claim when the report comes back) and the reply as drafted |
 | `README.md` | generated index of the queue |
 
 ## Setting up a computer
@@ -212,10 +212,12 @@ are fine). It also takes in a report answered before the queue existed, with a m
 
 Once the reply is up, `survey` moves the entry to `queue/waiting/<N>.yaml`, adding a link to the
 answer as posted, when it was posted and `seen_through`, the time up to which comments on the report
-have been read. The reply file goes, since the reply is on the report now. The verdict, evidence
-and issues stay, so whoever picks the report up again starts from them: a claim restores a waiting
-entry as it does a released one, without the answer's link and time, and without `seen`, which
-the new draft sets.
+have been read. The drafted reply moves with it, unchanged: beside the answer as posted, it shows
+what the maintainer changed, which is what a retrospective after a batch learns from (#226). The
+verdict, evidence and issues stay too, so whoever picks the report up again starts from them: a
+claim restores a waiting entry as it does a released one, but without the answer's link and time,
+without `seen`, which the new draft sets, and without the old reply, which would otherwise pass for
+the new draft unchanged. That reply stays in the triage repository's history.
 
 An entry waits for one of two things, `waiting_for`:
 
