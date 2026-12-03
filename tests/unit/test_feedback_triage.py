@@ -999,6 +999,20 @@ class TestFileIssue(TestTriageClone):
         assert (row["state"], row["queue"]) == ("waiting", "waiting for a fix")
         assert "queue/waiting/7.yaml" in (clone / "README.md").read_text() and self.remote_head(clone)
 
+    def test_status_counts_waiting_entries_by_what_they_wait_for(self, clone, capsys):
+        for number, what in ((7, "fix"), (8, "fix"), (9, "detail")):
+            TestWaiting().write(
+                clone,
+                TestWaiting().waiting_entry(
+                    feedback=number,
+                    waiting_for=what,
+                    url=f"https://github.com/example/reports/issues/{number}",
+                    posted=f"https://github.com/example/reports/issues/{number}#issuecomment-1",
+                ),
+            )
+        assert feedback_triage.main(["--dir", str(clone), "status"]) == 0
+        assert "Answered and waiting: 3 (2 for a fix, 1 for a detail)" in capsys.readouterr().out
+
     def test_a_waiting_entry_still_counts_as_an_overlap(self, filing):
         clone, created = filing
         TestWaiting().write(
