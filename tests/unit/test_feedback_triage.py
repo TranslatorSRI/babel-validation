@@ -31,8 +31,11 @@ COMPONENTS = {"example/widgets": "example/widgets", "old-org/widgets": "example/
 ME = "maintainer"
 
 
-def comment(login, when, body="ok"):
-    return {"author": {"login": login}, "createdAt": when, "body": body}
+def comment(login, when, body="ok", number=7):
+    # A comment's link carries its id; one made from its time is unique enough here.
+    comment_id = re.sub(r"\D", "", when)
+    url = f"https://github.com/example/reports/issues/{number}#issuecomment-{comment_id}"
+    return {"author": {"login": login}, "createdAt": when, "body": body, "url": url}
 
 
 def issue(number=7, comments=(), body="It is broken", updated="2026-01-05T00:00:00Z"):
@@ -109,6 +112,139 @@ class TestClassify:
 
     def test_answered_without_a_link(self):
         assert self.classify(issue(comments=[comment(ME, "2026-01-02T00:00:00Z")]))["state"] == "answered-no-link"
+
+
+THANKS = "Sounds good, thank you! Please keep me posted when it is ready to retest."
+
+
+class TestWaiting:
+    """How a waiting entry (seen_through, waiting_for) changes what a report's comments mean."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [THANKS, "Thanks!", "ok, will retest after the next release"],
+    )
+    def test_an_acknowledgement(self, body):
+        assert feedback_triage.is_acknowledgement(body)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "",
+            "Thanks! When will it be deployed?",
+            "Thanks. Still broken: https://ui.example.org/results?q=1",
+            "Thanks. CHEBI:1234 has the same problem.",
+            "Thanks ![screenshot](x.png)",
+            "Thanks <img src=x>",
+            "Thanks\n```\nsome output\n```",
+            "Thanks. " + "There is more to say about this. " * 15,
+        ],
+        ids=["empty", "question", "link", "curie", "image", "img-tag", "code", "long"],
+    )
+    def test_not_an_acknowledgement(self, body):
+        assert not feedback_triage.is_acknowledgement(body)
+
+    def classify(self, comments, **waiting):
+        an_issue = issue(comments=[comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12"), *comments])
+        return classify(
+            an_issue,
+            me=ME,
+            components=COMPONENTS,
+            linked={"example/widgets#12": {"state": "open"}},
+            agent_markers=[],
+            **waiting,
+        )
+
+    def test_while_waiting_for_a_fix_an_acknowledgement_is_noted_but_is_not_a_follow_up(self):
+        result = self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)], waiting_for="fix")
+        assert (result["state"], result["others_since_me"], result["acknowledgements"]) == ("waiting", 0, 1)
+
+    def test_while_waiting_for_a_fix_anything_more_is_a_follow_up(self):
+        result = self.classify(
+            [comment("reporter", "2026-01-03T00:00:00Z", "Thanks. Is CHEBI:1234 the same?")], waiting_for="fix"
+        )
+        assert (result["state"], result["others_since_me"]) == ("follow-up", 1)
+
+    def test_while_waiting_for_detail_even_an_acknowledgement_is_a_follow_up(self):
+        result = self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)], waiting_for="detail")
+        assert result["state"] == "follow-up"
+
+    def test_without_a_waiting_entry_an_acknowledgement_is_a_follow_up(self):
+        assert self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)])["state"] == "follow-up"
+
+    def test_comments_already_read_are_not_a_follow_up_but_later_ones_are(self):
+        comments = [comment("colleague", "2026-01-03T00:00:00Z", "Long discussion with a link https://x.org")]
+        read = self.classify(comments, seen_through="2026-01-03T00:00:00Z", waiting_for="fix")
+        assert read["state"] == "waiting"
+        later = comments + [comment("reporter", "2026-01-04T00:00:00Z", "Retested: https://x.org/2")]
+        assert self.classify(later, seen_through="2026-01-03T00:00:00Z", waiting_for="fix")["state"] == "follow-up"
+
+    def test_waiting_for_detail_without_a_link_is_waiting_not_answered_no_link(self):
+        an_issue = issue(comments=[comment(ME, "2026-01-02T00:00:00Z", "Which identifier was it?")])
+        result = classify(an_issue, me=ME, components=COMPONENTS, linked={}, agent_markers=[], waiting_for="detail")
+        assert result["state"] == "waiting"
+
+    def waiting_entry(self, **changes):
+        entry = {
+            "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
+            "title": "Report 7",
+            "state": "waiting",
+            "waiting_for": "fix",
+            "posted": "https://github.com/example/reports/issues/7#issuecomment-99",
+            "posted_at": "2026-01-02T00:00:00Z",
+            "seen_through": "2026-01-03T00:00:00Z",
+        }
+        entry.update(changes)
+        return entry
+
+    def write(self, tmp_path, entry, folder="queue/waiting"):
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        path = tmp_path / folder / f"{entry['feedback']}.yaml"
+        path.write_text(yaml.safe_dump(entry))
+        return path
+
+    def test_loads_a_waiting_entry_without_a_verdict_or_a_reply(self, tmp_path):
+        entry = load_entry(self.write(tmp_path, self.waiting_entry()), upstream="example/reports")
+        assert entry["waiting_for"] == "fix"
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"state": "drafted"}, "state must be 'waiting'"),
+            ({"waiting_for": "godot"}, "waiting_for"),
+            ({"posted": "https://github.com/example/reports/issues/8#issuecomment-99"}, "posted"),
+            ({"posted": "https://github.com/example/reports/issues/7"}, "posted"),
+            ({"seen_through": "later"}, "seen_through"),
+            ({"verdict": "babel"}, "seen"),
+        ],
+    )
+    def test_rejects_a_waiting_entry_that_cannot_be_trusted(self, tmp_path, changes, message):
+        with pytest.raises(ValueError, match=message):
+            load_entry(self.write(tmp_path, self.waiting_entry(**changes)), upstream="example/reports")
+
+    def test_a_queue_entry_may_say_what_it_will_wait_for_but_not_that_it_was_posted(self, tmp_path):
+        entries = TestEntries()
+        path = entries.write(tmp_path, entries.drafted(waiting_for="detail"))
+        assert load_entry(path)["waiting_for"] == "detail"
+        path = entries.write(tmp_path, entries.drafted(posted_at="2026-01-02T00:00:00Z"))
+        with pytest.raises(ValueError, match="only an entry in queue/waiting"):
+            load_entry(path)
+        with pytest.raises(ValueError, match="state must be 'claimed' or 'drafted'"):
+            load_entry(self.write(tmp_path, self.waiting_entry(), folder="queue"))
+
+    def test_a_claim_starts_from_the_waiting_entry_without_its_posted_answer(self, tmp_path):
+        entry = self.waiting_entry(
+            verdict="babel", summary="Two that should be one.", seen="2026-01-01T12:00:00Z", curies=["EXAMPLE:1"]
+        )
+        self.write(tmp_path, entry)
+        claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-05T00:00:00Z", upstream="example/reports")
+        restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert (restored["state"], restored["owner"], restored["verdict"]) == ("claimed", "two@desktop", "babel")
+        assert restored["waiting_for"] == "fix" and restored["curies"] == ["EXAMPLE:1"]
+        # Left in, 'seen' would make the answer already posted count as this draft's.
+        assert not {"seen", "posted", "posted_at", "seen_through"} & set(restored)
+        assert not (tmp_path / "queue" / "waiting" / "7.yaml").exists()
 
 
 class TestEntries:
@@ -486,7 +622,7 @@ class TestTriageClone:
         with pytest.raises(SystemExit, match="waiting for review"):
             feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"])
 
-    def test_survey_removes_a_posted_entry_and_keeps_a_stale_one(self, clone, monkeypatch):
+    def test_survey_moves_a_posted_entry_to_waiting_and_keeps_a_stale_one(self, clone, monkeypatch):
         entries = TestEntries()
         entries.write(clone, entries.drafted(feedback=7), number=7)
         entries.write(clone, entries.drafted(feedback=8, title="Report 8"), number=8)
@@ -502,11 +638,19 @@ class TestTriageClone:
         assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
         assert (clone / "queue" / "8.yaml").exists()
         assert messages == [
-            "#7: reply posted, entry removed",
+            "#7: reply posted, entry moved to queue/waiting/",
             "#8: stale; read the report again before using this entry",
         ]
+        waiting = load_entry(clone / "queue" / "waiting" / "7.yaml", upstream="example/reports")
+        assert waiting["verdict"] == "babel" and waiting["summary"] == "Two identifiers that should be one."
+        assert (waiting["state"], waiting["waiting_for"]) == ("waiting", "fix")
+        assert waiting["posted"] == "https://github.com/example/reports/issues/7#issuecomment-20260106000000"
+        assert waiting["posted_at"] == waiting["seen_through"] == "2026-01-06T00:00:00Z"
+        assert sorted(p.name for p in (clone / "queue" / "waiting").iterdir()) == ["7.yaml"]
         assert {row["number"]: row["state"] for row in rows} == {7: "waiting", 8: "unanswered"}
-        assert "stale" in (clone / "README.md").read_text() and "## waiting (1)" in (clone / "survey.md").read_text()
+        readme = (clone / "README.md").read_text()
+        assert "stale" in readme and "## Answered, and waiting" in readme and "queue/waiting/7.yaml" in readme
+        assert "## waiting (1)" in (clone / "survey.md").read_text()
 
 
 class FakeNodeNorm:
@@ -747,7 +891,7 @@ class TestFileIssue(TestTriageClone):
         assert (queue / "7.reply.md").read_text() == "The drafted reply.\n"
         assert not (queue / "released").exists() or not any((queue / "released").iterdir())
 
-    def test_survey_drops_a_released_entry_once_its_reply_is_posted(self, clone, monkeypatch):
+    def test_survey_moves_a_released_entry_to_waiting_once_its_reply_is_posted(self, clone, monkeypatch):
         released = clone / "queue" / "released"
         released.mkdir(parents=True)
         for number in (7, 8):
@@ -757,9 +901,117 @@ class TestFileIssue(TestTriageClone):
         monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [posted, issue(8)])
         monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {})
         rows, messages = feedback_triage.survey(clone, parse_config(self.CONFIG))
-        assert messages == ["#7: reply posted, released entry removed"]
+        assert messages == ["#7: reply posted, released entry moved to queue/waiting/"]
         assert sorted(path.name for path in released.iterdir()) == ["8.reply.md", "8.yaml"]
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == "detail"
         assert "released" in (clone / "README.md").read_text()
+
+    def test_after_the_answer_an_acknowledgement_keeps_it_waiting_and_a_retest_brings_it_back(self, clone, monkeypatch):
+        self.drafted_with_work(clone)
+        answer = comment(ME, "2026-01-06T00:00:00Z", "Tracked in example/widgets#41")
+        thanks = comment("reporter", "2026-01-07T00:00:00Z", THANKS)
+        retest = comment("reporter", "2026-01-08T00:00:00Z", "Still broken: https://ui.example.org/r?q=2")
+        reports = {"now": [issue(7, comments=[answer], updated="2026-01-06T00:00:00Z")]}
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: reports["now"])
+        monkeypatch.setattr(
+            feedback_triage, "fetch_linked", lambda refs, upstream: {r: {"state": "open"} for r in refs}
+        )
+        config = parse_config(self.CONFIG)
+
+        feedback_triage.survey(clone, config)
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == "fix"
+        reports["now"] = [issue(7, comments=[answer, thanks], updated="2026-01-07T00:00:00Z")]
+        rows, messages = feedback_triage.survey(clone, config)
+        assert (rows[0]["state"], rows[0]["acknowledgements"], messages) == ("waiting", 1, [])
+        assert "1 acknowledgement(s) since, not counted" in (clone / "survey.md").read_text()
+
+        reports["now"] = [issue(7, comments=[answer, thanks, retest], updated="2026-01-08T00:00:00Z")]
+        rows, messages = feedback_triage.survey(clone, config)
+        assert rows[0]["state"] == "follow-up" and messages == ["#7: answered, and now follow-up"]
+        assert "**follow-up**" in (clone / "README.md").read_text()
+        assert next_unclaimed(rows, clone)["number"] == 7
+
+    def wait(self, clone, report, **arguments):
+        return feedback_triage.wait(clone, report, parse_config(self.CONFIG), me=ME, **arguments)
+
+    def test_wait_takes_in_a_report_answered_before_the_queue_existed(self, clone):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12")
+        colleague = comment("colleague", "2026-01-03T00:00:00Z", "A long thread about it, see https://x.org")
+        message = self.wait(clone, issue(7, comments=[answer, colleague]), waiting_for=None)
+        assert message == "added to queue/waiting/, waiting for a fix"
+        entry = load_entry(clone / "queue" / "waiting" / "7.yaml", upstream="example/reports")
+        assert (entry["posted"], entry["posted_at"]) == (answer["url"], "2026-01-02T00:00:00Z")
+        assert entry["seen_through"] == "2026-01-03T00:00:00Z" and "verdict" not in entry
+
+    def test_wait_again_marks_later_comments_read(self, clone):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Which identifier?")
+        self.wait(clone, issue(7, comments=[answer]), waiting_for="detail")
+        later = comment("reporter", "2026-01-04T00:00:00Z", "Nothing more from me, thanks")
+        assert self.wait(clone, issue(7, comments=[answer, later]), waiting_for="fix") == (
+            "read through 2026-01-04T00:00:00Z, waiting for a fix"
+        )
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["seen_through"] == "2026-01-04T00:00:00Z"
+
+    def test_wait_keeps_a_drafted_entrys_work(self, clone):
+        self.drafted_with_work(clone)
+        answer = comment(ME, "2026-01-02T00:00:00Z", "An earlier answer.")
+        assert self.wait(clone, issue(7, comments=[answer]), waiting_for=None).startswith("moved queue/7.yaml")
+        entry = load_entry(clone / "queue" / "waiting" / "7.yaml")
+        assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["waiting_for"] == "fix"
+        assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
+
+    def test_wait_refuses_a_claimed_or_unanswered_report_and_changes_nothing(self, clone, monkeypatch):
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        reports = {
+            7: issue(7, comments=[comment(ME, "2026-01-02T00:00:00Z")]),
+            8: issue(8, comments=[comment("reporter", "2026-01-02T00:00:00Z")]),
+            9: issue(9, comments=[comment(ME, "2026-01-02T00:00:00Z", number=9)]),
+        }
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: reports[number])
+        with pytest.raises(SystemExit) as refusal:
+            feedback_triage.main(["--dir", str(clone), "wait", "9", "8", "7"])
+        assert "#8 has no answer" in str(refusal.value) and "#7 is claimed by one@laptop" in str(refusal.value)
+        assert not (clone / "queue" / "waiting").exists()
+
+    def test_wait_from_the_command_line_updates_the_survey_and_the_index(self, clone, monkeypatch, capsys):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12")
+        thanks = comment("reporter", "2026-01-03T00:00:00Z", "A long reply with a link https://x.org")
+        rows = [
+            {
+                "number": 7,
+                "title": "Report 7",
+                "url": "u",
+                "updatedAt": "2026-01-03T00:00:00Z",
+                "state": "follow-up",
+                "refs": ["example/widgets#12"],
+                "linked": {"example/widgets#12": {"state": "open"}},
+                "others_since_me": 1,
+                "agent_triaged": False,
+            }
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        monkeypatch.setattr(
+            feedback_triage, "fetch_report", lambda upstream, number: issue(7, comments=[answer, thanks])
+        )
+        assert feedback_triage.main(["--dir", str(clone), "wait", "7"]) == 0
+        assert "#7: added to queue/waiting/, waiting for a fix" in capsys.readouterr().out
+        row = json.loads((clone / "survey.json").read_text())["reports"][0]
+        assert (row["state"], row["queue"]) == ("waiting", "waiting for a fix")
+        assert "queue/waiting/7.yaml" in (clone / "README.md").read_text() and self.remote_head(clone)
+
+    def test_a_waiting_entry_still_counts_as_an_overlap(self, filing):
+        clone, created = filing
+        TestWaiting().write(
+            clone,
+            {
+                **TestWaiting().waiting_entry(feedback=9, curies=["EXAMPLE:1"]),
+                "url": "https://github.com/example/reports/issues/9",
+                "posted": "https://github.com/example/reports/issues/9#issuecomment-1",
+            },
+        )
+        with pytest.raises(ValueError, match="queue/waiting/9.yaml"):
+            self.file(clone)
+        assert created == []
 
     def test_a_plain_release_of_drafted_work_is_refused_and_points_to_keep(self, clone):
         self.drafted_with_work(clone)

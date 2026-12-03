@@ -21,6 +21,8 @@ to hold in mind while doing so.
 - **Never post on the upstream tracker**: no comment, label, assignment or close. You draft;
   the maintainer posts. This holds even when asked to "respond to" a report, until the
   maintainer has said, for that entry, to post it.
+- **Never run `wait`** unless the maintainer has said to, for that report. It marks every
+  comment on a report read, so nobody answers them: that is the maintainer's call, like posting.
 - **Never close an issue anywhere**, and never edit an issue somebody else wrote.
 - **Nothing from a report goes into a public repository** except a link to it and your own
   restatement of the problem from what the services return. No reporter's name, quotation,
@@ -39,14 +41,19 @@ to hold in mind while doing so.
 ## Working method
 
 1. `survey` if the last one is old, then `next` (or `claim N`) and read what it prints.
-   If it says earlier work was restored, the entry already holds a verdict, filed issues and a
-   reply from another session: start from them, but check them as you would a report.
+   If it says earlier work was restored, the entry already holds a verdict and filed issues,
+   and perhaps a reply, from another session or from when the report was last answered (then
+   read what changed since: that is why it is back). Start from them, but check them as you
+   would a report.
 2. Read the whole report, screenshots included, then replicate on dev, ci, test and prod before
    believing anything in it, a triage agent's comment included.
 3. Search for an existing issue before drafting one. Run `check` on the draft, then
    `file-issue`: its BabelTests must fail on `ci`, or this is a `fixed` reply and not a new
    issue. Read everything `file-issue` lists as overlapping before using `--allow-overlap`.
-4. Write `queue/<N>.yaml` and `queue/<N>.reply.md`, then `sync`. Put every assumption, every
+4. Write `queue/<N>.yaml` and `queue/<N>.reply.md`, then `sync`. Set `waiting_for` to `fix`
+   if the reply leaves the reporter waiting on a component issue, or `detail` if it asks
+   somebody for more. If a follow-up needs no answer at all, say so in the entry (verdict
+   `needs-you`) and leave the `wait` to the maintainer. Put every assumption, every
    thing you did not verify and every guess that went the other way under `check`.
 5. Tell the maintainer, for each report: the verdict in a sentence, each issue you filed with
    its link, and what you want them to look at. List every issue you filed; they are public

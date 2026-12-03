@@ -29,9 +29,9 @@ in scope, finds the component issues it links, and sorts it into one of five sta
 |---|---|---|
 | `unanswered` | the maintainer has never commented | replicate, file or find an issue, answer |
 | `all-linked-closed` | every component issue it links is closed | check the fix is deployed, say so, ask for confirmation |
-| `follow-up` | somebody wrote after the maintainer's last comment | read it; often a question about when |
+| `follow-up` | somebody wrote after the maintainer's last comment (or after the comments marked read) | read it; often a question about when |
 | `answered-no-link` | answered, but no component issue is linked | decide whether one is owed |
-| `waiting` | answered, and a linked issue is still open | nothing, until that issue closes |
+| `waiting` | answered, and a linked issue is still open, or a `queue/waiting/` entry says what it waits for | nothing, until that changes |
 
 Nothing has to be kept in step by hand, and a report moves between states as people comment
 and issues close. A comment carrying a triage agent's marker (the config lists the markers)
@@ -40,8 +40,8 @@ never counts as an answer, whoever's account posted it.
 **The queue holds only what is waiting for the maintainer.** An agent that has worked a report
 writes an entry: what is going on, the evidence, the issues, what the maintainer should check,
 and a proposed reply. The maintainer reads it, edits the reply if need be, and posts it on the
-report. The next survey sees that comment and removes the entry. The queue is meant to be
-emptied, in the way `tests/expectations.yaml` is.
+report. The next survey sees that comment and moves the entry to `queue/waiting/` (see "After the
+reply"). The queue is meant to be emptied, in the way `tests/expectations.yaml` is.
 
 **The queue is in a private repository.** The tracker is private and this repository is public,
 so nothing that quotes a report is committed here. The triage repository holds:
@@ -52,6 +52,8 @@ so nothing that quotes a report is committed here. The triage repository holds:
 | `survey.json`, `survey.md` | every report in scope with its state, and the groups of reports that share an identifier or a linked issue, from the last `survey` |
 | `queue/<N>.yaml` | one entry per report, from the claim until the reply is posted |
 | `queue/<N>.reply.md` | the proposed reply, ready to paste: GitHub's "copy raw file" button copies exactly it |
+| `queue/released/<N>.yaml` | work handed back with `release --keep`, restored by the next claim |
+| `queue/waiting/<N>.yaml` | the entry of a report that has been answered: what it waits for, a link to the answer, and the work, restored by the next claim when the report comes back |
 | `README.md` | generated index of the queue |
 
 ## Setting up a computer
@@ -88,6 +90,7 @@ T file-issue N --repo NCATSTranslator/Babel --title "..." --body-file draft.md -
 # ... write queue/<N>.yaml and queue/<N>.reply.md ...
 T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
 T status                      # what is claimed, what is waiting for review
+T wait N [--for fix|detail]   # the maintainer only: every comment on N is read, none needs an answer
 ```
 
 `sync` refuses an entry it cannot vouch for, so run it before saying an entry is ready.
@@ -183,6 +186,7 @@ babel_issues:
     note: Sub-issue of Babel#9000. Its test fails on ci.
 check:                             # what the maintainer should look at before posting
   - I did not look at why the two are unmerged.
+waiting_for: fix                   # optional: what the report waits for once answered (see below)
 ```
 
 `check` is the most useful field: what was assumed, what was not verified, where a guess went
@@ -199,7 +203,41 @@ Open the triage repository's `README.md`. For each entry: follow the Explorer li
 issues marked "filed by an agent" and delete their notice once checked, read `check`, then edit
 `queue/<N>.reply.md` if needed and paste it on the report. An entry marked **stale** means the
 report changed after the entry was written: read the report again first. Nothing else is
-needed; the next `survey` removes entries whose reply is up.
+needed; the next `survey` moves entries whose reply is up to `queue/waiting/`.
+
+When a comment on an answered report needs no answer, run `T wait N` (several numbers at once
+are fine). It also takes in a report answered before the queue existed, with a minimal entry.
+
+### After the reply: `queue/waiting/`
+
+Once the reply is up, `survey` moves the entry to `queue/waiting/<N>.yaml`, adding a link to the
+answer as posted, when it was posted and `seen_through`, the time up to which comments on the report
+have been read. The reply file goes, since the reply is on the report now. The verdict, evidence
+and issues stay, so whoever picks the report up again starts from them: a claim restores a waiting
+entry as it does a released one, without the answer's link and time, and without `seen`, which
+the new draft sets.
+
+An entry waits for one of two things, `waiting_for`:
+
+- **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
+  when I can retest". A comment that is short and has no question mark, link, picture, code or
+  identifier in it is taken for one (`is_acknowledgement()`). It does not make the report a
+  `follow-up`, and `survey.md` lists it beside the report as "not counted". Anything longer, or
+  every linked issue closing, brings the report back.
+- **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
+  another team's answer). Any comment from someone else brings it back.
+
+The entry says which; without it, `survey` picks `fix` if the entry or the report links a component
+issue, and `detail` otherwise. The heuristic is deliberately narrow, because a comment it wrongly
+takes for an acknowledgement goes unanswered; it applies only while a report waits for a fix.
+
+When a report is back (`follow-up` or `all-linked-closed`), `survey` says so, the README marks it,
+and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs
+`T wait N`: every comment so far counts as read, and the entry stays. An agent never runs `wait`
+unless the maintainer has said so for that report, for the same reason it never posts: it decides
+what a reporter does not hear back about. `wait` also takes in a report answered before the queue
+existed, with an entry that has no verdict, and moves a drafted entry whose reply turned out to be
+unnecessary, keeping its work. It refuses a report somebody has claimed, or one nobody has answered.
 
 ## Working in parallel
 
@@ -242,12 +280,13 @@ Two things do:
   checkout, say): `release --keep N...` moves the entry and its reply to `queue/released/`, so
   `next` hands the report out again, before any new report, and the session that claims it gets
   that work back in its claim, filed issues and all. A plain `release` refuses an entry with work
-  in it, since it deletes the entry. Released entries still count when `file-issue` looks for overlaps, and leave
-  when a reply is posted.
+  in it, since it deletes the entry. Released entries still count when `file-issue` looks for overlaps, and move
+  to `queue/waiting/` when a reply is posted.
 - **`sync` rejects an entry**: the message names the file and the field. Fix the entry; do not
   delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the
-  report; if the entry is no longer needed, delete its two files and `sync`.
+  report; if the entry is no longer needed, delete its files and `sync`. A waiting entry whose
+  report was closed is shown as `gone` in the README in the same way.
 
 ## Where Babel's issue forms did not fit
 
