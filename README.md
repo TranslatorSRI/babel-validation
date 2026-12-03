@@ -86,7 +86,7 @@ ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
 
 ### GitHub issue tests
 
-Assertions can also be embedded directly in GitHub issue bodies — see
+Assertions can also be embedded directly in GitHub issue descriptions (comments are not read) — see
 [`src/babel_validation/assertions/README.md`](./src/babel_validation/assertions/README.md)
 for the syntax and the available assertion types. The repositories scanned for them are
 listed under `Repositories` in the `[DEFAULT]` section of
