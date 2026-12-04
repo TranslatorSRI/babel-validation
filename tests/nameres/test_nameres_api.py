@@ -12,7 +12,8 @@ from openapi_spec_validator.validation.exceptions import OpenAPIValidationError
 from babel_validation.services.service_checks import (
     assert_x_translator,
     get_openapi,
-    nameres_version,
+    get_status,
+    parse_nameres_version,
     truncated_keys_repr,
 )
 
@@ -40,10 +41,13 @@ def test_openapi_json(request, target_info):
 
     url, openapi_json = get_openapi(target_info, "NameResURL", "NameResOpenAPIPath")
 
-    # The Elasticsearch-backed NameRes reports no nameres_version, so it is not asked for one.
-    if (
-        target_info.get("NameResBackend", "solr") == "solr"
-        and nameres_version(target_info) == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
+    # The version only decides whether to expect the v1.7.0 bug, so a NameRes that reports none
+    # we can read (an older or locally built one) is taken not to be v1.7.0 and checked like any
+    # other, rather than failed with nameres_version(). The Elasticsearch-backed NameRes reports
+    # none at all, so it is not asked.
+    if target_info.get("NameResBackend", "solr") == "solr" and (
+        parse_nameres_version(get_status(target_info, "NameResURL")[1].get("nameres_version"))
+        == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
     ):
         # applymarker, not pytest.xfail(): that stops the test unrun, so it could never XPASS.
         request.applymarker(
