@@ -173,7 +173,7 @@ def test_github_issue(
         raise report.error
 
 
-def test_issue_expectations_name_collected_issues(expectations, all_test_issue_ids, selected_github_issues):
+def test_issue_expectations_name_collected_issues(request, expectations, selected_github_issues):
     """
     Every GitHub issue entry in tests/expectations.yaml has to name an issue this run tested.
 
@@ -183,6 +183,9 @@ def test_issue_expectations_name_collected_issues(expectations, all_test_issue_i
     """
     if selected_github_issues:
         pytest.skip("--issue limits the run to some issues, so the others' entries cannot be checked")
+    # Requested only now: the fixture searches every repository, which a run limited by
+    # --issue does not otherwise do, and fails on a token the search refuses.
+    all_test_issue_ids = request.getfixturevalue("all_test_issue_ids")
     collected = {issue_id.lower() for issue_id in all_test_issue_ids}
     unmatched = [entry.issue for entry in expectations.issues() if entry.issue.lower() not in collected]
     assert not unmatched, (

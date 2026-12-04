@@ -171,3 +171,34 @@ def test_the_issue_state_is_recorded_for_the_report(pytester):
     result.assert_outcomes(passed=1)
     assert '<property name="issue_state" value="closed"' in (pytester.path / "out.xml").read_text()
 
+
+def test_the_expectations_check_searches_nothing_when_limited_by_issue(pytester):
+    # The search behind all_test_issue_ids covers every repository, and fails the test on a
+    # token GitHub refuses; a run limited by --issue skips this check, so must not search.
+    pytester.makeconftest(
+        """
+import pytest
+
+from babel_validation.core.expectations import Expectations
+
+
+@pytest.fixture
+def expectations():
+    return Expectations.none()
+
+
+@pytest.fixture
+def selected_github_issues():
+    return ["test-org/test-repo#1"]
+
+
+@pytest.fixture
+def all_test_issue_ids():
+    pytest.fail("searched GitHub")
+"""
+    )
+    pytester.makepyfile(
+        test_inner="from tests.github_issues.test_github_issues import test_issue_expectations_name_collected_issues\n"
+    )
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
+    result.assert_outcomes(skipped=1)
