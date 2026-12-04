@@ -54,7 +54,7 @@ class FakeAssertion:
 
 class FakeTestCases:
     def get_test_issues_from_issue(self, issue):
-        return [FakeAssertion()]
+        return [] if BEHAVIOUR == "no_tests" else [FakeAssertion()]
 
 
 @pytest.fixture
@@ -109,6 +109,8 @@ def expectations():
         ("closed", "fails_then_raises", {"failed": 2}, "*failed before the outage*"),
         ("closed", "fails_then_raises", {"failed": 2}, "*ConnectionError: NameRes is down*"),
         ("open", "fails_then_raises", {"failed": 1}, "*ConnectionError: NameRes is down*"),
+        # The search matched a keyword in a body that carries no assertion.
+        ("open", "no_tests", {"skipped": 1}, None),
     ],
 )
 def test_issue_outcome(pytester, state, behaviour, outcome, output):
@@ -150,6 +152,10 @@ def run_issue(pytester, state, behaviour, expect, outcome, output):
         # override the state the next time the issue is closed or reopened.
         ("open", "fails", "fail", {"failed": 1}, "*already expected to fail because it is open*delete*"),
         ("closed", "passes", "pass", {"failed": 1}, "*already expected to pass because it is closed*delete*"),
+        # An entry for an issue with no assertions left applies to nothing, and would apply
+        # again unreviewed if assertions came back, so it fails rather than skipping with it.
+        ("closed", "no_tests", "fail", {"failed": 1}, "*entry for issue*carries no BabelTest assertions*delete*"),
+        ("open", "no_tests", "pass", {"failed": 1}, "*entry for issue*carries no BabelTest assertions*delete*"),
     ],
 )
 def test_issue_outcome_with_an_expectations_entry(pytester, state, behaviour, expect, outcome, output):
@@ -164,3 +170,4 @@ def test_the_issue_state_is_recorded_for_the_report(pytester):
     result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "--junitxml=out.xml", "-o", "junit_family=xunit1")
     result.assert_outcomes(passed=1)
     assert '<property name="issue_state" value="closed"' in (pytester.path / "out.xml").read_text()
+
