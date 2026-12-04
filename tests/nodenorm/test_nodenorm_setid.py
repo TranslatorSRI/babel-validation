@@ -36,10 +36,9 @@ def test_setid_empty(request, target_info, nodenorm_url):
     response = requests.get(nodenorm_url + "get_setid", timeout=REQUEST_TIMEOUT)
 
     # NodeNorm ES 1.2.0 answers with Tornado's HTML error page ("<html><title>400: Bad
-    # Request</title>...", Content-Type text/html) where it used to send the JSON error below,
-    # so a client that parses the body of an error response gets a JSON decoding error. Seen on
-    # ci, test and prod on 2026-12-01. NodeNorm ES sent the JSON error when this test first
-    # allowed for it (2025-10). A POST of an empty list gets the same HTML page.
+    # Request</title>...", Content-Type text/html) instead of the JSON error below, so a client
+    # that parses the body of an error response gets a JSON decoding error. Seen on ci, test
+    # and prod on 2026-12-01. A POST of an empty list gets the same HTML page.
     # https://github.com/biothings/NodeNormalizationAPI/issues/61
     if target_info.get("NodeNormBackend", "redis") == "elasticsearch":
         request.applymarker(
@@ -99,9 +98,9 @@ def test_setid_basic(target_info, nodenorm_url):
     """
     # The same set with and without DrugChemical conflation, which has to change the set ID:
     # RXCUI:1161795 (an ophthalmic water product) is its own clique, and conflates to CHEBI:15377
-    # (water). It replaced PUBCHEM.COMPOUND:10129877 (water O-15), which Babel 2026jul22 no
-    # longer conflates with water: it normalizes to UNII:63M8RYN44N either way, on both NodeNorm
-    # backends, so the two cases had become the same set.
+    # (water). Not PUBCHEM.COMPOUND:10129877 (water O-15): from Babel 2026jul22 on, it
+    # normalizes to UNII:63M8RYN44N with or without conflation, on both NodeNorm backends, so
+    # the two cases would be the same set.
     expected_setids = [
         {
             "curie": ["DOID:3812", "MONDO:0005002", "MONDO:0005003", "RXCUI:1161795", ""],

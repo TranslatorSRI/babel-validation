@@ -138,7 +138,8 @@ strict XPASS there, which is the signal that the two differ.
 A test under "Other tests" needs reading. Which of three things it is decides the change:
 
 - **The data legitimately changed** (a clique gained a description, two concepts stopped being
-  conflated): update what the test pins, and say in a comment what it replaced and why. Check
+  conflated): update what the test pins. Say in a comment why it pins what it does now (a
+  value the obvious choice lacks, say), and in the commit message what it replaced. Check
   the replacement on both NodeNorm backends.
 - **A bug in a service**: a strict xfail with a narrow `raises=` and the issue's URL, on the
   targets that have the bug (`tests/AGENTS.md` has the pattern). No issue yet means drafting one
