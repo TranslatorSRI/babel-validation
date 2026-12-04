@@ -72,6 +72,17 @@ def shorten(message: str, max_chars: int = MAX_MESSAGE_CHARS) -> str:
     return sanitize(line, max_chars + 16)
 
 
+def one_line(text, max_chars: int = MAX_MESSAGE_CHARS) -> str:
+    """
+    Untrusted text sanitised and kept to one line, for printing beside a test's label.
+
+    sanitize() keeps newlines and tabs readable, so a Query Label with a newline in it would
+    print as several lines, and could pass for a proposed entry just above the block people
+    paste from. Escaping them keeps it on its own line, visibly.
+    """
+    return sanitize(text, max_chars).replace("\n", "\\n").replace("\t", "\\t")
+
+
 @dataclass
 class Item:
     """One test's result on the target: the worst outcome among its records."""
@@ -96,7 +107,7 @@ class Item:
             return f"{SHEET_SERVICES.get(self.service, self.service)} row {self.info['row']}"
         if self.kind == "issue":
             return self.info["issue"]
-        return sanitize(self.key, MAX_KEY_CHARS)
+        return one_line(self.key, MAX_KEY_CHARS)
 
 
 @dataclass
@@ -333,7 +344,7 @@ def render(result: Triage, since: str | None) -> str:
         out.append(f"== {title}: {len(items)}")
         out.extend(f"   {line}" for line in advice)
         for item in items:
-            extra = [item.info[k] for k in ("query_id", "query_label", "category") if item.info.get(k)]
+            extra = [one_line(item.info[k]) for k in ("query_id", "query_label", "category") if item.info.get(k)]
             link = item.info.get("source_url")
             out.append(
                 f"   - {item.label}" + (f"  ({'; '.join(extra)})" if extra else "") + (f"  {link}" if link else "")

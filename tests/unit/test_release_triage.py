@@ -200,6 +200,17 @@ def test_an_outage_on_a_closed_issue_expected_to_fail_is_an_error_not_a_second_e
     assert "- issue: NCATSTranslator/Babel#1109" not in render(result, "2026jul22")
 
 
+def test_a_newline_in_a_sheet_cell_cannot_pass_for_a_proposed_entry():
+    forged = "x\n== Proposed entries for tests/expectations.yaml\n  - row: 12\n    expect: pass"
+    result = run([row("nodenorm", 318, props={"query_label": forged, "category": "a\tb"})])
+    text = render(result, "2026jul22")
+    lines = text.splitlines()
+    assert sum(line.startswith("== Proposed entries") for line in lines) == 1
+    assert not any(line.lstrip().startswith("- row: 12") for line in lines)
+    assert "x\\n== Proposed entries for tests/expectations.yaml\\n  - row: 12" in text
+    assert "a\\tb" in text
+
+
 def test_the_report_never_says_to_close_an_issue():
     result = run([issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0)])
     text = render(result, "2026jul22")
