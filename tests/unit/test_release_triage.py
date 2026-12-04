@@ -179,6 +179,27 @@ def test_a_changed_issue_that_has_an_entry_means_delete_the_entry():
     assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
 
 
+def test_an_outage_on_a_closed_issue_expected_to_fail_is_an_error_not_a_second_entry():
+    # Its failing assertions xfail, so the test fails only because the outage after them is
+    # raised. It already has its `expect: fail` entry, and proposing another would make the
+    # loader reject the file for naming the issue twice.
+    result = run(
+        [
+            issue(
+                "NCATSTranslator/Babel#1109",
+                "failed",
+                "ReadTimeout: NameRes did not answer",
+                issue_state="closed",
+                issue_expectation="fail",
+                issue_failing_assertions=1,
+            )
+        ]
+    )
+    assert labels(result.issue_errors) == ["NCATSTranslator/Babel#1109"]
+    assert result.issues_failing_while_closed == [] and result.entries_to_delete == []
+    assert "- issue: NCATSTranslator/Babel#1109" not in render(result, "2026jul22")
+
+
 def test_the_report_never_says_to_close_an_issue():
     result = run([issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0)])
     text = render(result, "2026jul22")

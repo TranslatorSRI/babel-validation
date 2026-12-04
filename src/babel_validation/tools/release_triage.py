@@ -231,7 +231,9 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
                     result.issues_passing_while_open.append(item)
             elif item.outcome == "failed" and has_failing_assertions and expectation == "pass":
                 result.entries_to_delete.append((item, "the entry expects a pass, but an assertion fails"))
-            elif item.outcome == "failed" and has_failing_assertions and state == "closed":
+            elif item.outcome == "failed" and has_failing_assertions and expectation != "fail" and state == "closed":
+                # Not one with an `expect: fail` entry: its failing assertions xfail, so a failure
+                # is an outage or a broken assertion after them, and it already has its entry.
                 result.issues_failing_while_closed.append(item)
             else:
                 result.issue_errors.append(item)
