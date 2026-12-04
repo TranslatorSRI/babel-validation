@@ -64,6 +64,8 @@ addopts = "-n auto"
 # Google Sheet is unmarked, so `pytest -m unit` is the offline subset CI can run on every PR.
 markers = [
     "unit: fast offline tests with no external dependencies",
+    # Set by GoogleSheetTestCases.test_rows(), never by hand: tests/conftest.py fails a test carrying it.
+    "expectation_problem(message): this test's entry in tests/expectations.yaml cannot be applied",
 ]
 
 # Linting and formatting, with NCATSTranslator/Babel's settings so the two repositories format

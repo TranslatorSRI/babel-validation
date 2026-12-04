@@ -20,9 +20,11 @@ from babel_validation.services.service_checks import (
     assert_x_translator,
     get_openapi,
     get_status,
+    nameres_version,
     nodenorm_version,
     openapi_url,
     parse_babel_version,
+    parse_nameres_version,
     require_babel_release,
     truncated_keys_repr,
     truncated_repr,
@@ -388,3 +390,59 @@ class TestNodeNormVersion(FetchesJSON):
     def test_anything_else_fails(self, monkeypatch, version):
         with pytest.raises(AssertionError, match="no NodeNorm release number"):
             self._version(monkeypatch, version)
+
+
+@pytest.mark.parametrize(
+    "nameres_version,expected",
+    [
+        ("v1.6.0", (1, 6, 0)),
+        ("1.6.0", (1, 6, 0)),
+        ("v1.10.0", (1, 10, 0)),
+        ("v1.5.2", (1, 5, 2)),
+        ("v1.7.0-rc1", (1, 7, 0)),
+        ("1.8.0.dev3", (1, 8, 0)),
+        ("v1.7.0+abc123", (1, 7, 0)),
+        ("1.2.3.4", None),
+        ("1.6", None),
+        ("latest", None),
+        ("", None),
+        # An explicit id, or pytest would put all 5000 digits in the test's node ID.
+        pytest.param("1" * 5000 + ".0.0", None, id="overlong-number"),
+        (None, None),
+        (1.7, None),
+    ],
+)
+def test_parse_nameres_version(nameres_version, expected):
+    assert parse_nameres_version(nameres_version) == expected
+
+
+class TestNameResVersion(FetchesJSON):
+    """The Solr-backed NameRes reports its release as nameres_version; a gate needs to read it or fail."""
+
+    def _version(self, monkeypatch, status_json):
+        urls = []
+
+        def fake_get(url, timeout=None):
+            urls.append(url)
+            return FakeResponse(200, status_json)
+
+        monkeypatch.setattr(service_checks.requests, "get", fake_get)
+        version = nameres_version(
+            {"NodeNormURL": "https://nodenorm.example.org/", "NameResURL": "https://example.org/"}
+        )
+        assert urls == ["https://example.org/status"]
+        return version
+
+    def test_a_release_number_is_read_from_the_nameres_status(self, monkeypatch):
+        assert self._version(monkeypatch, {"nameres_version": "v1.7.1"}) == (1, 7, 1)
+
+    @pytest.mark.parametrize("status_json", [{}, {"nameres_version": None}, {"nameres_version": "latest"}])
+    def test_anything_else_fails(self, monkeypatch, status_json):
+        with pytest.raises(AssertionError, match="reports no NameRes release number"):
+            self._version(monkeypatch, status_json)
+
+    def test_the_failure_is_bounded_and_escaped(self, monkeypatch):
+        with pytest.raises(AssertionError) as failure:
+            self._version(monkeypatch, {"nameres_version": "\x1b[31m" + "x" * 100_000})
+        assert "\x1b" not in str(failure.value)
+        assert len(str(failure.value)) < 1000

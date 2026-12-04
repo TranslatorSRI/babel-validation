@@ -134,13 +134,15 @@ it. To fix a branch cut before the rename, run
 
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
-- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()` and `require_babel_release()` for gating a test on a release, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
+- `core/expectations.py` — loads and checks `tests/expectations.yaml` (`load_expectations()`, `Expectations.for_sheet_row()`, `for_issue()`); it only reads the file, and the expectation is applied where it is set: `GoogleSheetTestCases.test_rows()` for rows, `tests/github_issues/test_github_issues.py` for issues
+- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
 - `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/release_triage.py` — sorts one target's `--report-jsonl` outcomes by what to do about them after a Babel release (rows and issues needing an entry in `tests/expectations.yaml`, entries to delete, tests to read) and proposes the entries with `reason: TODO`; `--baseline` lists what changed between two runs. It takes `parse_nodeid`, `classify_record`, `annotate_result`, `is_blocklist` and `sanitize` from `generate_report.py`, so it counts outcomes as the dashboard does, escapes everything it prints and never describes a blocklist test
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
@@ -170,6 +172,29 @@ Google Sheet. Its ID comes from the `BABEL_VALIDATION_SHEET_ID` environment vari
 locally, a repository secret in Actions) and is deliberately not checked in.
 `src/babel_validation/sources/google_sheets/google_sheet_test_cases.py` fetches and parses
 the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`. A failing row's report gets a "Google Sheet row" section with its category, source and query (`pytest_runtest_makereport` in `conftest.py`, from the properties the test records; like any report section, it is printed only under the default `--show-capture=all`); the ID deliberately stays the row number, since the dashboard's history is keyed on it. Most rows cite their Source URL under the old `TranslatorSRI/{Babel,NodeNormalization,NameResolution}` names, which aren't in the `Repositories` allowlist, so `TestRow.from_data_row` rewrites them to `NCATSTranslator` (`current_source_url()` in `core/testrow.py`); GitHub redirects the result, including to issues since transferred to Babel.
+
+**Expectations overlay:** `tests/expectations.yaml` records where a test case is expected to do
+something other than what its own source says: a sheet row whose cell says "expected to pass"
+but which fails on `ci`, an open issue whose BabelTests all pass but which is held open, a
+closed issue whose fix is not in the Babel release `ci` serves. Each entry has `expect: pass`
+or `expect: fail`, a `reason` and the Babel release it was recorded `since`, and applies on
+every target; `ci` is the reference, so the file is kept such that a run against `ci` is clear
+and other targets show where they differ. **After a new Babel release, follow
+`docs/release-triage.md`** rather than editing the sheet or the issues; `docs/test-data/README.md`
+says why expectations live here. Three rules keep the file from hiding anything:
+
+- **An entry that cannot be applied fails its test; it is never skipped.** A sheet entry carries
+  the row's Query ID, Query Label or Preferred ID, because rows are numbered by position; an
+  entry that does not match its row, or that says what the sheet or the issue's state already
+  says, fails that test with a message naming the entry. For a sheet row this is the
+  `expectation_problem` marker plus an autouse fixture in `tests/conftest.py`, and the row gets
+  no xfail mark alongside it: a strict xfail would absorb the fixture's failure.
+- **An entry that names nothing fails a live test**:
+  `test_sheet_expectations_name_rows_with_tests` in `tests/test_environment/test_env.py` and
+  `test_issue_expectations_name_collected_issues` in `tests/github_issues/test_github_issues.py`.
+- **Never close an issue because its BabelTests pass**, and never add an entry without a
+  researched reason (the loader rejects `reason: TODO`). An `expect: pass` entry on an open
+  issue is the record that it is waiting to be verified and closed, which is separate work.
 
 **Category filtering:** Google Sheet rows have a Category column. The `test_category` fixture (from conftest.py) returns a callable that tests use to `pytest.skip()` rows not matching `--category`/`--category-exclude` filters.
 
@@ -336,11 +361,14 @@ issue, so they stay here:
   `'1e-06'` and the validator reports `'1e-06' is not of type 'number'` against JSON that is
   perfectly valid. The spurious error is also first, so it masks the real one further down the
   document.
-- **`pytest tests/github_issues` is expected to be red, and that is the tool working.** An open
-  issue whose assertions all pass is a strict XPASS, meaning it looks closeable; a closed issue
-  with failing assertions means it looks like it should be reopened. Those results are findings
-  about Babel, not defects in this repo — do not "fix" them by editing the assertions. Only a
-  hard ERROR (an unknown assertion name, a rejected issue body) is a problem here.
+- **A red `pytest tests/github_issues` is a finding about Babel, not a defect in this repo.**
+  An open issue whose assertions all pass is a strict XPASS, meaning it looks closeable; a
+  closed issue with failing assertions means its fix is not deployed or the bug is back. Do
+  not "fix" either by editing the assertions, and do not close the issue: record it in
+  `tests/expectations.yaml` with a reason (`docs/release-triage.md`), which is how a run
+  against `ci` is kept clear. On other targets such results are expected, since entries are
+  written for `ci`. Only a hard ERROR (an unknown assertion name, a rejected issue body, an
+  entry that repeats the issue's state) is a problem here.
 - When checking that a new test really fails without its fix, **clear `__pycache__` between runs**.
   A same-length edit (`%r` for `%s`, say) leaves the source's size unchanged, and if the mtime lands
   in the same granularity the `.pyc` is not invalidated — so the mutation appears to pass a test
