@@ -163,6 +163,26 @@ is gitignored. The comment at the top of
 [`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
 do and do not mean.
 
+#### Can a model draft the assertion from the report?
+
+`draft_assertions` takes those report-and-assertion pairs, gives each report to a language model
+through Claude Code (`claude -p`, with every tool turned off, so it cannot query NodeNorm or
+NameRes), and compares the draft with the assertions the issue carries today: whether it parses,
+which claims and CURIEs it shares, and which CURIEs it took from somewhere other than the report.
+
+```shell
+$ uv run python -m babel_validation.tools.draft_assertions \
+    --authors data/assertion-authors/assertion-authors.json \
+    --out data/draft-assertions/draft-assertions.json --model claude-opus-5-5
+```
+
+It needs Claude Code installed and signed in, and prints a summary of the counts. The counts
+are exact matches only: a draft can say the same thing with an equivalent identifier, or be right
+where the hand-written assertion is wrong, so read the pairs where the two disagree before
+reporting a score. The comment at the top of
+[`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the
+comparison does not show.
+
 ## Use as a library
 
 Other repositories can install `babel_validation` to run the BabelTest assertions written in
