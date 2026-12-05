@@ -6,6 +6,7 @@ tracker the tool is used with is private, and this repository is not.
 
 import json
 import multiprocessing
+import re
 import subprocess
 
 import pytest
@@ -22,6 +23,7 @@ from babel_validation.tools.feedback_triage import (
     next_unclaimed,
     parse_config,
     render_index,
+    to_waiting,
 )
 
 pytestmark = pytest.mark.unit
@@ -30,8 +32,11 @@ COMPONENTS = {"example/widgets": "example/widgets", "old-org/widgets": "example/
 ME = "maintainer"
 
 
-def comment(login, when, body="ok"):
-    return {"author": {"login": login}, "createdAt": when, "body": body}
+def comment(login, when, body="ok", number=7):
+    # A comment's link carries its id; one made from its time is unique enough here.
+    comment_id = re.sub(r"\D", "", when)
+    url = f"https://github.com/example/reports/issues/{number}#issuecomment-{comment_id}"
+    return {"author": {"login": login}, "createdAt": when, "body": body, "url": url}
 
 
 def issue(number=7, comments=(), body="It is broken", updated="2026-01-05T00:00:00Z"):
@@ -110,10 +115,162 @@ class TestClassify:
         assert self.classify(issue(comments=[comment(ME, "2026-01-02T00:00:00Z")]))["state"] == "answered-no-link"
 
 
+THANKS = "Sounds good, thank you! Please keep me posted when it is ready to retest."
+
+
+class TestWaiting:
+    """How a waiting entry (seen_through, waiting_for) changes what a report's comments mean."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [THANKS, "Thanks!", "ok, will retest after the next release"],
+    )
+    def test_an_acknowledgement(self, body):
+        assert feedback_triage.is_acknowledgement(body)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "",
+            "Thanks! When will it be deployed?",
+            "Thanks. Still broken: https://ui.example.org/results?q=1",
+            "Thanks. CHEBI:1234 has the same problem.",
+            "Thanks ![screenshot](x.png)",
+            "Thanks <img src=x>",
+            "Thanks\n```\nsome output\n```",
+            "Thanks. " + "There is more to say about this. " * 15,
+        ],
+        ids=["empty", "question", "link", "curie", "image", "img-tag", "code", "long"],
+    )
+    def test_not_an_acknowledgement(self, body):
+        assert not feedback_triage.is_acknowledgement(body)
+
+    def classify(self, comments, **waiting):
+        an_issue = issue(comments=[comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12"), *comments])
+        return classify(
+            an_issue,
+            me=ME,
+            components=COMPONENTS,
+            linked={"example/widgets#12": {"state": "open"}},
+            agent_markers=[],
+            **waiting,
+        )
+
+    def test_while_waiting_for_a_fix_an_acknowledgement_is_noted_but_is_not_a_follow_up(self):
+        result = self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)], waiting_for="fix")
+        assert (result["state"], result["others_since_me"], result["acknowledgements"]) == ("waiting", 0, 1)
+
+    def test_while_waiting_for_a_fix_anything_more_is_a_follow_up(self):
+        result = self.classify(
+            [comment("reporter", "2026-01-03T00:00:00Z", "Thanks. Is CHEBI:1234 the same?")], waiting_for="fix"
+        )
+        assert (result["state"], result["others_since_me"]) == ("follow-up", 1)
+
+    def test_while_waiting_for_detail_even_an_acknowledgement_is_a_follow_up(self):
+        result = self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)], waiting_for="detail")
+        assert result["state"] == "follow-up"
+
+    def test_without_a_waiting_entry_an_acknowledgement_is_a_follow_up(self):
+        assert self.classify([comment("reporter", "2026-01-03T00:00:00Z", THANKS)])["state"] == "follow-up"
+
+    def test_comments_already_read_are_not_a_follow_up_but_later_ones_are(self):
+        comments = [comment("colleague", "2026-01-03T00:00:00Z", "Long discussion with a link https://x.org")]
+        read = self.classify(comments, seen_through="2026-01-03T00:00:00Z", waiting_for="fix")
+        assert read["state"] == "waiting"
+        later = comments + [comment("reporter", "2026-01-04T00:00:00Z", "Retested: https://x.org/2")]
+        assert self.classify(later, seen_through="2026-01-03T00:00:00Z", waiting_for="fix")["state"] == "follow-up"
+
+    def test_waiting_for_detail_without_a_link_is_waiting_not_answered_no_link(self):
+        an_issue = issue(comments=[comment(ME, "2026-01-02T00:00:00Z", "Which identifier was it?")])
+        result = classify(an_issue, me=ME, components=COMPONENTS, linked={}, agent_markers=[], waiting_for="detail")
+        assert result["state"] == "waiting"
+
+    def waiting_entry(self, **changes):
+        entry = {
+            "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
+            "title": "Report 7",
+            "state": "waiting",
+            "waiting_for": "fix",
+            "posted": "https://github.com/example/reports/issues/7#issuecomment-99",
+            "posted_at": "2026-01-02T00:00:00Z",
+            "seen_through": "2026-01-03T00:00:00Z",
+        }
+        entry.update(changes)
+        return entry
+
+    def write(self, tmp_path, entry, folder="queue/waiting"):
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        path = tmp_path / folder / f"{entry['feedback']}.yaml"
+        path.write_text(yaml.safe_dump(entry))
+        return path
+
+    def test_loads_a_waiting_entry_without_a_verdict_or_a_reply(self, tmp_path):
+        entry = load_entry(self.write(tmp_path, self.waiting_entry()), upstream="example/reports")
+        assert entry["waiting_for"] == "fix"
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"state": "drafted"}, "state must be 'waiting'"),
+            ({"waiting_for": "godot"}, "waiting_for"),
+            ({"posted": "https://github.com/example/reports/issues/8#issuecomment-99"}, "posted"),
+            ({"posted": "https://github.com/example/reports/issues/7"}, "posted"),
+            ({"seen_through": "later"}, "seen_through"),
+            ({"verdict": "babel"}, "seen"),
+        ],
+    )
+    def test_rejects_a_waiting_entry_that_cannot_be_trusted(self, tmp_path, changes, message):
+        with pytest.raises(ValueError, match=message):
+            load_entry(self.write(tmp_path, self.waiting_entry(**changes)), upstream="example/reports")
+
+    def test_a_queue_entry_may_say_what_it_will_wait_for_but_not_that_it_was_posted(self, tmp_path):
+        entries = TestEntries()
+        path = entries.write(tmp_path, entries.drafted(waiting_for="detail"))
+        assert load_entry(path)["waiting_for"] == "detail"
+        path = entries.write(tmp_path, entries.drafted(posted_at="2026-01-02T00:00:00Z"))
+        with pytest.raises(ValueError, match="only an entry in queue/waiting"):
+            load_entry(path)
+        with pytest.raises(ValueError, match="state must be 'claimed' or 'drafted'"):
+            load_entry(self.write(tmp_path, self.waiting_entry(), folder="queue"))
+
+    def test_a_waiting_entry_keeps_its_follow_ups_and_hands_them_to_the_next_claim(self, tmp_path):
+        follow_ups = {"actions": [TestEntries.ACTION], "next": "Say it is fixed once #12 is deployed."}
+        entries = TestEntries()
+        path = entries.write(tmp_path, entries.drafted(**follow_ups))
+        answer = {
+            "url": "https://github.com/example/reports/issues/7#issuecomment-99",
+            "createdAt": "2026-01-07T00:00:00Z",
+        }
+        waiting = to_waiting(tmp_path, path, load_entry(path), answer, seen_through="2026-01-07T00:00:00Z", refs=[])
+        assert {key: load_entry(waiting, upstream="example/reports")[key] for key in follow_ups} == follow_ups
+        claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-08T00:00:00Z", upstream="example/reports")
+        restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert {key: restored[key] for key in follow_ups} == follow_ups
+
+    def test_a_claim_starts_from_the_waiting_entry_without_its_posted_answer(self, tmp_path):
+        entry = self.waiting_entry(
+            verdict="babel", summary="Two that should be one.", seen="2026-01-01T12:00:00Z", curies=["EXAMPLE:1"]
+        )
+        self.write(tmp_path, entry)
+        (tmp_path / "queue" / "waiting" / "7.reply.md").write_text("Last round's reply, now posted.\n")
+        claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-05T00:00:00Z", upstream="example/reports")
+        restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert (restored["state"], restored["owner"], restored["verdict"]) == ("claimed", "two@desktop", "babel")
+        assert restored["waiting_for"] == "fix" and restored["curies"] == ["EXAMPLE:1"]
+        # Left in, 'seen' would make the answer already posted count as this draft's.
+        assert not {"seen", "posted", "posted_at", "seen_through"} & set(restored)
+        assert not (tmp_path / "queue" / "waiting" / "7.yaml").exists()
+        # Restored, the posted reply would pass as this round's draft unchanged.
+        assert not (tmp_path / "queue" / "7.reply.md").exists()
+        assert not (tmp_path / "queue" / "waiting" / "7.reply.md").exists()
+
+
 class TestEntries:
     def drafted(self, **changes):
         entry = {
             "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
             "title": "Report 7",
             "state": "drafted",
             "owner": "wt@laptop",
@@ -123,6 +280,8 @@ class TestEntries:
             "summary": "Two identifiers that should be one.",
         }
         entry.update(changes)
+        if "url" not in changes:
+            entry["url"] = f"https://github.com/example/reports/issues/{entry['feedback']}"
         return entry
 
     def write(self, tmp_path, entry, number=7, reply="Thanks, tracked.\n"):
@@ -150,6 +309,90 @@ class TestEntries:
         with pytest.raises(ValueError, match=message):
             load_entry(self.write(tmp_path, self.drafted(**changes)))
 
+    @pytest.mark.parametrize(
+        "url",
+        [None, "https://github.com/example/reports/issues/8", "https://example.org/example/reports/issues/7"],
+        ids=["missing", "another-report", "another-site"],
+    )
+    def test_an_entry_without_its_reports_url_is_refused(self, tmp_path, url):
+        entry = self.drafted(url=url)
+        if url is None:
+            del entry["url"]
+        with pytest.raises(ValueError, match="url"):
+            load_entry(self.write(tmp_path, entry))
+
+    def test_knowing_the_tracker_it_names_the_url_to_write(self, tmp_path):
+        path = self.write(tmp_path, self.drafted(url="https://github.com/elsewhere/reports/issues/7"))
+        with pytest.raises(ValueError, match=re.escape("url: https://github.com/example/reports/issues/7")):
+            load_entry(path, upstream="example/reports")
+
+    def test_an_issue_row_carries_its_url(self, tmp_path):
+        url = "https://github.com/example/widgets/issues/12"
+        row = {"issue": "example/widgets#12", "url": url, "filed_by": "existing"}
+        assert load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))["babel_issues"][0]["url"] == url
+
+    @pytest.mark.parametrize(
+        "url",
+        [None, "https://github.com/example/widgets/issues/13", "https://example.org/example/widgets/issues/12"],
+        ids=["missing", "another-issue", "another-site"],
+    )
+    def test_an_issue_row_without_its_own_url_is_refused_and_told_the_right_one(self, tmp_path, url):
+        # The url is there to be clicked, so one that leads anywhere but the issue is worse than none.
+        row = {"issue": "example/widgets#12", "filed_by": "existing", **({"url": url} if url else {})}
+        with pytest.raises(ValueError, match=re.escape("url: https://github.com/example/widgets/issues/12")):
+            load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))
+
+    ACTION = {
+        "date": "2026-01-06",
+        "did": "Commented upstream that the next release merges the two.",
+        "links": ["https://github.com/example/model/issues/3#issuecomment-5"],
+    }
+
+    def test_an_entry_logs_its_follow_ups_and_what_is_left(self, tmp_path):
+        path = self.write(tmp_path, self.drafted())
+        # Written by hand, as a session writes it, rather than by yaml.safe_dump, which quotes
+        # whatever YAML would read as something else (an `on:` key, for one, reads as true).
+        link = self.ACTION["links"][0]
+        path.write_text(
+            path.read_text()
+            + f"actions:\n- date: 2026-01-06\n  did: {self.ACTION['did']}\n  links:\n  - {link}\n"
+            + "next: Redraft the reply once #12 merges.\n"
+        )
+        entry = load_entry(path)
+        assert entry["actions"] == [self.ACTION] and entry["next"].startswith("Redraft")
+
+    @pytest.mark.parametrize(
+        "action, message",
+        [
+            ({"links": []}, "links"),
+            ({"links": ["http://github.com/example/model/issues/3"]}, "links"),
+            ({"links": "https://github.com/example/model/issues/3"}, "links"),
+            ({"date": "last week"}, "date must be a day"),
+            ({"date": "2026-01-06T10:00:00Z"}, "date must be a day"),
+            ({"did": "TODO"}, "did"),
+            ({"by": "me"}, "nothing else"),
+        ],
+    )
+    def test_an_action_that_cannot_be_followed_is_refused(self, tmp_path, action, message):
+        with pytest.raises(ValueError, match=message):
+            load_entry(self.write(tmp_path, self.drafted(actions=[{**self.ACTION, **action}])))
+
+    def test_an_action_without_links_is_refused(self, tmp_path):
+        action = {key: value for key, value in self.ACTION.items() if key != "links"}
+        with pytest.raises(ValueError, match="needs 'date', 'did' and 'links'"):
+            load_entry(self.write(tmp_path, self.drafted(actions=[action])))
+
+    @pytest.mark.parametrize("value", ["", ["Redraft."]])
+    def test_next_is_text(self, tmp_path, value):
+        with pytest.raises(ValueError, match="next"):
+            load_entry(self.write(tmp_path, self.drafted(next=value)))
+
+    def test_a_claimed_entry_is_checked_too(self, tmp_path):
+        claimed = {key: value for key, value in self.drafted().items() if key not in ("seen", "verdict", "summary")}
+        claimed.update(state="claimed", actions=[{**self.ACTION, "links": []}])
+        with pytest.raises(ValueError, match="links"):
+            load_entry(self.write(tmp_path, claimed, reply=None))
+
     def test_a_drafted_entry_needs_its_reply_file(self, tmp_path):
         with pytest.raises(ValueError, match="reply"):
             load_entry(self.write(tmp_path, self.drafted(), reply=None))
@@ -161,6 +404,7 @@ class TestEntries:
     def test_a_claim_needs_nothing_else(self, tmp_path):
         claimed = {
             "feedback": 7,
+            "url": "https://github.com/example/reports/issues/7",
             "title": "Report 7",
             "state": "claimed",
             "owner": "a",
@@ -194,16 +438,31 @@ class TestEntries:
 
 
 class TestClaims:
+    def test_a_claim_links_its_report(self, tmp_path):
+        claim(tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        entry = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert list(entry)[:2] == ["feedback", "url"]
+        assert entry["url"] == "https://github.com/example/reports/issues/7"
+
     def test_a_claim_is_exclusive(self, tmp_path):
-        first = claim(tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        first = claim(
+            tmp_path, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports"
+        )
         assert first is None
-        assert claim(tmp_path, 7, "Report 7", owner="two@laptop", now="2026-01-04T00:01:00Z") == "one@laptop"
+        assert (
+            claim(tmp_path, 7, "Report 7", owner="two@laptop", now="2026-01-04T00:01:00Z", upstream="example/reports")
+            == "one@laptop"
+        )
         assert yaml.safe_load((tmp_path / "queue" / "7.yaml").read_text())["owner"] == "one@laptop"
 
     def test_two_processes_claiming_at_once_get_one_winner(self, tmp_path):
         with multiprocessing.get_context("spawn").Pool(6) as pool:
             results = pool.starmap(
-                claim, [(tmp_path, 7, "Report 7", f"session{i}@laptop", "2026-01-04T00:00:00Z") for i in range(6)]
+                claim,
+                [
+                    (tmp_path, 7, "Report 7", f"session{i}@laptop", "2026-01-04T00:00:00Z", "example/reports")
+                    for i in range(6)
+                ],
             )
         assert results.count(None) == 1
 
@@ -216,10 +475,18 @@ class TestClaims:
 
     def test_next_prefers_reports_nobody_has_answered_and_skips_claimed_ones(self, tmp_path):
         assert next_unclaimed(self.rows(), tmp_path)["number"] == 2
-        claim(tmp_path, 2, "b", owner="one@laptop", now="2026-01-04T00:00:00Z")
+        claim(tmp_path, 2, "b", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         assert next_unclaimed(self.rows(), tmp_path)["number"] == 1
         assert next_unclaimed(self.rows(), tmp_path, state="waiting")["number"] == 3
         assert next_unclaimed(self.rows(), tmp_path, state="all-linked-closed") is None
+
+    def test_next_hands_out_released_work_before_new_reports(self, tmp_path):
+        # Someone handed the released report over on purpose, and its earlier work is waiting.
+        released = tmp_path / "queue" / "released"
+        released.mkdir(parents=True)
+        (released / "3.yaml").write_text("feedback: 3\n")
+        assert next_unclaimed(self.rows(), tmp_path)["number"] == 3
+        assert next_unclaimed(self.rows(), tmp_path, state="unanswered")["number"] == 2
 
 
 class TestConfig:
@@ -285,6 +552,22 @@ class TestTriageDirectory:
         assert feedback_triage.find_triage_dir(str(tmp_path / "arg"), cwd=tmp_path) == tmp_path / "arg"
 
 
+class TestTargetsIni:
+    def test_defaults_to_this_checkouts_copy_wherever_it_runs_from(self, tmp_path, monkeypatch):
+        # A session in another repository (Babel) runs the tool with `uv run --project`, from its
+        # own directory, where tests/targets.ini is not this repository's.
+        monkeypatch.chdir(tmp_path)
+        found = feedback_triage.targets_ini_path(None)
+        assert found.is_file() and found.parts[-2:] == ("tests", "targets.ini")
+        assert feedback_triage.targets_ini_path(tmp_path / "mine.ini") == tmp_path / "mine.ini"
+
+    def test_without_a_checkout_it_asks_for_the_flag_rather_than_guessing(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(feedback_triage, "CHECKOUT_TARGETS_INI", tmp_path / "missing.ini")
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(ValueError, match="--targets-ini"):
+            feedback_triage.targets_ini_path(None)
+
+
 class TestTriageClone:
     """The tool's own Git operations, against a throwaway clone and a bare remote."""
 
@@ -318,6 +601,51 @@ class TestTriageClone:
         with pytest.raises(RuntimeError):
             feedback_triage.commit_and_push(clone, "First")
 
+    def second_clone(self, clone, tmp_path):
+        """Another clone of the same remote, as on a second computer (or a second clone on this one)."""
+        other = tmp_path / "other"
+        subprocess.run(["git", "clone", "-q", str(clone.parent / "remote.git"), str(other)], check=True)
+        for key, value in [("user.name", "u"), ("user.email", "u@example.org"), ("commit.gpgsign", "false")]:
+            subprocess.run(["git", "-C", str(other), "config", key, value], check=True)
+        return other
+
+    def test_two_clones_claiming_one_report_leave_the_loser_usable_not_mid_rebase(self, clone, tmp_path):
+        # A claim is exclusive only within one clone: the file lock lives in its .git. Two clones
+        # that claim the same report both commit queue/7.yaml, and the second one's pull conflicts.
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        for each in (clone, other):
+            (each / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        claim(other, 7, "Report 7", owner="two@desktop", now="2026-01-04T00:00:01Z", upstream="example/reports")
+        assert feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "one@laptop"]) == 0
+        winner = self.remote_head(clone)
+
+        with pytest.raises(RuntimeError, match=r"queue/7\.yaml") as error:
+            feedback_triage.commit_and_push(other, "Claim #7 for two@desktop")
+        assert "not pushed" in str(error.value) and "Claim #7 for two@desktop" in str(error.value)
+
+        def git(*arguments):
+            return subprocess.run(["git", "-C", str(other), *arguments], capture_output=True, text=True).stdout
+
+        for state in ("rebase-merge", "rebase-apply"):
+            assert not (other / git("rev-parse", "--git-path", state).strip()).exists()
+        assert git("status", "--porcelain") == ""
+        assert git("log", "-1", "--format=%s").strip() == "Claim #7 for two@desktop"
+        assert self.remote_head(clone) == winner
+        # Every later command meets the same conflict and says so, rather than failing on a rebase
+        # that is still in progress.
+        with pytest.raises(RuntimeError, match=r"queue/7\.yaml"):
+            feedback_triage.pull(other)
+
+    def test_a_pull_that_fails_without_a_rebase_keeps_its_own_message(self, clone):
+        feedback_triage.commit_and_push(clone, "First")
+        subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)
+        with pytest.raises(RuntimeError, match="git ls-remote"):
+            feedback_triage.pull(clone)
+
     def test_claiming_from_the_command_line_commits_the_claim_and_refuses_a_second(self, clone, capsys):
         rows = [
             {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
@@ -331,6 +659,29 @@ class TestTriageClone:
         with pytest.raises(SystemExit, match="not in the last survey"):
             feedback_triage.main(["--dir", str(clone), "claim", "8", "--owner", "two@laptop"])
 
+    def group_rows(self):
+        return [
+            {"number": n, "title": f"Report {n}", "url": "u", "state": "unanswered", "refs": [], "group": group}
+            for n, group in [(9, 7), (8, 7), (7, 7), (6, None)]
+        ]
+
+    def test_next_claims_a_whole_group_from_the_command_line(self, clone, capsys):
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        claim(clone, 8, "Report 8", owner="other@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        assert feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"]) == 0
+        output = capsys.readouterr().out
+        assert "Claimed #9, #7 for one@laptop" in output
+        assert "Same group, claimed by other@laptop: #8" in output
+        assert load_entry(clone / "queue" / "7.yaml")["owner"] == "one@laptop"
+        assert not (clone / "queue" / "6.yaml").exists()
+
+    def test_claim_takes_one_report_and_says_who_has_the_rest_of_its_group(self, clone, capsys):
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        assert feedback_triage.main(["--dir", str(clone), "claim", "9", "--owner", "one@laptop"]) == 0
+        output = capsys.readouterr().out
+        assert "Claimed #9 for one@laptop" in output and "Same group, unclaimed: #7" in output
+        assert not (clone / "queue" / "7.yaml").exists()
+
     def test_next_stops_at_the_review_cap(self, clone):
         (clone / "config.yaml").write_text(self.CONFIG + "drafted_cap: 1\n")
         rows = [
@@ -341,7 +692,7 @@ class TestTriageClone:
         with pytest.raises(SystemExit, match="waiting for review"):
             feedback_triage.main(["--dir", str(clone), "next", "--owner", "one@laptop"])
 
-    def test_survey_removes_a_posted_entry_and_keeps_a_stale_one(self, clone, monkeypatch):
+    def test_survey_moves_a_posted_entry_to_waiting_and_keeps_a_stale_one(self, clone, monkeypatch):
         entries = TestEntries()
         entries.write(clone, entries.drafted(feedback=7), number=7)
         entries.write(clone, entries.drafted(feedback=8, title="Report 8"), number=8)
@@ -357,11 +708,21 @@ class TestTriageClone:
         assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
         assert (clone / "queue" / "8.yaml").exists()
         assert messages == [
-            "#7: reply posted, entry removed",
+            "#7: reply posted, entry moved to queue/waiting/",
             "#8: stale; read the report again before using this entry",
         ]
+        waiting = load_entry(clone / "queue" / "waiting" / "7.yaml", upstream="example/reports")
+        assert waiting["verdict"] == "babel" and waiting["summary"] == "Two identifiers that should be one."
+        assert (waiting["state"], waiting["waiting_for"]) == ("waiting", "fix")
+        assert waiting["posted"] == "https://github.com/example/reports/issues/7#issuecomment-20260106000000"
+        assert waiting["posted_at"] == waiting["seen_through"] == "2026-01-06T00:00:00Z"
+        # The draft stays beside the entry, to be compared with the answer as posted (#226).
+        assert sorted(p.name for p in (clone / "queue" / "waiting").iterdir()) == ["7.reply.md", "7.yaml"]
         assert {row["number"]: row["state"] for row in rows} == {7: "waiting", 8: "unanswered"}
-        assert "stale" in (clone / "README.md").read_text() and "## waiting (1)" in (clone / "survey.md").read_text()
+        readme = (clone / "README.md").read_text()
+        assert "stale" in readme and "## Answered, and waiting" in readme and "queue/waiting/7.yaml" in readme
+        assert "[draft](queue/waiting/7.reply.md)" in readme
+        assert "## waiting (1)" in (clone / "survey.md").read_text()
 
 
 class FakeNodeNorm:
@@ -397,3 +758,371 @@ class TestCheck:
         statuses = {test: status for _target, test, status, _message in rows}
         assert statuses["Needed"] == "fail"
         assert statuses["NoSuchAssertion('EXAMPLE:1')"] == "unknown assertion"
+
+
+class TestGroups:
+    def test_finds_curies_and_obo_purls_in_a_report_and_little_else(self):
+        text = (
+            "CHEBI:131167 is not with UMLS:C3272847. See http://purl.obolibrary.org/obo/MONDO_0031219 "
+            "and (PUBCHEM.COMPOUND:11552706). NOTE:this biolink:Disease width:100 at 10:45, https://example.org:8080/x"
+        )
+        assert feedback_triage.report_curies(text) == [
+            "CHEBI:131167",
+            "MONDO:0031219",
+            "PUBCHEM.COMPOUND:11552706",
+            "UMLS:C3272847",
+        ]
+
+    def test_a_long_run_of_letters_is_fast(self):
+        assert feedback_triage.report_curies("a" * 200_000 + " CHEBI:1") == ["CHEBI:1"]
+
+    def test_reports_sharing_an_identifier_or_a_linked_issue_form_a_group(self):
+        rows = [
+            {"number": 5, "curies": ["C:3"], "refs": []},
+            {"number": 4, "curies": [], "refs": ["example/widgets#1"]},
+            {"number": 3, "curies": ["B:2"], "refs": ["example/widgets#1"]},
+            {"number": 2, "curies": ["A:1", "B:2"], "refs": []},
+            {"number": 1, "curies": ["A:1"], "refs": []},
+        ]
+        feedback_triage.group_reports(rows)
+        assert {row["number"]: row["group"] for row in rows} == {1: 1, 2: 1, 3: 1, 4: 1, 5: None}
+        assert rows[0]["group_shares"] == [] and rows[4]["group_shares"] == ["A:1"]
+
+    def test_next_claims_the_whole_group(self, tmp_path):
+        rows = [
+            {"number": 9, "state": "unanswered", "title": "i", "group": 7},
+            {"number": 8, "state": "waiting", "title": "h", "group": 7},
+            {"number": 7, "state": "unanswered", "title": "g", "group": 7},
+            {"number": 6, "state": "unanswered", "title": "f", "group": None},
+        ]
+        claim(tmp_path, 8, "h", owner="other@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        first = next_unclaimed(rows, tmp_path)
+        assert first["number"] == 9
+        mates = feedback_triage.group_mates(rows, first, tmp_path)
+        assert [(row["number"], holder) for row, holder in mates] == [(7, None), (8, "other@laptop")]
+
+
+ISSUE_BODY = (
+    "EXAMPLE:1 and EXAMPLE:2 are one drug in two cliques.\n\n"
+    "https://translatorsri.github.io/babel-explorer/nodenorm/#curie=EXAMPLE%3A1&target=ci\n\n"
+    "Also reported at https://github.com/example/reports/issues/7\n\n"
+    "```yaml\nbabel_tests:\n  ResolvesWithType:\n    - ['biolink:Drug', 'EXAMPLE:1', 'EXAMPLE:2']\n```\n"
+)
+
+
+class TestIssueDrafts:
+    def report(self):
+        return issue(
+            7,
+            body="I searched for the drug and the list showed two entries which is really confusing to me\nhttps://ui.example.org/results?q=abc",
+            comments=[comment("colleague", "2026-01-02T00:00:00Z", "same here")],
+        )
+
+    def problems(self, body, title="Identifiers should be merged"):
+        return feedback_triage.issue_problems(
+            title, body, report=self.report(), upstream="example/reports", me=ME, forbidden=[r"ui\.example\.org"]
+        )
+
+    def test_a_complete_draft_has_no_problems(self):
+        assert self.problems(ISSUE_BODY) == []
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            (lambda b: b.replace("example/reports/issues/7", "example/reports/issues/8"), "link to the report"),
+            (lambda b: b.replace("translatorsri.github.io/babel-explorer", "example.org"), "Babel Explorer link"),
+            (lambda b: b.replace("babel_tests", "tests"), "no BabelTests"),
+            (lambda b: b + "\nAs reporter said.", "names 'reporter'"),
+            (lambda b: b + "\nSee https://ui.example.org/results?q=abc", "ui\\\\.example\\\\.org"),
+            (
+                lambda b: (
+                    b + "\n> I searched for the drug and the list showed two entries which is really confusing to me"
+                ),
+                "quotes the report",
+            ),
+            (lambda b: b + "\n*Filed by x, without human review.*", "notice"),
+        ],
+    )
+    def test_what_a_draft_may_not_be_filed_with(self, change, message):
+        problems = self.problems(change(ISSUE_BODY))
+        assert len(problems) == 1 and re.search(message, problems[0]), problems
+
+    def test_the_curies_a_draft_tests(self):
+        assert feedback_triage.draft_curies(ISSUE_BODY) == ["EXAMPLE:1", "EXAMPLE:2"]
+
+    def test_another_entry_about_the_same_identifier_is_an_overlap(self):
+        mine = {"feedback": 7, "curies": ["EXAMPLE:1"]}
+        other = {"feedback": 9, "curies": ["EXAMPLE:2", "OTHER:5"], "babel_issues": [{"issue": "example/widgets#3"}]}
+        unrelated = {"feedback": 10, "curies": ["OTHER:5"]}
+        overlaps = feedback_triage.overlapping_entries(["EXAMPLE:1", "EXAMPLE:2"], [mine, other, unrelated], 7)
+        assert len(overlaps) == 1 and "queue/9.yaml" in overlaps[0] and "example/widgets#3" in overlaps[0]
+
+
+class TestFileIssue(TestTriageClone):
+    CONFIG = TestTriageClone.CONFIG + "file_unasked: [example/widgets]\nforbidden_in_issues: ['ui\\.example\\.org']\n"
+    TABLE = {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:SmallMolecule"]}}
+
+    @pytest.fixture
+    def filing(self, clone, monkeypatch):
+        """A clone with report 7 claimed, and GitHub replaced by a recorder."""
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        created = []
+
+        def create_issue(repository, title, body, labels):
+            created.append({"repository": repository, "title": title, "body": body, "labels": labels})
+            return {"number": 40 + len(created), "id": 1000 + len(created)}
+
+        monkeypatch.setattr(feedback_triage, "create_issue", create_issue)
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: TestIssueDrafts().report())
+        monkeypatch.setattr(feedback_triage, "existing_issues", lambda repository, curies: [])
+        monkeypatch.setattr(
+            feedback_triage, "add_sub_issue", lambda repository, parent, issue_id: created.append(parent)
+        )
+        return clone, created
+
+    def file(self, clone, table=None, **changes):
+        arguments = {
+            "number": 7,
+            "repository": "example/widgets",
+            "title": "Identifiers should be merged",
+            "body": ISSUE_BODY,
+            "agent": "a test agent",
+            "services": {"ci": (FakeNodeNorm(self.TABLE if table is None else table), None)},
+        }
+        arguments.update(changes)
+        return feedback_triage.file_issue(clone, parse_config(self.CONFIG), **arguments)
+
+    def test_files_the_issue_with_the_notice_last_and_records_it_in_the_entry(self, filing):
+        clone, created = filing
+        assert self.file(clone, parent=30, labels=["bug"]) == "example/widgets#41"
+        assert created[0]["labels"] == ["bug"] and created[1] == 30
+        assert (
+            created[0]["body"]
+            .rstrip()
+            .endswith(
+                "*Filed by a test agent from the report linked above, without human review. "
+                "Delete this notice once a maintainer has checked the issue.*"
+            )
+        )
+        entry = load_entry(clone / "queue" / "7.yaml")
+        assert entry["babel_issues"] == [
+            {
+                "issue": "example/widgets#41",
+                "url": "https://github.com/example/widgets/issues/41",
+                "filed_by": "agent",
+                "note": "Sub-issue of example/widgets#30.",
+            }
+        ]
+        assert entry["curies"] == ["EXAMPLE:1", "EXAMPLE:2"]
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"number": 8}, "claim it first"),
+            ({"repository": "example/elsewhere"}, "ask first"),
+            ({"body": ISSUE_BODY.replace("example/reports/issues/7", "x")}, "link to the report"),
+            (
+                {"table": {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:Drug"]}}},
+                "pass on ci",
+            ),
+            ({"services": {"dev": (FakeNodeNorm({}), None)}}, "were not run on ci"),
+        ],
+    )
+    def test_refuses_and_files_nothing(self, filing, changes, message):
+        clone, created = filing
+        with pytest.raises(ValueError, match=message):
+            self.file(clone, **changes)
+        assert created == []
+
+    def drafted_with_work(self, clone):
+        rows = [
+            {"number": 7, "title": "Report 7", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        row = {
+            "issue": "example/widgets#41",
+            "url": "https://github.com/example/widgets/issues/41",
+            "filed_by": "agent",
+        }
+        entry = TestEntries().drafted(owner="one@laptop", curies=["EXAMPLE:1"], babel_issues=[row])
+        TestEntries().write(clone, entry, reply="The drafted reply.\n")
+
+    def test_release_keep_sets_the_work_aside_and_the_next_claim_starts_from_it(self, clone, capsys):
+        self.drafted_with_work(clone)
+        assert feedback_triage.main(["--dir", str(clone), "release", "--keep", "7"]) == 0
+        queue = clone / "queue"
+        assert not (queue / "7.yaml").exists() and not (queue / "7.reply.md").exists()
+        assert (queue / "released" / "7.yaml").is_file() and (queue / "released" / "7.reply.md").is_file()
+        assert "released" in (clone / "README.md").read_text()
+
+        assert feedback_triage.main(["--dir", str(clone), "next", "--owner", "two@desktop"]) == 0
+        assert "Earlier work on #7" in capsys.readouterr().out
+        entry = load_entry(queue / "7.yaml", upstream="example/reports")
+        assert (entry["state"], entry["owner"]) == ("claimed", "two@desktop")
+        assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["verdict"] == "babel"
+        assert (queue / "7.reply.md").read_text() == "The drafted reply.\n"
+        assert not (queue / "released").exists() or not any((queue / "released").iterdir())
+
+    def test_survey_moves_a_released_entry_to_waiting_once_its_reply_is_posted(self, clone, monkeypatch):
+        released = clone / "queue" / "released"
+        released.mkdir(parents=True)
+        for number in (7, 8):
+            (released / f"{number}.yaml").write_text(yaml.safe_dump(TestEntries().drafted(feedback=number)))
+            (released / f"{number}.reply.md").write_text("A reply.\n")
+        posted = issue(7, updated="2026-01-06T00:00:00Z", comments=[comment(ME, "2026-01-06T00:00:00Z")])
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [posted, issue(8)])
+        monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {})
+        rows, messages = feedback_triage.survey(clone, parse_config(self.CONFIG))
+        assert messages == ["#7: reply posted, released entry moved to queue/waiting/"]
+        assert sorted(path.name for path in released.iterdir()) == ["8.reply.md", "8.yaml"]
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == "detail"
+        assert "released" in (clone / "README.md").read_text()
+
+    def test_after_the_answer_an_acknowledgement_keeps_it_waiting_and_a_retest_brings_it_back(self, clone, monkeypatch):
+        self.drafted_with_work(clone)
+        answer = comment(ME, "2026-01-06T00:00:00Z", "Tracked in example/widgets#41")
+        thanks = comment("reporter", "2026-01-07T00:00:00Z", THANKS)
+        retest = comment("reporter", "2026-01-08T00:00:00Z", "Still broken: https://ui.example.org/r?q=2")
+        reports = {"now": [issue(7, comments=[answer], updated="2026-01-06T00:00:00Z")]}
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: reports["now"])
+        monkeypatch.setattr(
+            feedback_triage, "fetch_linked", lambda refs, upstream: {r: {"state": "open"} for r in refs}
+        )
+        config = parse_config(self.CONFIG)
+
+        feedback_triage.survey(clone, config)
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == "fix"
+        reports["now"] = [issue(7, comments=[answer, thanks], updated="2026-01-07T00:00:00Z")]
+        rows, messages = feedback_triage.survey(clone, config)
+        assert (rows[0]["state"], rows[0]["acknowledgements"], messages) == ("waiting", 1, [])
+        assert "1 acknowledgement(s) since, not counted" in (clone / "survey.md").read_text()
+
+        reports["now"] = [issue(7, comments=[answer, thanks, retest], updated="2026-01-08T00:00:00Z")]
+        rows, messages = feedback_triage.survey(clone, config)
+        assert rows[0]["state"] == "follow-up" and messages == ["#7: answered, and now follow-up"]
+        assert "**follow-up**" in (clone / "README.md").read_text()
+        assert next_unclaimed(rows, clone)["number"] == 7
+
+    def wait(self, clone, report, **arguments):
+        return feedback_triage.wait(clone, report, parse_config(self.CONFIG), me=ME, **arguments)
+
+    def test_wait_takes_in_a_report_answered_before_the_queue_existed(self, clone):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12")
+        colleague = comment("colleague", "2026-01-03T00:00:00Z", "A long thread about it, see https://x.org")
+        message = self.wait(clone, issue(7, comments=[answer, colleague]), waiting_for=None)
+        assert message == "added to queue/waiting/, waiting for a fix"
+        entry = load_entry(clone / "queue" / "waiting" / "7.yaml", upstream="example/reports")
+        assert (entry["posted"], entry["posted_at"]) == (answer["url"], "2026-01-02T00:00:00Z")
+        assert entry["seen_through"] == "2026-01-03T00:00:00Z" and "verdict" not in entry
+
+    def test_wait_again_marks_later_comments_read(self, clone):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Which identifier?")
+        self.wait(clone, issue(7, comments=[answer]), waiting_for="detail")
+        later = comment("reporter", "2026-01-04T00:00:00Z", "Nothing more from me, thanks")
+        assert self.wait(clone, issue(7, comments=[answer, later]), waiting_for="fix") == (
+            "read through 2026-01-04T00:00:00Z, waiting for a fix"
+        )
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["seen_through"] == "2026-01-04T00:00:00Z"
+
+    def test_wait_keeps_a_drafted_entrys_work(self, clone):
+        self.drafted_with_work(clone)
+        answer = comment(ME, "2026-01-02T00:00:00Z", "An earlier answer.")
+        assert self.wait(clone, issue(7, comments=[answer]), waiting_for=None).startswith("moved queue/7.yaml")
+        entry = load_entry(clone / "queue" / "waiting" / "7.yaml")
+        assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["waiting_for"] == "fix"
+        assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
+        assert (clone / "queue" / "waiting" / "7.reply.md").read_text() == "The drafted reply.\n"
+
+    def test_wait_refuses_a_claimed_or_unanswered_report_and_changes_nothing(self, clone, monkeypatch):
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        reports = {
+            7: issue(7, comments=[comment(ME, "2026-01-02T00:00:00Z")]),
+            8: issue(8, comments=[comment("reporter", "2026-01-02T00:00:00Z")]),
+            9: issue(9, comments=[comment(ME, "2026-01-02T00:00:00Z", number=9)]),
+        }
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: reports[number])
+        with pytest.raises(SystemExit) as refusal:
+            feedback_triage.main(["--dir", str(clone), "wait", "9", "8", "7"])
+        assert "#8 has no answer" in str(refusal.value) and "#7 is claimed by one@laptop" in str(refusal.value)
+        assert not (clone / "queue" / "waiting").exists()
+
+    def test_wait_from_the_command_line_updates_the_survey_and_the_index(self, clone, monkeypatch, capsys):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12")
+        thanks = comment("reporter", "2026-01-03T00:00:00Z", "A long reply with a link https://x.org")
+        rows = [
+            {
+                "number": 7,
+                "title": "Report 7",
+                "url": "u",
+                "updatedAt": "2026-01-03T00:00:00Z",
+                "state": "follow-up",
+                "refs": ["example/widgets#12"],
+                "linked": {"example/widgets#12": {"state": "open"}},
+                "others_since_me": 1,
+                "agent_triaged": False,
+            }
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        monkeypatch.setattr(
+            feedback_triage, "fetch_report", lambda upstream, number: issue(7, comments=[answer, thanks])
+        )
+        assert feedback_triage.main(["--dir", str(clone), "wait", "7"]) == 0
+        assert "#7: added to queue/waiting/, waiting for a fix" in capsys.readouterr().out
+        row = json.loads((clone / "survey.json").read_text())["reports"][0]
+        assert (row["state"], row["queue"]) == ("waiting", "waiting for a fix")
+        assert "queue/waiting/7.yaml" in (clone / "README.md").read_text() and self.remote_head(clone)
+
+    def test_status_counts_waiting_entries_by_what_they_wait_for(self, clone, capsys):
+        for number, what in ((7, "fix"), (8, "fix"), (9, "detail")):
+            TestWaiting().write(
+                clone,
+                TestWaiting().waiting_entry(
+                    feedback=number,
+                    waiting_for=what,
+                    url=f"https://github.com/example/reports/issues/{number}",
+                    posted=f"https://github.com/example/reports/issues/{number}#issuecomment-1",
+                ),
+            )
+        assert feedback_triage.main(["--dir", str(clone), "status"]) == 0
+        assert "Answered and waiting: 3 (2 for a fix, 1 for a detail)" in capsys.readouterr().out
+
+    def test_a_waiting_entry_still_counts_as_an_overlap(self, filing):
+        clone, created = filing
+        TestWaiting().write(
+            clone,
+            {
+                **TestWaiting().waiting_entry(feedback=9, curies=["EXAMPLE:1"]),
+                "url": "https://github.com/example/reports/issues/9",
+                "posted": "https://github.com/example/reports/issues/9#issuecomment-1",
+            },
+        )
+        with pytest.raises(ValueError, match="queue/waiting/9.yaml"):
+            self.file(clone)
+        assert created == []
+
+    def test_a_plain_release_of_drafted_work_is_refused_and_points_to_keep(self, clone):
+        self.drafted_with_work(clone)
+        with pytest.raises(SystemExit, match="--keep"):
+            feedback_triage.main(["--dir", str(clone), "release", "7"])
+        assert (clone / "queue" / "7.yaml").is_file()
+
+    def test_a_released_entry_still_counts_as_an_overlap(self, filing):
+        clone, created = filing
+        released = clone / "queue" / "released"
+        released.mkdir(parents=True)
+        other = TestEntries().drafted(feedback=9, curies=["EXAMPLE:2"])
+        (released / "9.yaml").write_text(yaml.safe_dump(other))
+        (released / "9.reply.md").write_text("A reply.\n")
+        with pytest.raises(ValueError, match="queue/released/9.yaml"):
+            self.file(clone)
+        assert created == []
+
+    def test_refuses_when_another_entry_or_an_open_issue_covers_the_same_identifiers(self, filing, monkeypatch):
+        clone, created = filing
+        monkeypatch.setattr(
+            feedback_triage, "existing_issues", lambda repository, curies: ["example/widgets#3 Old one"]
+        )
+        with pytest.raises(ValueError, match="example/widgets#3 Old one"):
+            self.file(clone)
+        assert created == []
+        assert self.file(clone, allow_overlap=True) == "example/widgets#41"

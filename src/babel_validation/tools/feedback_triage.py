@@ -15,6 +15,9 @@ the main checkout, that holds
     queue/<N>.yaml        one entry per report somebody is working on or has drafted an answer
                           for, from the claim until the answer is posted upstream
     queue/<N>.reply.md    the proposed answer, ready to paste
+    queue/released/       work handed back with `release --keep`, for the next claim
+    queue/waiting/<N>.yaml  the entry of a report that has been answered, kept so that the work
+                          is there when the report comes back, and saying what it waits for
     README.md             an index of the queue
 
 The upstream tracker is private and this repository is public, which is why none of that is
@@ -22,10 +25,13 @@ kept here, and why this module names no tracker: config.yaml does.
 
 Commands (``uv run python -m babel_validation.tools.feedback_triage <command>``):
 
-    survey      read the tracker, recompute every state, drop entries whose answer was posted
-    next        claim the next report nobody has claimed and print it
+    survey      read the tracker, recompute every state, move entries whose answer was posted
+                to queue/waiting/
+    next        claim the next report nobody has claimed, with the rest of its group
     claim N     claim one report
+    file-issue  file a component issue for a claimed report, after checking the draft
     release N   give a claim back
+    wait N      say an answered report's comments need no answer (the maintainer's call)
     status      what is claimed and what is waiting for review
     sync        check every entry, rebuild the index, commit and push
     check FILE  run the BabelTests in a draft against several targets
@@ -67,10 +73,33 @@ VERDICTS = {"babel", "not-babel", "fixed", "not-reproducible", "needs-you"}
 # A verdict whose entry asks the maintainer a question instead of proposing an answer.
 VERDICTS_WITHOUT_REPLY = {"needs-you"}
 
-_CLAIM_KEYS = {"feedback", "title", "state", "owner", "claimed_at"}
+# What an answered report waits for, which decides what brings it back (classify()):
+# - fix: a component issue to be fixed. Only a comment that is more than an acknowledgement, or
+#   every linked issue closing, brings it back, because most comments while a fix is pending are
+#   "thanks, let me know when I can retest".
+# - detail: somebody on the report to say more (a reporter's example, a confirmation that it is
+#   fixed, another team's answer). Any comment from someone else brings it back.
+WAITING_FOR = ("fix", "detail")
+
+_CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
-_ENTRY_KEYS = _DRAFT_KEYS | {"curies", "evidence", "babel_issues", "check", "notes"}
-_CONFIG_KEYS = {"upstream", "labels", "assignee", "me", "components", "aliases", "agent_markers", "drafted_cap"}
+_WAITING_KEYS = {"waiting_for", "posted", "posted_at", "seen_through"}
+_ENTRY_KEYS = _DRAFT_KEYS | _WAITING_KEYS | {"curies", "evidence", "babel_issues", "check", "notes", "actions", "next"}
+# 'date', not 'on': YAML 1.1, which PyYAML reads, takes a bare `on:` key for the boolean true.
+_ACTION_KEYS = {"date", "did", "links"}
+_CONFIG_KEYS = {
+    "upstream",
+    "labels",
+    "assignee",
+    "me",
+    "components",
+    "aliases",
+    "agent_markers",
+    "drafted_cap",
+    "file_unasked",
+    "forbidden_in_issues",
+    "reference_target",
+}
 
 _REPO_RE = re.compile(r"[\w.-]{1,39}/[\w.-]{1,100}")
 _ISSUE_ID_RE = re.compile(r"[\w.-]{1,39}/[\w.-]{1,100}#\d{1,9}")
@@ -80,6 +109,22 @@ _TIMESTAMP_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 # The lookbehind matters. Without it a match attempt starts at every position of a long run of
 # word characters and scans the rest of the run, which is quadratic on text a reporter controls.
 _REF_RE = re.compile(r"(?<![\w.-])([\w.-]{1,39}/[\w.-]{1,100})(?:/(?:issues|pull)/|#)(\d{1,9})")
+
+
+# A CURIE written in running text. The lookbehind keeps a match from starting inside a word or a
+# URL, which also keeps it linear on a long run of letters; report_curies() then keeps only the
+# ones whose prefix has two capitals and whose local part has a digit, which is what separates
+# CHEBI:15365 from NOTE:this, biolink:Disease and width:100.
+_CURIE_RE = re.compile(r"(?<![\w.:/])([A-Za-z][A-Za-z0-9_.]{1,30}):([A-Za-z0-9_.\-]{1,40})")
+_OBO_PURL_RE = re.compile(r"obo/([A-Za-z]{2,12})_(\d{1,12})")
+_TEST_CURIE_RE = re.compile(r"[A-Za-z][\w.]{0,30}:\S{1,100}")
+
+# The last thing in every issue the tool files. `file-issue` adds it, so that it cannot be left out.
+AGENT_NOTICE = (
+    "*Filed by {agent} from the report linked above, without human review. "
+    "Delete this notice once a maintainer has checked the issue.*"
+)
+_NOTICE_MARK = "without human review"
 
 
 def now_utc() -> str:
@@ -117,8 +162,22 @@ def parse_config(text: str) -> dict:
         if str(current).lower() not in components:
             raise ValueError(f"config.yaml: alias {old!r} points at {current!r}, which is not a component")
         components[old.lower()] = components[str(current).lower()]
+    file_unasked = []
+    for repository in config.get("file_unasked") or []:
+        if str(repository).lower() not in components:
+            raise ValueError(f"config.yaml: file_unasked names {repository!r}, which is not a component")
+        file_unasked.append(components[str(repository).lower()])
+    forbidden = [str(pattern) for pattern in config.get("forbidden_in_issues") or []]
+    for pattern in forbidden:
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ValueError(f"config.yaml: forbidden_in_issues pattern {pattern!r} is not a regular expression: {e}")
     return {
         "upstream": config["upstream"],
+        "file_unasked": file_unasked,
+        "forbidden_in_issues": forbidden,
+        "reference_target": str(config.get("reference_target", "ci")),
         "labels": list(config.get("labels") or []),
         "assignee": config.get("assignee"),
         "me": config.get("me"),
@@ -145,19 +204,51 @@ def _login(comment: dict) -> str:
     return ((comment.get("author") or {}).get("login") or "").lower()
 
 
-def classify(issue: dict, *, me: str, components: dict[str, str], linked: dict, agent_markers: list[str]) -> dict:
+def is_acknowledgement(body: str | None) -> bool:
+    """Whether a comment looks like nothing more than an acknowledgement ("thanks, let me know
+    when I can retest"): short, and with no question, link, picture, code or identifier in it.
+
+    Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, so
+    anything that might carry a new example or ask for something is not one. A retest result
+    ("still broken in this release") nearly always links the result or names an identifier.
+    """
+    text = (body or "").strip()
+    if not text or len(text) > 400:
+        return False
+    lowered = text.lower()
+    if "?" in text or "http" in lowered or "![" in text or "<img" in lowered or "```" in text:
+        return False
+    return not report_curies(text)
+
+
+def classify(
+    issue: dict,
+    *,
+    me: str,
+    components: dict[str, str],
+    linked: dict,
+    agent_markers: list[str],
+    seen_through: str | None = None,
+    waiting_for: str | None = None,
+) -> dict:
     """Say what one report needs, from its comments and the state of the issues it links.
 
     :param linked: {'owner/repo#N': {'state': 'open' | 'closed', ...}} for the linked issues
         whose state is known. One that is missing counts as not closed.
+    :param seen_through: from the report's waiting entry, if it has one: comments up to this time
+        have been read, so only later ones can make it a follow-up.
+    :param waiting_for: from the same entry (WAITING_FOR). While it waits for a ``fix``, a
+        comment that is_acknowledgement() does not make it a follow-up either; it is counted in
+        ``acknowledgements`` so that survey.md still shows it.
 
     The states, in the order they are decided:
 
     - ``unanswered``: *me* has never commented.
     - ``all-linked-closed``: every component issue it links is closed, so it may be time to
       say it is fixed.
-    - ``follow-up``: somebody else has written since *me* last did.
-    - ``waiting``: answered, and at least one linked issue is still open.
+    - ``follow-up``: somebody else has written since *me* last did (or since *seen_through*).
+    - ``waiting``: answered, and at least one linked issue is still open, or a waiting entry says
+      what it waits for.
     - ``answered-no-link``: answered, but nothing links a component issue.
 
     A comment carrying one of *agent_markers* was written by a triage agent. It is reported as
@@ -174,7 +265,12 @@ def classify(issue: dict, *, me: str, components: dict[str, str], linked: dict, 
 
     mine = [c for c in comments if _login(c) == me.lower() and not by_agent(c)]
     last_mine = mine[-1]["createdAt"] if mine else None
-    others_since = [c for c in comments if last_mine and c["createdAt"] > last_mine and _login(c) != me.lower()]
+    since = max(last_mine, seen_through) if last_mine and seen_through else last_mine
+    others_since = [c for c in comments if since and c["createdAt"] > since and _login(c) != me.lower()]
+    acknowledgements = []
+    if waiting_for == "fix":
+        acknowledgements = [c for c in others_since if is_acknowledgement(c.get("body"))]
+        others_since = [c for c in others_since if not is_acknowledgement(c.get("body"))]
 
     if not mine:
         state = "unanswered"
@@ -182,7 +278,7 @@ def classify(issue: dict, *, me: str, components: dict[str, str], linked: dict, 
         state = "all-linked-closed"
     elif others_since:
         state = "follow-up"
-    elif refs:
+    elif refs or waiting_for:
         state = "waiting"
     else:
         state = "answered-no-link"
@@ -191,8 +287,136 @@ def classify(issue: dict, *, me: str, components: dict[str, str], linked: dict, 
         "refs": refs,
         "agent_triaged": any(by_agent(c) for c in comments),
         "others_since_me": len(others_since),
+        "acknowledgements": len(acknowledgements),
         "last_answered": last_mine,
     }
+
+
+def report_curies(text: str | None, limit: int = 200) -> list[str]:
+    """The CURIEs a report mentions, written as CURIEs or as OBO PURLs: sorted, at most *limit*.
+
+    Used only to notice that two reports are about the same thing, so it errs towards leaving
+    out anything that might not be an identifier.
+    """
+    found = set()
+    for match in _CURIE_RE.finditer(text or ""):
+        prefix, local = match.group(1), match.group(2).rstrip(".-")
+        if sum(c.isupper() for c in prefix) >= 2 and any(c.isdigit() for c in local):
+            found.add(f"{prefix}:{local}")
+    for match in _OBO_PURL_RE.finditer(text or ""):
+        found.add(f"{match.group(1).upper()}:{match.group(2)}")
+    return sorted(found)[:limit]
+
+
+def group_reports(rows: list[dict]) -> None:
+    """Give each row a ``group`` and the ``group_shares`` that put it there.
+
+    Two reports are in one group when they mention the same CURIE or link the same component
+    issue, directly or through a third report. Such reports usually have one cause, and two
+    sessions working them at the same moment would each file an issue for it, so `next` hands
+    out a group whole. ``group`` is the smallest report number in the group, or None for a
+    report on its own.
+    """
+    holders: dict[str, list[int]] = {}
+    for row in rows:
+        for key in [*row.get("curies", []), *row.get("refs", [])]:
+            holders.setdefault(key, []).append(row["number"])
+    parent = {row["number"]: row["number"] for row in rows}
+
+    def find(number):
+        while parent[number] != number:
+            parent[number] = parent[parent[number]]
+            number = parent[number]
+        return number
+
+    for numbers in holders.values():
+        for number in numbers[1:]:
+            a, b = find(numbers[0]), find(number)
+            parent[max(a, b)] = min(a, b)
+    sizes: dict[int, int] = {}
+    for row in rows:
+        sizes[find(row["number"])] = sizes.get(find(row["number"]), 0) + 1
+    for row in rows:
+        root = find(row["number"])
+        row["group"] = root if sizes[root] > 1 else None
+        keys = [*row.get("curies", []), *row.get("refs", [])]
+        row["group_shares"] = sorted(key for key in keys if len(holders[key]) > 1)
+
+
+def group_mates(rows: list[dict], row: dict, triage_dir) -> list[tuple[dict, str | None]]:
+    """The other reports in *row*'s group, each with whoever has claimed it (None if nobody)."""
+    if row.get("group") is None:
+        return []
+    mates = []
+    for other in sorted(rows, key=lambda r: r["number"]):
+        if other.get("group") == row["group"] and other["number"] != row["number"]:
+            path = Path(triage_dir) / "queue" / f"{other['number']}.yaml"
+            holder = None
+            if path.exists():
+                existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
+                holder = str(existing.get("owner") or "another session")
+            mates.append((other, holder))
+    return mates
+
+
+# ---- an issue about to be filed -------------------------------------------------------------
+
+
+def draft_curies(text: str) -> list[str]:
+    """The CURIEs the BabelTests in a draft are about: what a duplicate would also be about."""
+    from babel_validation import parse_babel_tests
+
+    found = set()
+    for assertion in parse_babel_tests(text, source_id="draft"):
+        for param_set in assertion.param_sets:
+            found.update(p for p in param_set if _TEST_CURIE_RE.fullmatch(p) and not p.lower().startswith("biolink:"))
+    return sorted(found)
+
+
+def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: str, forbidden: list[str]) -> list[str]:
+    """Why a draft may not be filed as it stands: an empty list means it may.
+
+    The component repositories are public and the tracker is not, so most of this is about what
+    must not cross over: who reported it, their words, and links only they could have. The rest
+    is what every filed issue must carry.
+    """
+    problems = []
+    text = f"{title}\n{body}"
+    report_url = f"https://github.com/{upstream}/issues/{report['number']}"
+    if not re.search(re.escape(report_url) + r"(?!\d)", body):
+        problems.append(f"It has no link to the report ({report_url}).")
+    if EXPLORER not in body:
+        problems.append("It has no Babel Explorer link.")
+    if not body_has_tests(body):
+        problems.append("It has no BabelTests. Use the Needed placeholder if the expected value is undecided.")
+    if _NOTICE_MARK in body:
+        problems.append("It already carries a notice: leave it out, file-issue adds it.")
+    comments = report.get("comments") or []
+    logins = {_login(report), *(_login(c) for c in comments)} - {"", me.lower()}
+    for login in sorted(logins):
+        if re.search(rf"(?<![\w-]){re.escape(login)}(?![\w-])", text, re.IGNORECASE):
+            problems.append(f"It names {login!r}, who wrote on the report. Nobody from the report is named in public.")
+    for pattern in forbidden:
+        if re.search(pattern, text):
+            problems.append(f"It matches {pattern}, which config.yaml forbids in a public issue.")
+    report_lines = "\n".join([report.get("body") or "", *[c.get("body") or "" for c in comments]]).splitlines()
+    for line in report_lines:
+        line = line.strip()
+        if len(line) >= 40 and len(line.split()) >= 6 and line in body:
+            problems.append(f"It quotes the report: {sanitize(line, 60)!r}. Restate it from what the services return.")
+            break
+    return problems
+
+
+def overlapping_entries(curies: list[str], entries: list[dict], number: int, folder: str = "queue") -> list[str]:
+    """Other queue entries that involve any of *curies*: each may be the same problem."""
+    overlaps = []
+    for entry in entries:
+        shared = sorted(set(curies) & set(entry.get("curies") or []))
+        if shared and entry.get("feedback") != number:
+            issues = ", ".join(i["issue"] for i in entry.get("babel_issues") or []) or "no issue yet"
+            overlaps.append(f"{folder}/{entry['feedback']}.yaml also involves {', '.join(shared)} ({issues})")
+    return overlaps
 
 
 # ---- queue entries --------------------------------------------------------------------------
@@ -216,15 +440,53 @@ def _text(entry: dict, key: str, where: str) -> str:
     return value
 
 
-def load_entry(path: Path) -> dict:
+def _check_actions(entry: dict, where: str) -> dict:
+    """The entry's log of what was done for the report besides the reply, and what is left.
+
+    Each action needs a date and at least one link, because the log is for following up: for
+    picking the report up later, and for the retrospective counting what triage led to (#226).
+    The queue's Git history dates each change as well; ``date`` is the day the action was taken,
+    which may be earlier than the commit that recorded it.
+    """
+    actions = entry.get("actions", [])
+    if not isinstance(actions, list):
+        raise ValueError(f"{where}: actions must be a list")
+    for number, action in enumerate(actions, 1):
+        what = f"{where}: action {number}"
+        if not isinstance(action, dict) or set(action) != _ACTION_KEYS:
+            raise ValueError(f"{what} needs 'date', 'did' and 'links', and nothing else")
+        date = action["date"]
+        # YAML reads an unquoted date as a date; a time of day says nothing the history doesn't.
+        if isinstance(date, datetime.date) and not isinstance(date, datetime.datetime):
+            date = action["date"] = date.isoformat()
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError(f"{what}: date must be a day like 2026-01-05, not {date!r}")
+        _text(action, "did", what)
+        links = action["links"]
+        if not isinstance(links, list) or not links or not all(str(link).startswith("https://") for link in links):
+            raise ValueError(f"{what}: links must be a list of https URLs, at least one, not {links!r}")
+    if "next" in entry:
+        _text(entry, "next", where)
+    return entry
+
+
+def load_entry(path: Path, upstream: str | None = None) -> dict:
     """Read and check queue/<N>.yaml. Anything it cannot vouch for is an error, never skipped.
 
     An entry decides what gets said to a reporter, so it is held to the standard of
     tests/expectations.yaml: no unknown keys, no placeholder text, and a drafted entry must have
     its reply file unless its verdict is one that asks the maintainer instead.
+
+    *upstream* (the config's tracker) pins the report's ``url`` exactly; without it the url need
+    only be a GitHub issue link with the report's number.
+
+    An entry in WAITING has state ``waiting`` and says what it waits for and when its answer was
+    posted. It needs no reply file (the reply is on the report) and, if it was made by `wait`
+    for a report answered before the queue existed, no verdict either.
     """
     path = Path(path)
-    where = f"queue/{path.name}"
+    folder = path.parent.name
+    where = f"queue/{path.name}" if folder == "queue" else f"queue/{folder}/{path.name}"
     entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
     if not isinstance(entry, dict):
         raise ValueError(f"{where} must be a mapping")
@@ -233,15 +495,67 @@ def load_entry(path: Path) -> dict:
         raise ValueError(f"{where} has unknown key(s) {unknown!r}")
     if str(entry.get("feedback")) != path.stem:
         raise ValueError(f"{where} names issue {entry.get('feedback')!r}; the file name and 'feedback' must agree")
+    # A link to the report, for the maintainer who would rather answer it directly than review the
+    # draft. Checked, because a link to the wrong report would be followed and answered.
+    if upstream:
+        if entry.get("url") != issue_url(f"{upstream}#{path.stem}"):
+            raise ValueError(f"{where} needs 'url: {issue_url(f'{upstream}#{path.stem}')}'")
+    elif not re.fullmatch(rf"https://github\.com/{_REPO_RE.pattern}/issues/{path.stem}", str(entry.get("url"))):
+        raise ValueError(f"{where} needs 'url:', the report's link on GitHub")
+    _check_actions(entry, where)
+    if folder == Path(WAITING).name:
+        if entry.get("state") != "waiting":
+            raise ValueError(f"{where}: state must be 'waiting', not {entry.get('state')!r}")
+        return _check_waiting(entry, where, upstream or _upstream_of(entry["url"]), path.stem)
     if entry.get("state") not in ("claimed", "drafted"):
         raise ValueError(f"{where}: state must be 'claimed' or 'drafted', not {entry.get('state')!r}")
     for key in ("title", "owner"):
         _text(entry, key, where)
     entry["claimed_at"] = _timestamp(entry.get("claimed_at"), f"{where}: claimed_at")
+    if entry.get("waiting_for") is not None and entry["waiting_for"] not in WAITING_FOR:
+        raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry['waiting_for']!r}")
+    if set(entry) & (_WAITING_KEYS - {"waiting_for"}):
+        raise ValueError(f"{where}: only an entry in {WAITING}/ has {sorted(_WAITING_KEYS - {'waiting_for'})!r}")
     if entry["state"] == "claimed":
         return entry
+    return _check_draft(entry, where, path)
 
+
+def _upstream_of(url: str) -> str:
+    return url.removeprefix("https://github.com/").split("/issues/")[0]
+
+
+def _check_waiting(entry: dict, where: str, upstream: str, number: str) -> dict:
+    _text(entry, "title", where)
+    if entry.get("waiting_for") not in WAITING_FOR:
+        raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry.get('waiting_for')!r}")
+    # The answer that put it here, for whoever picks the report up again. Checked, like 'url',
+    # because a link to another report's comment would be read as this one's answer.
+    if not re.fullmatch(
+        rf"https://github\.com/{re.escape(upstream)}/issues/{number}#issuecomment-\d+", str(entry.get("posted"))
+    ):
+        raise ValueError(f"{where}: posted must link the answer on the report, like {entry['url']}#issuecomment-123")
+    entry["posted_at"] = _timestamp(entry.get("posted_at"), f"{where}: posted_at")
+    entry["seen_through"] = _timestamp(entry.get("seen_through"), f"{where}: seen_through")
+    if "claimed_at" in entry:
+        entry["claimed_at"] = _timestamp(entry["claimed_at"], f"{where}: claimed_at")
+    if "verdict" not in entry:
+        return entry
     entry["seen"] = _timestamp(entry.get("seen"), f"{where}: seen")
+    return _check_work(entry, where)
+
+
+def _check_draft(entry: dict, where: str, path: Path) -> dict:
+    entry["seen"] = _timestamp(entry.get("seen"), f"{where}: seen")
+    _check_work(entry, where)
+    reply = path.with_name(f"{path.stem}.reply.md")
+    if entry["verdict"] not in VERDICTS_WITHOUT_REPLY and not (reply.is_file() and reply.read_text().strip()):
+        raise ValueError(f"{where} is drafted but {reply.name} beside it has no reply in it")
+    return entry
+
+
+def _check_work(entry: dict, where: str) -> dict:
+    """The verdict, summary, evidence and issues of a drafted (or since answered) entry."""
     if entry.get("verdict") not in VERDICTS:
         raise ValueError(f"{where}: verdict must be one of {sorted(VERDICTS)!r}, not {entry.get('verdict')!r}")
     _text(entry, "summary", where)
@@ -254,15 +568,16 @@ def load_entry(path: Path) -> dict:
         if not str(evidence.get("explorer", EXPLORER)).startswith("https://"):
             raise ValueError(f"{where}: evidence link {evidence.get('explorer')!r} is not an https URL")
     for linked in entry.get("babel_issues", []):
-        if not isinstance(linked, dict) or set(linked) - {"issue", "filed_by", "note"}:
-            raise ValueError(f"{where}: each babel_issues item has 'issue', 'filed_by' and 'note' only")
+        if not isinstance(linked, dict) or set(linked) - {"issue", "url", "filed_by", "note"}:
+            raise ValueError(f"{where}: each babel_issues item has 'issue', 'url', 'filed_by' and 'note' only")
         if not _ISSUE_ID_RE.fullmatch(str(linked.get("issue"))):
             raise ValueError(f"{where}: {linked.get('issue')!r} is not an issue written as owner/repo#N")
+        # The maintainer reads entries in an editor or on GitHub, where a bare owner/repo#N is not
+        # a link. Checked against the issue, because a url that leads elsewhere is worse than none.
+        if linked.get("url") != issue_url(linked["issue"]):
+            raise ValueError(f"{where}: {linked['issue']} needs 'url: {issue_url(linked['issue'])}'")
         if linked.get("filed_by") not in ("agent", "existing"):
             raise ValueError(f"{where}: filed_by must be 'agent' or 'existing' for {linked['issue']}")
-    reply = path.with_name(f"{path.stem}.reply.md")
-    if entry["verdict"] not in VERDICTS_WITHOUT_REPLY and not (reply.is_file() and reply.read_text().strip()):
-        raise ValueError(f"{where} is drafted but queue/{reply.name} has no reply in it")
     return entry
 
 
@@ -280,17 +595,124 @@ def entry_status(entry: dict, issue: dict | None, me: str) -> str:
         return "gone"
     if entry["state"] == "claimed":
         return "claimed"
-    if any(_login(c) == me.lower() and c["createdAt"] > entry["seen"] for c in issue.get("comments") or []):
+    if posted_answer(entry, issue, me):
         return "posted"
     return "stale" if issue["updatedAt"] > entry["seen"] else "drafted"
 
 
-def read_queue(triage_dir: Path) -> list[dict]:
-    paths = sorted((Path(triage_dir) / "queue").glob("*.yaml"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)
-    return [load_entry(path) for path in paths]
+def posted_answer(entry: dict, issue: dict, me: str) -> dict | None:
+    """*me*'s last comment on the report since *entry* was drafted: the answer it proposed, as
+    posted (perhaps edited). None if there is none."""
+    mine = [
+        c
+        for c in issue.get("comments") or []
+        if _login(c) == me.lower() and c["createdAt"] > entry.get("seen", entry.get("claimed_at", ""))
+    ]
+    return max(mine, key=lambda c: c["createdAt"]) if mine else None
 
 
-def claim(triage_dir, number: int, title: str, owner: str, now: str) -> str | None:
+# Where an entry goes once its answer is posted, so that its work (the verdict, the evidence, the
+# issues filed) is still there when the report comes back: when what it waits for arrives, the
+# next claim starts from it, as from a released entry. A subdirectory for the same reasons as
+# RELEASED.
+WAITING = "queue/waiting"
+
+
+def default_waiting_for(entry: dict, refs: list[str]) -> str:
+    """'fix' if the entry or the report links a component issue, else 'detail'."""
+    return "fix" if entry.get("babel_issues") or refs else "detail"
+
+
+def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_through: str, refs: list[str]) -> Path:
+    """Move the entry at *path* to WAITING, recording *answer* (the comment that answered the
+    report). Returns the new path.
+
+    The drafted reply moves with it, unchanged. Set beside the answer as posted, it shows what the
+    maintainer changed, which is what a retrospective learns from (#226).
+    """
+    waiting = {key: value for key, value in entry.items() if key not in _WAITING_KEYS}
+    waiting.update(
+        {
+            "state": "waiting",
+            "waiting_for": entry.get("waiting_for") or default_waiting_for(entry, refs),
+            "posted": answer["url"],
+            "posted_at": answer["createdAt"],
+            "seen_through": seen_through,
+        }
+    )
+    folder = Path(triage_dir) / WAITING
+    folder.mkdir(parents=True, exist_ok=True)
+    destination = folder / f"{entry['feedback']}.yaml"
+    destination.write_text(yaml.safe_dump(waiting, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+    reply = Path(path).with_name(f"{entry['feedback']}.reply.md")
+    if reply.is_file() and reply.parent.resolve() != folder.resolve():
+        reply.replace(folder / reply.name)
+    for other in Path(path).parent.glob(f"{entry['feedback']}.*"):
+        if other.parent.resolve() != folder.resolve():
+            other.unlink()
+    return destination
+
+
+def read_queue(triage_dir: Path, folder: str = "queue") -> list[dict]:
+    config = Path(triage_dir) / "config.yaml"
+    upstream = parse_config(config.read_text(encoding="utf8"))["upstream"] if config.is_file() else None
+    paths = sorted((Path(triage_dir) / folder).glob("*.yaml"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)
+    return [load_entry(path, upstream) for path in paths]
+
+
+# Where `release --keep` puts an entry's work: unclaimed again, so `next` hands the report out,
+# and restored by whichever claim takes it next. A subdirectory, so the claim on queue/<N>.yaml
+# stays an exclusive create, and it is no longer counted against the review cap.
+RELEASED = "queue/released"
+
+
+def read_released(triage_dir: Path) -> list[dict]:
+    return read_queue(triage_dir, RELEASED)
+
+
+def read_waiting(triage_dir: Path) -> list[dict]:
+    return read_queue(triage_dir, WAITING)
+
+
+def waiting_replies(triage_dir: Path) -> set[int]:
+    """The waiting entries that kept their drafted reply."""
+    return {int(p.name.split(".")[0]) for p in (Path(triage_dir) / WAITING).glob("*.reply.md") if p.name[0].isdigit()}
+
+
+def release_problem(triage_dir: Path, number: int, keep: bool) -> str | None:
+    """Why *number* cannot be released, or None. Without *keep*, an entry with work in it is
+    refused, because deleting it would lose that work."""
+    queue = Path(triage_dir) / "queue"
+    path = queue / f"{int(number)}.yaml"
+    if not path.is_file():
+        return f"#{number} is not in the queue"
+    entry = load_entry(path)
+    has_work = entry["state"] != "claimed" or entry.get("babel_issues") or (queue / f"{number}.reply.md").is_file()
+    if has_work and not keep:
+        return f"#{number} has drafted work or filed issues: 'release --keep' sets them aside for the next claim"
+    return None
+
+
+def release(triage_dir: Path, number: int, keep: bool) -> None:
+    """Give a claim back. With *keep*, set the entry and its reply aside in RELEASED instead of
+    deleting them."""
+    problem = release_problem(triage_dir, number, keep)
+    if problem:
+        raise ValueError(problem)
+    queue = Path(triage_dir) / "queue"
+    path = queue / f"{int(number)}.yaml"
+    reply = queue / f"{int(number)}.reply.md"
+    if keep:
+        released = Path(triage_dir) / RELEASED
+        released.mkdir(parents=True, exist_ok=True)
+        if reply.is_file():
+            reply.replace(released / reply.name)
+        path.replace(released / path.name)
+    else:
+        path.unlink()
+
+
+def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: str) -> str | None:
     """Claim report *number* for *owner*. Returns None on success, or whoever already has it.
 
     The claim is the exclusive creation of queue/<N>.yaml, which the filesystem makes atomic:
@@ -299,22 +721,62 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str) -> str | No
     queue = Path(triage_dir) / "queue"
     queue.mkdir(parents=True, exist_ok=True)
     path = queue / f"{int(number)}.yaml"
-    entry = {"feedback": int(number), "title": title, "state": "claimed", "owner": owner, "claimed_at": now}
+    entry = {
+        "feedback": int(number),
+        "url": issue_url(f"{upstream}#{int(number)}"),
+        "title": title,
+        "state": "claimed",
+        "owner": owner,
+        "claimed_at": now,
+    }
     try:
         with open(path, "x", encoding="utf8") as f:
             yaml.safe_dump(entry, f, sort_keys=False, allow_unicode=True)
     except FileExistsError:
         existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
         return str(existing.get("owner") or "another session")
+    # Only the session that won the create above gets here, so restoring earlier work is safe:
+    # work released on purpose, or the entry of a report answered before and now back.
+    earlier = next(
+        (p for p in (Path(triage_dir) / folder / path.name for folder in (RELEASED, WAITING)) if p.is_file()), None
+    )
+    if earlier:
+        kept = yaml.load(earlier.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader) or {}
+        # What the entry waited for stays, as the new draft's default; where and when it was
+        # answered is on the report. 'seen' goes too: left in, the answer already posted would
+        # count as the new draft's (posted_answer()), and the entry would leave the queue at once.
+        if earlier.parent.name == Path(WAITING).name:
+            kept = {
+                key: value for key, value in kept.items() if key not in (_WAITING_KEYS - {"waiting_for"}) | {"seen"}
+            }
+        kept.update({key: entry[key] for key in ("url", "title", "state", "owner", "claimed_at")})
+        path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+        reply = earlier.with_name(f"{int(number)}.reply.md")
+        if reply.is_file() and earlier.parent.name == Path(WAITING).name:
+            # A waiting entry's reply was the last round's, and it has been posted: restored, it
+            # would pass as this round's draft unchanged. It stays in the triage repository's history.
+            reply.unlink()
+        elif reply.is_file():
+            reply.replace(queue / reply.name)
+        earlier.unlink()
     return None
 
 
 def next_unclaimed(rows: list[dict], triage_dir, state: str | None = None) -> dict | None:
-    """The first surveyed report with no queue file: by state as in STATES, then newest first."""
+    """The first surveyed report with no queue file: released ones first, because somebody handed
+    them over on purpose and their earlier work is waiting, then by state as in STATES, then
+    newest first."""
     queue = Path(triage_dir) / "queue"
+    released = Path(triage_dir) / RELEASED
     wanted = [state] if state else STATES
     candidates = [row for row in rows if row["state"] in wanted and not (queue / f"{row['number']}.yaml").exists()]
-    candidates.sort(key=lambda row: (wanted.index(row["state"]), -row["number"]))
+    candidates.sort(
+        key=lambda row: (
+            not (released / f"{row['number']}.yaml").exists(),
+            wanted.index(row["state"]),
+            -row["number"],
+        )
+    )
     return candidates[0] if candidates else None
 
 
@@ -326,18 +788,31 @@ def _cell(text, max_chars: int = 200) -> str:
     return sanitize(text, max_chars).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").replace("`", "'")
 
 
-def _issue_link(issue_id: str) -> str:
+def issue_url(issue_id: str) -> str:
+    """https://github.com/owner/repo/issues/N for 'owner/repo#N'. GitHub redirects it to /pull/N
+    for a pull request, so one form serves both."""
     repository, number = issue_id.split("#")
-    return f"[{issue_id}](https://github.com/{repository}/issues/{number})"
+    return f"https://github.com/{repository}/issues/{number}"
 
 
-def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
-    """README.md for the triage repository: one row per queue entry, with its status."""
+def _issue_link(issue_id: str) -> str:
+    return f"[{issue_id}]({issue_url(issue_id)})"
+
+
+def render_index(
+    entries: list[tuple[dict, str]],
+    *,
+    upstream: str,
+    waiting: list[tuple[dict, str]] = (),
+    waiting_replies: set[int] | None = None,
+) -> str:
+    """README.md for the triage repository: one row per queue entry, with its status, then the
+    answered reports in WAITING, each with the state the last survey found it in."""
     lines = [
         "# Triage queue",
         "",
         "Generated by `babel_validation.tools.feedback_triage`; edit the files under `queue/`, not this one.",
-        "An entry leaves the queue when its reply has been posted on the report.",
+        f"An entry moves to `{WAITING}/` when its reply has been posted on the report.",
         "",
         "| Report | Status | Verdict | What is going on | Issues | Evidence | Reply |",
         "|---|---|---|---|---|---|---|",
@@ -345,13 +820,19 @@ def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
     for entry, status in entries:
         number = entry["feedback"]
         report = f"[#{number}](https://github.com/{upstream}/issues/{number}) {_cell(entry['title'], 80)}"
-        if entry["state"] == "claimed":
-            lines.append(f"| {report} | claimed by {_cell(entry['owner'])} since {entry['claimed_at']} | | | | | |")
-            continue
         issues = "<br>".join(
             _issue_link(i["issue"]) + (" (filed by an agent)" if i["filed_by"] == "agent" else "")
             for i in entry.get("babel_issues", [])
         )
+        if status == "released":
+            lines.append(
+                f"| {report} | released; earlier work by {_cell(entry['owner'])} | {entry.get('verdict', '')} "
+                f"| {_cell(entry.get('summary', ''), 400)} | {issues} | | ([entry]({RELEASED}/{number}.yaml)) |"
+            )
+            continue
+        if entry["state"] == "claimed":
+            lines.append(f"| {report} | claimed by {_cell(entry['owner'])} since {entry['claimed_at']} | | | | | |")
+            continue
         evidence = "<br>".join(
             f"[Explorer]({e['explorer']})" if e.get("explorer") else _cell(e.get("observed", ""))
             for e in entry.get("evidence", [])
@@ -363,12 +844,52 @@ def render_index(entries: list[tuple[dict, str]], *, upstream: str) -> str:
         )
     if not entries:
         lines.append("| *(empty)* | | | | | | |")
+    if waiting:
+        lines += [
+            "",
+            "## Answered, and waiting",
+            "",
+            "Nothing to do here until a report's state changes: `next` hands it out again then, with this work.",
+            "",
+            "| Report | Waiting for | State | Answered | Issues |",
+            "|---|---|---|---|---|",
+        ]
+        for entry, state in sorted(waiting, key=lambda pair: -pair[0]["feedback"]):
+            number = entry["feedback"]
+            report = f"[#{number}](https://github.com/{upstream}/issues/{number}) {_cell(entry['title'], 80)}"
+            issues = "<br>".join(_issue_link(i["issue"]) for i in entry.get("babel_issues", []))
+            state = state if state == "waiting" else f"**{state}**"
+            files = [f"[entry]({WAITING}/{number}.yaml)"]
+            if waiting_replies and number in waiting_replies:
+                files.append(f"[draft]({WAITING}/{number}.reply.md)")
+            lines.append(
+                f"| {report} | {entry['waiting_for']} | {state} | [{entry['posted_at'][:10]}]({entry['posted']}) "
+                f"({', '.join(files)}) | {issues} |"
+            )
     return "\n".join(lines) + "\n"
 
 
 def render_survey(rows: list[dict], *, upstream: str, when: str) -> str:
     """survey.md: every report in scope, grouped by state."""
     lines = [f"# Survey of {upstream}", "", f"{len(rows)} open reports in scope, read {when}.", ""]
+    groups: dict[int, list[dict]] = {}
+    for row in rows:
+        if row.get("group") is not None:
+            groups.setdefault(row["group"], []).append(row)
+    if groups:
+        lines += [
+            "## Groups",
+            "",
+            "Reports that share an identifier or a linked issue. Work a group in one session.",
+            "",
+        ]
+        for members in sorted(groups.values(), key=lambda members: -len(members)):
+            shares = sorted({key for row in members for key in row.get("group_shares", [])})
+            numbers = ", ".join(
+                f"[#{row['number']}]({row['url']})" for row in sorted(members, key=lambda r: r["number"])
+            )
+            lines.append(f"- {numbers}: {_cell(', '.join(shares[:8]), 300)}{' and more' if len(shares) > 8 else ''}")
+        lines.append("")
     for state in STATES:
         group = sorted((row for row in rows if row["state"] == state), key=lambda row: -row["number"])
         lines += [f"## {state} ({len(group)})", ""]
@@ -384,6 +905,9 @@ def render_survey(rows: list[dict], *, upstream: str, when: str) -> str:
             notes = [
                 "triage agent commented" if row["agent_triaged"] else "",
                 f"{row['others_since_me']} comment(s) since the last answer" if row["others_since_me"] else "",
+                f"{row['acknowledgements']} acknowledgement(s) since, not counted"
+                if row.get("acknowledgements")
+                else "",
                 f"queued: {row['queue']}" if row.get("queue") else "",
             ]
             lines.append(
@@ -460,9 +984,34 @@ def lock(triage_dir: Path) -> FileLock:
 
 
 def pull(triage_dir: Path) -> None:
+    """Rebase this clone's unpushed commits onto the remote.
+
+    A rebase that stops on a conflict is aborted before raising, never left in progress. Sessions
+    may not run git here, so a clone left mid-rebase could not be repaired by the session that
+    found it, and every later command would fail at this pull. The lock covers one clone only, so
+    two clones (two computers, or two on one) that claim the same report at once conflict here.
+    """
     branch = _run(["git", "symbolic-ref", "--short", "HEAD"], cwd=triage_dir).strip()
-    if _run(["git", "ls-remote", "--heads", "origin", branch], cwd=triage_dir).strip():
+    if not _run(["git", "ls-remote", "--heads", "origin", branch], cwd=triage_dir).strip():
+        return
+    try:
         _run(["git", "pull", "--quiet", "--rebase", "--autostash", "origin", branch], cwd=triage_dir)
+    except RuntimeError:
+        rebasing = [
+            Path(_run(["git", "rev-parse", "--path-format=absolute", "--git-path", state], cwd=triage_dir).strip())
+            for state in ("rebase-merge", "rebase-apply")
+        ]
+        if not any(path.exists() for path in rebasing):
+            raise
+        conflicts = _run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=triage_dir).split()
+        _run(["git", "rebase", "--abort"], cwd=triage_dir)
+        unpushed = _run(["git", "log", "--format=%s", f"origin/{branch}..HEAD"], cwd=triage_dir).splitlines()
+        raise RuntimeError(
+            f"another clone pushed changes to {', '.join(conflicts) or 'the same files'} that conflict with "
+            f"this clone's commits {[sanitize(s, 200) for s in unpushed]!r}, which are not pushed. The rebase "
+            "was aborted, so this clone is as it was. Do not run git here: tell the maintainer "
+            "(docs/feedback-triage.md, 'When it goes wrong')"
+        ) from None
 
 
 def commit_and_push(triage_dir: Path, message: str) -> str:
@@ -544,41 +1093,190 @@ def fetch_linked(refs: list[str], upstream: str) -> dict:
     return linked
 
 
+def fetch_report(upstream: str, number: int) -> dict:
+    fields = "number,title,body,author,comments,updatedAt,state"
+    return gh_json("issue", "view", str(number), "--repo", upstream, "--json", fields)
+
+
+def existing_issues(repository: str, curies: list[str]) -> list[str]:
+    """Open issues in *repository* that mention any of the first few *curies*, as 'repo#N title'."""
+    found = {}
+    for curie in curies[:8]:
+        query = f'repo:{repository} is:issue is:open "{curie}"'
+        for item in gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=10")["items"]:
+            found[item["number"]] = f"{repository}#{item['number']} {sanitize(item['title'], 80)} (mentions {curie})"
+    return [found[number] for number in sorted(found)]
+
+
+def create_issue(repository: str, title: str, body: str, labels: list[str]) -> dict:
+    """File the issue and return GitHub's record of it (``number`` and ``id`` are what is used)."""
+    payload = json.dumps({"title": title, "body": body, "labels": list(labels)})
+    command = ["gh", "api", "-X", "POST", f"repos/{repository}/issues", "--input", "-"]
+    result = subprocess.run(command, input=payload, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"Filing in {repository} failed: {sanitize(result.stderr.strip(), 500)!r}")
+    return json.loads(result.stdout)
+
+
+def add_sub_issue(repository: str, parent: int, issue_id: int) -> None:
+    _run(
+        ["gh", "api", "-X", "POST", f"repos/{repository}/issues/{parent}/sub_issues", "-F", f"sub_issue_id={issue_id}"]
+    )
+
+
+def file_issue(
+    triage_dir: Path,
+    config: dict,
+    *,
+    number: int,
+    repository: str,
+    title: str,
+    body: str,
+    agent: str,
+    services: dict,
+    labels=(),
+    parent: int | None = None,
+    note: str | None = None,
+    allow_overlap: bool = False,
+) -> str:
+    """File a component issue for report *number* and record it in the report's queue entry.
+
+    Everything the runbook asks of a filed issue is checked first, and a draft that fails any of
+    it raises ValueError and files nothing:
+
+    - the report is claimed (it has a queue entry), and *repository* is one config.yaml lets an
+      agent file in without asking;
+    - the draft links the report and Babel Explorer, has BabelTests, and carries nothing from
+      the report that must stay private (issue_problems());
+    - its BabelTests were run on the reference target and at least one fails there. If all
+      pass, the problem is fixed there already, and an open issue would be an unexpected pass;
+    - no other queue entry (released and waiting ones included), and no open issue in
+      *repository*, involves the same CURIEs, unless
+      *allow_overlap* says that was looked at. This is the check that stops two sessions
+      filing for one cause, and it works only because the caller holds the lock.
+
+    The notice that an agent filed it without review is appended here. Returns 'owner/repo#N'.
+    """
+    path = Path(triage_dir) / "queue" / f"{int(number)}.yaml"
+    if not path.is_file():
+        raise ValueError(f"#{number} has no queue entry: claim it first")
+    allowed = {name.lower(): name for name in config["file_unasked"]}
+    if repository.lower() not in allowed:
+        raise ValueError(
+            f"config.yaml does not list {repository} under file_unasked: put the draft in the entry and ask first"
+        )
+    repository = allowed[repository.lower()]
+    me = config["me"] or gh_json("api", "user")["login"]
+    report = fetch_report(config["upstream"], number)
+    problems = issue_problems(
+        title, body, report=report, upstream=config["upstream"], me=me, forbidden=config["forbidden_in_issues"]
+    )
+    if problems:
+        raise ValueError("The draft cannot be filed. " + " ".join(problems))
+
+    reference = config["reference_target"]
+    counts = check_summary(check_tests(body, services)).get(reference)
+    if not counts:
+        raise ValueError(f"The draft's BabelTests were not run on {reference}, the reference target")
+    if set(counts) - {"pass", "fail"}:
+        raise ValueError(f"The draft's BabelTests did not run cleanly on {reference}: {counts}. Run 'check' on it.")
+    if not counts.get("fail"):
+        raise ValueError(
+            f"The draft's BabelTests all pass on {reference}: the problem is fixed there, so this is a "
+            f"'fixed' reply and not a new issue"
+        )
+
+    curies = draft_curies(body)
+    overlaps = (
+        overlapping_entries(curies, read_queue(triage_dir), number)
+        + overlapping_entries(curies, read_released(triage_dir), number, RELEASED)
+        + overlapping_entries(curies, read_waiting(triage_dir), number, WAITING)
+        + existing_issues(repository, curies)
+    )
+    if overlaps and not allow_overlap:
+        raise ValueError(
+            "Something else may already cover this. Read each of these, then file with --allow-overlap "
+            "if this is still a separate issue: " + "; ".join(overlaps)
+        )
+
+    created = create_issue(
+        repository, title, body.rstrip() + "\n\n---\n\n" + AGENT_NOTICE.format(agent=agent) + "\n", labels
+    )
+    issue_id = f"{repository}#{created['number']}"
+    notes = [note] if note else []
+    if parent is not None:
+        try:
+            add_sub_issue(repository, parent, created["id"])
+            notes.insert(0, f"Sub-issue of {repository}#{parent}.")
+        except RuntimeError as e:
+            notes.insert(0, f"Could not be made a sub-issue of {repository}#{parent}: {e}")
+
+    # Recorded before anything else can fail, so that a filed issue is never missing from its entry.
+    entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
+    filed = {"issue": issue_id, "url": issue_url(issue_id), "filed_by": "agent"}
+    if notes:
+        filed["note"] = " ".join(notes)
+    entry["babel_issues"] = [*(entry.get("babel_issues") or []), filed]
+    entry["curies"] = sorted({*(entry.get("curies") or []), *curies})
+    path.write_text(yaml.safe_dump(entry, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+    return issue_id
+
+
 def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
-    """Recompute every report's state, write the survey and the index, and drop posted entries.
+    """Recompute every report's state, write the survey and the index, and move the entries whose
+    answer was posted to WAITING.
 
     Returns the survey rows and the messages about what happened to queue entries.
     """
     me = config["me"] or gh_json("api", "user")["login"]
     reports = fetch_reports(config)
     by_number = {report["number"]: report for report in reports}
-    refs = sorted(
-        {
-            ref
-            for r in reports
-            for ref in classify(r, me=me, components=config["components"], linked={}, agent_markers=[])["refs"]
-        }
-    )
-    linked = fetch_linked(refs, config["upstream"])
+    refs_of = {
+        r["number"]: classify(r, me=me, components=config["components"], linked={}, agent_markers=[])["refs"]
+        for r in reports
+    }
+    linked = fetch_linked(sorted({ref for refs in refs_of.values() for ref in refs}), config["upstream"])
 
     messages, pairs = [], []
-    for entry in read_queue(triage_dir):
-        status = entry_status(entry, by_number.get(entry["feedback"]), me)
-        if status == "posted":
-            for path in (triage_dir / "queue").glob(f"{entry['feedback']}.*"):
-                path.unlink()
-            messages.append(f"#{entry['feedback']}: reply posted, entry removed")
-            continue
-        if status in ("stale", "gone"):
-            messages.append(f"#{entry['feedback']}: {status}; read the report again before using this entry")
-        pairs.append((entry, status))
+    for folder, what in (("queue", "entry"), (RELEASED, "released entry")):
+        for entry in read_queue(triage_dir, folder):
+            report = by_number.get(entry["feedback"])
+            status = entry_status(entry, report, me)
+            if folder == RELEASED and status != "posted":
+                pairs.append((entry, "released"))
+                continue
+            if status == "posted":
+                answer = posted_answer(entry, report, me)
+                to_waiting(
+                    triage_dir,
+                    triage_dir / folder / f"{entry['feedback']}.yaml",
+                    entry,
+                    answer,
+                    seen_through=answer["createdAt"],
+                    refs=refs_of[entry["feedback"]],
+                )
+                messages.append(f"#{entry['feedback']}: reply posted, {what} moved to {WAITING}/")
+                continue
+            if status in ("stale", "gone"):
+                messages.append(f"#{entry['feedback']}: {status}; read the report again before using this entry")
+            pairs.append((entry, status))
     queued = {entry["feedback"]: status for entry, status in pairs}
+    waiting = {entry["feedback"]: entry for entry in read_waiting(triage_dir)}
 
     rows = []
     for report in reports:
+        entry = waiting.get(report["number"], {})
         result = classify(
-            report, me=me, components=config["components"], linked=linked, agent_markers=config["agent_markers"]
+            report,
+            me=me,
+            components=config["components"],
+            linked=linked,
+            agent_markers=config["agent_markers"],
+            seen_through=entry.get("seen_through"),
+            waiting_for=entry.get("waiting_for"),
         )
+        if entry and report["number"] not in queued:
+            queued[report["number"]] = f"waiting for a {entry['waiting_for']}"
         rows.append(
             {
                 "number": report["number"],
@@ -591,25 +1289,156 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
                 **result,
                 "linked": {ref: linked[ref] for ref in result["refs"] if ref in linked},
                 "queue": queued.get(report["number"]),
+                "curies": report_curies(
+                    "\n".join([report["title"], report["body"] or "", *[c["body"] or "" for c in report["comments"]]])
+                ),
             }
         )
+    group_reports(rows)
     when = now_utc()
     (triage_dir / "survey.json").write_text(json.dumps({"read": when, "reports": rows}, indent=1) + "\n")
     (triage_dir / "survey.md").write_text(render_survey(rows, upstream=config["upstream"], when=when))
-    (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"]))
+    states = {row["number"]: row["state"] for row in rows}
+    # A claim moves a waiting entry back into the queue, so these are reports nobody has claimed.
+    waiting_pairs = [(entry, states.get(number, "gone")) for number, entry in waiting.items()]
+    messages += [
+        f"#{entry['feedback']}: answered, and now {state}" for entry, state in waiting_pairs if state != "waiting"
+    ]
+    (triage_dir / "README.md").write_text(
+        render_index(
+            pairs, upstream=config["upstream"], waiting=waiting_pairs, waiting_replies=waiting_replies(triage_dir)
+        )
+    )
     return rows, messages
 
 
 def rebuild_index(triage_dir: Path, config: dict) -> None:
     """Check every entry and rewrite README.md, without reading GitHub: an entry's status is
     whatever the last survey recorded for it."""
-    recorded = {}
+    recorded, states = {}, {}
     if (triage_dir / "survey.json").is_file():
-        recorded = {
-            r["number"]: r.get("queue") for r in json.loads((triage_dir / "survey.json").read_text())["reports"]
-        }
-    pairs = [(entry, recorded.get(entry["feedback"]) or entry["state"]) for entry in read_queue(triage_dir)]
-    (triage_dir / "README.md").write_text(render_index(pairs, upstream=config["upstream"]))
+        rows = json.loads((triage_dir / "survey.json").read_text())["reports"]
+        recorded = {r["number"]: r.get("queue") for r in rows}
+        states = {r["number"]: r["state"] for r in rows}
+    # A report released or answered since the last survey and claimed again is in neither now.
+    pairs = [
+        (entry, status if status in ("drafted", "stale", "gone") else None)
+        for entry in read_queue(triage_dir)
+        for status in [recorded.get(entry["feedback"])]
+    ]
+    pairs = [(entry, status or entry["state"]) for entry, status in pairs]
+    pairs += [(entry, "released") for entry in read_released(triage_dir)]
+    waiting = [(entry, states.get(entry["feedback"], "gone")) for entry in read_waiting(triage_dir)]
+    (triage_dir / "README.md").write_text(
+        render_index(pairs, upstream=config["upstream"], waiting=waiting, waiting_replies=waiting_replies(triage_dir))
+    )
+
+
+def wait_problem(triage_dir: Path, report: dict, config: dict, *, me: str) -> str | None:
+    """Why *report* cannot be put in WAITING, or None."""
+    number = int(report["number"])
+    result = classify(report, me=me, components=config["components"], linked={}, agent_markers=config["agent_markers"])
+    if not result["last_answered"]:
+        return f"#{number} has no answer from {me}: there is nothing for it to wait on"
+    path = Path(triage_dir) / "queue" / f"{number}.yaml"
+    if path.is_file():
+        entry = load_entry(path)
+        if entry["state"] == "claimed":
+            return f"#{number} is claimed by {entry['owner']}: they release it, or finish it, first"
+    return None
+
+
+def refresh_row(triage_dir: Path, config: dict, report: dict, me: str) -> None:
+    """Recompute one report's row in survey.json and survey.md from *report* and its waiting
+    entry, so that the index shows what `wait` did before the next survey."""
+    survey_json = Path(triage_dir) / "survey.json"
+    entry_path = Path(triage_dir) / WAITING / f"{int(report['number'])}.yaml"
+    if not survey_json.is_file() or not entry_path.is_file():
+        return
+    data = json.loads(survey_json.read_text())
+    row = next((r for r in data["reports"] if r["number"] == report["number"]), None)
+    if row is None:
+        return
+    entry = load_entry(entry_path)
+    result = classify(
+        report,
+        me=me,
+        components=config["components"],
+        linked=row.get("linked", {}),
+        agent_markers=config["agent_markers"],
+        seen_through=entry["seen_through"],
+        waiting_for=entry["waiting_for"],
+    )
+    row.update({key: result[key] for key in ("state", "others_since_me", "acknowledgements", "last_answered")})
+    row["queue"] = f"waiting for a {entry['waiting_for']}"
+    survey_json.write_text(json.dumps(data, indent=1) + "\n")
+    (Path(triage_dir) / "survey.md").write_text(
+        render_survey(data["reports"], upstream=config["upstream"], when=data["read"])
+    )
+
+
+def wait(triage_dir: Path, report: dict, config: dict, *, me: str, waiting_for: str | None) -> str:
+    """Put *report* in WAITING as it stands: every comment on it has been read, and the next one
+    that is more than an acknowledgement (or any, while it waits for a ``detail``) brings it back.
+
+    This is the maintainer's way to say "nothing to answer here". It works on a report with a
+    drafted entry (the work is kept, unposted), a released or waiting entry, or none at all, as
+    for a report answered before the queue existed. A report somebody has claimed is refused, and
+    so is one *me* has never answered. Returns what was done.
+    """
+    problem = wait_problem(triage_dir, report, config, me=me)
+    if problem:
+        raise ValueError(problem)
+    number = int(report["number"])
+    queue = Path(triage_dir) / "queue"
+    result = classify(report, me=me, components=config["components"], linked={}, agent_markers=config["agent_markers"])
+    answer = next(
+        c for c in report["comments"] if _login(c) == me.lower() and c["createdAt"] == result["last_answered"]
+    )
+    seen_through = max(c["createdAt"] for c in report["comments"])
+    refs = result["refs"]
+
+    for path in (queue / f"{number}.yaml", Path(triage_dir) / RELEASED / f"{number}.yaml"):
+        if path.is_file():
+            entry = load_entry(path)
+            if waiting_for:
+                entry["waiting_for"] = waiting_for
+            moved = to_waiting(triage_dir, path, entry, answer, seen_through=seen_through, refs=refs)
+            what = load_entry(moved)["waiting_for"]
+            return f"moved queue/{path.relative_to(queue)} to {WAITING}/, waiting for a {what}"
+
+    path = Path(triage_dir) / WAITING / f"{number}.yaml"
+    if path.is_file():
+        entry = load_entry(path)
+        entry.update({"posted": answer["url"], "posted_at": answer["createdAt"], "seen_through": seen_through})
+        if waiting_for:
+            entry["waiting_for"] = waiting_for
+        path.write_text(yaml.safe_dump(entry, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
+        return f"read through {seen_through}, waiting for a {entry['waiting_for']}"
+    entry = {
+        "feedback": number,
+        "url": issue_url(f"{config['upstream']}#{number}"),
+        "title": report["title"],
+        "waiting_for": waiting_for,
+    }
+    to_waiting(triage_dir, path, entry, answer, seen_through=seen_through, refs=refs)
+    return f"added to {WAITING}/, waiting for a {waiting_for or default_waiting_for(entry, refs)}"
+
+
+# This checkout's targets, found beside the package rather than in the working directory, because
+# a session in another repository (Babel) runs the tool from its own directory with
+# `uv run --project <this checkout>`.
+CHECKOUT_TARGETS_INI = Path(__file__).resolve().parents[3] / "tests" / "targets.ini"
+
+
+def targets_ini_path(argument: Path | None) -> Path:
+    """``--targets-ini`` if given, else this checkout's. An installed copy of the package has no
+    tests/ beside it, and then the flag is required rather than a guess at the working directory."""
+    if argument:
+        return Path(argument)
+    if CHECKOUT_TARGETS_INI.is_file():
+        return CHECKOUT_TARGETS_INI
+    raise ValueError(f"No targets.ini at {str(CHECKOUT_TARGETS_INI)!r}: pass --targets-ini")
 
 
 def target_services(targets: list[str], targets_ini: Path) -> dict:
@@ -682,13 +1511,42 @@ def main(argv=None):
     claim_parser.add_argument("number", type=int)
     claim_parser.add_argument("--owner")
     release_parser = commands.add_parser("release", help="Give a claim back")
-    release_parser.add_argument("number", type=int)
+    release_parser.add_argument("number", type=int, nargs="+")
+    release_parser.add_argument(
+        "--keep", action="store_true", help="Set drafted work aside for the next claim instead of deleting it"
+    )
+    wait_parser = commands.add_parser(
+        "wait", help="Mark an answered report's comments read, and keep it in queue/waiting/ (the maintainer's call)"
+    )
+    wait_parser.add_argument("number", type=int, nargs="+")
+    wait_parser.add_argument(
+        "--for",
+        dest="waiting_for",
+        choices=WAITING_FOR,
+        help="What it waits for: a component issue's fix, or more detail from someone on the report "
+        "(default: as before, else 'fix' if it links a component issue)",
+    )
     sync_parser = commands.add_parser("sync", help="Check every entry, rebuild the index, commit and push")
     sync_parser.add_argument("-m", "--message", default="Update the queue")
+    file_parser = commands.add_parser("file-issue", help="File a component issue for a claimed report")
+    file_parser.add_argument("number", type=int, help="The report the issue is for")
+    file_parser.add_argument("--repo", required=True, help="Where to file it, as owner/name")
+    file_parser.add_argument("--title", required=True)
+    file_parser.add_argument("--body-file", type=Path, required=True)
+    file_parser.add_argument(
+        "--agent", required=True, help="Who is filing, for the notice: 'Claude ... (an AI coding agent)'"
+    )
+    file_parser.add_argument("--label", action="append", default=[])
+    file_parser.add_argument("--parent", type=int, help="Make it a sub-issue of this issue in the same repository")
+    file_parser.add_argument("--note", help="A note for the queue entry")
+    file_parser.add_argument(
+        "--allow-overlap", action="store_true", help="File although something else involves the same CURIEs"
+    )
+    file_parser.add_argument("--targets-ini", type=Path, help="Default: tests/targets.ini in this checkout")
     check_parser = commands.add_parser("check", help="Run the BabelTests in a draft against several targets")
     check_parser.add_argument("file", type=Path)
     check_parser.add_argument("--target", action="append", help="A target in tests/targets.ini; may repeat")
-    check_parser.add_argument("--targets-ini", type=Path, default=Path("tests/targets.ini"))
+    check_parser.add_argument("--targets-ini", type=Path, help="Default: tests/targets.ini in this checkout")
     link_parser = commands.add_parser("link", help="Print a Babel Explorer link")
     link_parser.add_argument("page", choices=["nodenorm", "nameres", "autocomplete"])
     link_parser.add_argument("queries", nargs="+")
@@ -702,7 +1560,7 @@ def main(argv=None):
         print(explorer_link(args.page, args.queries, targets=targets, expected=args.expected, preset=args.preset))
         return 0
     if args.command == "check":
-        services = target_services(args.target or ["ci"], args.targets_ini)
+        services = target_services(args.target or ["ci"], targets_ini_path(args.targets_ini))
         rows = check_tests(args.file.read_text(encoding="utf8"), services)
         for target, test, status, message in rows:
             print(f"{target:6} {status:8} {test}\n{'':16}{message}")
@@ -725,6 +1583,16 @@ def main(argv=None):
             )
         drafted = sum(entry["state"] == "drafted" for entry in entries)
         print(f"{len(entries)} in the queue, {drafted} drafted and waiting for review (cap {config['drafted_cap']}).")
+        released = read_released(triage_dir)
+        if released:
+            numbers = ", ".join(f"#{entry['feedback']}" for entry in released)
+            print(f"Released, with earlier work for the next claim: {numbers}")
+        waiting = read_waiting(triage_dir)
+        if waiting:
+            counts = {what: sum(entry["waiting_for"] == what for entry in waiting) for what in WAITING_FOR}
+            print(
+                f"Answered and waiting: {len(waiting)} ({', '.join(f'{n} for a {what}' for what, n in counts.items())})"
+            )
         return 0
 
     with lock(triage_dir):
@@ -740,12 +1608,49 @@ def main(argv=None):
             rebuild_index(triage_dir, config)
             print(commit_and_push(triage_dir, args.message))
         elif args.command == "release":
-            path = triage_dir / "queue" / f"{args.number}.yaml"
-            if not path.is_file() or load_entry(path)["state"] != "claimed":
-                sys.exit(f"#{args.number} is not a claim: a drafted entry leaves the queue when its reply is posted")
-            path.unlink()
+            # Every report is checked before any is released, so a refusal changes nothing.
+            problems = [p for p in (release_problem(triage_dir, n, args.keep) for n in args.number) if p]
+            if problems:
+                sys.exit("\n".join(problems))
+            for number in args.number:
+                release(triage_dir, number, args.keep)
             rebuild_index(triage_dir, config)
-            print(commit_and_push(triage_dir, f"Release #{args.number}"))
+            numbers = ", ".join(f"#{n}" for n in args.number)
+            print(commit_and_push(triage_dir, f"Release {numbers}" + (", keeping their work" if args.keep else "")))
+        elif args.command == "wait":
+            me = config["me"] or gh_json("api", "user")["login"]
+            # Every report is checked before any is moved, so a refusal changes nothing.
+            reports = [fetch_report(config["upstream"], number) for number in args.number]
+            problems = [p for p in (wait_problem(triage_dir, r, config, me=me) for r in reports) if p]
+            if problems:
+                sys.exit("\n".join(problems))
+            for report in reports:
+                print(f"#{report['number']}: " + wait(triage_dir, report, config, me=me, waiting_for=args.waiting_for))
+                refresh_row(triage_dir, config, report, me)
+            rebuild_index(triage_dir, config)
+            numbers = ", ".join(f"#{n}" for n in args.number)
+            print(commit_and_push(triage_dir, f"Wait on {numbers}, every comment read"))
+        elif args.command == "file-issue":
+            issue_id = file_issue(
+                triage_dir,
+                config,
+                number=args.number,
+                repository=args.repo,
+                title=args.title,
+                body=args.body_file.read_text(encoding="utf8"),
+                agent=args.agent,
+                services=target_services([config["reference_target"]], targets_ini_path(args.targets_ini)),
+                labels=args.label,
+                parent=args.parent,
+                note=args.note,
+                allow_overlap=args.allow_overlap,
+            )
+            rebuild_index(triage_dir, config)
+            pushed = commit_and_push(triage_dir, f"File {issue_id} for #{args.number}")
+            repository, issue_number = issue_id.split("#")
+            print(f"Filed https://github.com/{repository}/issues/{issue_number} ({pushed})")
+            print("Nobody has reviewed it. Tell the maintainer, and check the harness sees it:")
+            print(f"  uv run pytest tests/github_issues/test_github_issues.py --target ci --issue {issue_id}")
         else:  # next, claim
             rows = json.loads((triage_dir / "survey.json").read_text())["reports"]
             if args.command == "next":
@@ -762,15 +1667,39 @@ def main(argv=None):
                         f"#{args.number} is not in the last survey: run 'survey', or check it is open and in scope"
                     )
             owner = args.owner or default_owner()
-            holder = claim(triage_dir, row["number"], row["title"], owner, now_utc())
+            had_work = {
+                r["number"]
+                for r in rows
+                for folder in (RELEASED, WAITING)
+                if (triage_dir / folder / f"{r['number']}.yaml").is_file()
+            }
+            holder = claim(triage_dir, row["number"], row["title"], owner, now_utc(), config["upstream"])
             if holder:
                 sys.exit(f"#{row['number']} is already claimed by {holder}")
+            # `next` hands out a group whole, because its reports probably share a cause; `claim N`
+            # takes the one report asked for and says who has the rest.
+            claimed, elsewhere = [row], []
+            for mate, mate_holder in group_mates(rows, row, triage_dir):
+                if mate_holder is None and args.command == "next":
+                    claim(triage_dir, mate["number"], mate["title"], owner, now_utc(), config["upstream"])
+                    claimed.append(mate)
+                else:
+                    elsewhere.append((mate, mate_holder))
             rebuild_index(triage_dir, config)
-            pushed = commit_and_push(triage_dir, f"Claim #{row['number']} for {owner}")
-            print(f"Claimed #{row['number']} for {owner} ({pushed})")
-            print(
-                json.dumps({k: row[k] for k in ("number", "title", "url", "state", "refs", "agent_triaged")}, indent=1)
-            )
+            numbers = ", ".join(f"#{r['number']}" for r in claimed)
+            pushed = commit_and_push(triage_dir, f"Claim {numbers} for {owner}")
+            print(f"Claimed {numbers} for {owner} ({pushed})")
+            keys = ("number", "title", "url", "state", "refs", "agent_triaged", "group_shares")
+            print(json.dumps([{k: r.get(k) for k in keys} for r in claimed], indent=1))
+            for r in claimed:
+                if r["number"] in had_work:
+                    print(
+                        f"Earlier work on #{r['number']} is restored into queue/{r['number']}.yaml and its reply: "
+                        "start from it, and check it before trusting it."
+                    )
+            for mate, mate_holder in elsewhere:
+                who = f"claimed by {mate_holder}" if mate_holder else "unclaimed"
+                print(f"Same group, {who}: #{mate['number']} {mate['title']!r}. Check it before filing anything.")
     return 0
 
 
