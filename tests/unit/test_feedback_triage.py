@@ -343,14 +343,21 @@ class TestEntries:
             load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))
 
     ACTION = {
-        "on": "2026-01-06",
+        "date": "2026-01-06",
         "did": "Commented upstream that the next release merges the two.",
         "links": ["https://github.com/example/model/issues/3#issuecomment-5"],
     }
 
     def test_an_entry_logs_its_follow_ups_and_what_is_left(self, tmp_path):
-        path = self.write(tmp_path, self.drafted(actions=[self.ACTION], next="Redraft the reply once #12 merges."))
-        path.write_text(path.read_text().replace("'2026-01-06'", "2026-01-06"))  # as a hand edit writes it
+        path = self.write(tmp_path, self.drafted())
+        # Written by hand, as a session writes it, rather than by yaml.safe_dump, which quotes
+        # whatever YAML would read as something else (an `on:` key, for one, reads as true).
+        link = self.ACTION["links"][0]
+        path.write_text(
+            path.read_text()
+            + f"actions:\n- date: 2026-01-06\n  did: {self.ACTION['did']}\n  links:\n  - {link}\n"
+            + "next: Redraft the reply once #12 merges.\n"
+        )
         entry = load_entry(path)
         assert entry["actions"] == [self.ACTION] and entry["next"].startswith("Redraft")
 
@@ -360,8 +367,8 @@ class TestEntries:
             ({"links": []}, "links"),
             ({"links": ["http://github.com/example/model/issues/3"]}, "links"),
             ({"links": "https://github.com/example/model/issues/3"}, "links"),
-            ({"on": "last week"}, "on must be a date"),
-            ({"on": "2026-01-06T10:00:00Z"}, "on must be a date"),
+            ({"date": "last week"}, "date must be a day"),
+            ({"date": "2026-01-06T10:00:00Z"}, "date must be a day"),
             ({"did": "TODO"}, "did"),
             ({"by": "me"}, "nothing else"),
         ],
@@ -372,7 +379,7 @@ class TestEntries:
 
     def test_an_action_without_links_is_refused(self, tmp_path):
         action = {key: value for key, value in self.ACTION.items() if key != "links"}
-        with pytest.raises(ValueError, match="needs 'on', 'did' and 'links'"):
+        with pytest.raises(ValueError, match="needs 'date', 'did' and 'links'"):
             load_entry(self.write(tmp_path, self.drafted(actions=[action])))
 
     @pytest.mark.parametrize("value", ["", ["Redraft."]])

@@ -85,7 +85,8 @@ _CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
 _WAITING_KEYS = {"waiting_for", "posted", "posted_at", "seen_through"}
 _ENTRY_KEYS = _DRAFT_KEYS | _WAITING_KEYS | {"curies", "evidence", "babel_issues", "check", "notes", "actions", "next"}
-_ACTION_KEYS = {"on", "did", "links"}
+# 'date', not 'on': YAML 1.1, which PyYAML reads, takes a bare `on:` key for the boolean true.
+_ACTION_KEYS = {"date", "did", "links"}
 _CONFIG_KEYS = {
     "upstream",
     "labels",
@@ -444,7 +445,7 @@ def _check_actions(entry: dict, where: str) -> dict:
 
     Each action needs a date and at least one link, because the log is for following up: for
     picking the report up later, and for the retrospective counting what triage led to (#226).
-    The queue's Git history dates each change as well; ``on`` is the day the action was taken,
+    The queue's Git history dates each change as well; ``date`` is the day the action was taken,
     which may be earlier than the commit that recorded it.
     """
     actions = entry.get("actions", [])
@@ -453,13 +454,13 @@ def _check_actions(entry: dict, where: str) -> dict:
     for number, action in enumerate(actions, 1):
         what = f"{where}: action {number}"
         if not isinstance(action, dict) or set(action) != _ACTION_KEYS:
-            raise ValueError(f"{what} needs 'on', 'did' and 'links', and nothing else")
-        on = action["on"]
+            raise ValueError(f"{what} needs 'date', 'did' and 'links', and nothing else")
+        date = action["date"]
         # YAML reads an unquoted date as a date; a time of day says nothing the history doesn't.
-        if isinstance(on, datetime.date) and not isinstance(on, datetime.datetime):
-            on = action["on"] = on.isoformat()
-        if not isinstance(on, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", on):
-            raise ValueError(f"{what}: on must be a date like 2026-01-05, not {on!r}")
+        if isinstance(date, datetime.date) and not isinstance(date, datetime.datetime):
+            date = action["date"] = date.isoformat()
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError(f"{what}: date must be a day like 2026-01-05, not {date!r}")
         _text(action, "did", what)
         links = action["links"]
         if not isinstance(links, list) or not links or not all(str(link).startswith("https://") for link in links):

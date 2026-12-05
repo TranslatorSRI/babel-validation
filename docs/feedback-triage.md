@@ -188,7 +188,7 @@ check:                             # what the maintainer should look at before p
   - I did not look at why the two are unmerged.
 waiting_for: fix                   # optional: what the report waits for once answered (see below)
 actions:                           # optional: what was done for the report besides the reply
-  - on: 2026-01-06
+  - date: 2026-01-06
     did: Commented on the Biolink Model issue that Babel's next release changes the type.
     links: [https://github.com/biolink/biolink-model/issues/1#issuecomment-2]
 next: Once Babel#9999 merges, redraft the reply to say so.   # optional: what is left, and on what
