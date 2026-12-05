@@ -54,7 +54,9 @@ to hold in mind while doing so.
    if the reply leaves the reporter waiting on a component issue, or `detail` if it asks
    somebody for more. If a follow-up needs no answer at all, say so in the entry (verdict
    `needs-you`) and leave the `wait` to the maintainer. Put every assumption, every
-   thing you did not verify and every guess that went the other way under `check`.
+   thing you did not verify and every guess that went the other way under `check`. Log each
+   follow-up besides the reply (a pull request, an upstream comment, an issue edited) under
+   `actions` when you take it, with its date and link, and keep `next` saying what is left.
 5. Tell the maintainer, for each report: the verdict in a sentence, each issue you filed with
    its link, and what you want them to look at. List every issue you filed; they are public
    and nobody reviewed them.

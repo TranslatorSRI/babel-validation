@@ -187,10 +187,24 @@ babel_issues:
 check:                             # what the maintainer should look at before posting
   - I did not look at why the two are unmerged.
 waiting_for: fix                   # optional: what the report waits for once answered (see below)
+actions:                           # optional: what was done for the report besides the reply
+  - on: 2026-01-06
+    did: Commented on the Biolink Model issue that Babel's next release changes the type.
+    links: [https://github.com/biolink/biolink-model/issues/1#issuecomment-2]
+next: Once Babel#9999 merges, redraft the reply to say so.   # optional: what is left, and on what
 ```
 
 `check` is the most useful field: what was assumed, what was not verified, where a guess went
 the other way, and what the reply commits the maintainer to.
+
+`actions` logs everything done for the report besides the reply and the issues under
+`babel_issues`: a pull request opened, an issue edited, a comment on another tracker, a stopgap
+pushed, or something the maintainer did and told the session about. Add each one when it is
+taken, with the day and at least one link, and `sync`; `sync` refuses an action without both.
+`next` says what is left and what it waits on. Kept this way, the log lets whoever picks the
+report up later carry on from it, the queue's history dates each step, and the retrospective
+(#226) can count what triage led to. Both fields stay with the entry when it is released, moved
+to `queue/waiting/`, and claimed again.
 
 **The reply is written in the maintainer's voice, because they post it.** It confirms whose
 problem it is, links Babel Explorer and the issue, and promises nothing the maintainer has not
