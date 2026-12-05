@@ -23,6 +23,7 @@ from babel_validation.tools.feedback_triage import (
     next_unclaimed,
     parse_config,
     render_index,
+    to_waiting,
 )
 
 pytestmark = pytest.mark.unit
@@ -233,6 +234,20 @@ class TestWaiting:
         with pytest.raises(ValueError, match="state must be 'claimed' or 'drafted'"):
             load_entry(self.write(tmp_path, self.waiting_entry(), folder="queue"))
 
+    def test_a_waiting_entry_keeps_its_follow_ups_and_hands_them_to_the_next_claim(self, tmp_path):
+        follow_ups = {"actions": [TestEntries.ACTION], "next": "Say it is fixed once #12 is deployed."}
+        entries = TestEntries()
+        path = entries.write(tmp_path, entries.drafted(**follow_ups))
+        answer = {
+            "url": "https://github.com/example/reports/issues/7#issuecomment-99",
+            "createdAt": "2026-01-07T00:00:00Z",
+        }
+        waiting = to_waiting(tmp_path, path, load_entry(path), answer, seen_through="2026-01-07T00:00:00Z", refs=[])
+        assert {key: load_entry(waiting, upstream="example/reports")[key] for key in follow_ups} == follow_ups
+        claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-08T00:00:00Z", upstream="example/reports")
+        restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
+        assert {key: restored[key] for key in follow_ups} == follow_ups
+
     def test_a_claim_starts_from_the_waiting_entry_without_its_posted_answer(self, tmp_path):
         entry = self.waiting_entry(
             verdict="babel", summary="Two that should be one.", seen="2026-01-01T12:00:00Z", curies=["EXAMPLE:1"]
@@ -326,6 +341,50 @@ class TestEntries:
         row = {"issue": "example/widgets#12", "filed_by": "existing", **({"url": url} if url else {})}
         with pytest.raises(ValueError, match=re.escape("url: https://github.com/example/widgets/issues/12")):
             load_entry(self.write(tmp_path, self.drafted(babel_issues=[row])))
+
+    ACTION = {
+        "on": "2026-01-06",
+        "did": "Commented upstream that the next release merges the two.",
+        "links": ["https://github.com/example/model/issues/3#issuecomment-5"],
+    }
+
+    def test_an_entry_logs_its_follow_ups_and_what_is_left(self, tmp_path):
+        path = self.write(tmp_path, self.drafted(actions=[self.ACTION], next="Redraft the reply once #12 merges."))
+        path.write_text(path.read_text().replace("'2026-01-06'", "2026-01-06"))  # as a hand edit writes it
+        entry = load_entry(path)
+        assert entry["actions"] == [self.ACTION] and entry["next"].startswith("Redraft")
+
+    @pytest.mark.parametrize(
+        "action, message",
+        [
+            ({"links": []}, "links"),
+            ({"links": ["http://github.com/example/model/issues/3"]}, "links"),
+            ({"links": "https://github.com/example/model/issues/3"}, "links"),
+            ({"on": "last week"}, "on must be a date"),
+            ({"on": "2026-01-06T10:00:00Z"}, "on must be a date"),
+            ({"did": "TODO"}, "did"),
+            ({"by": "me"}, "nothing else"),
+        ],
+    )
+    def test_an_action_that_cannot_be_followed_is_refused(self, tmp_path, action, message):
+        with pytest.raises(ValueError, match=message):
+            load_entry(self.write(tmp_path, self.drafted(actions=[{**self.ACTION, **action}])))
+
+    def test_an_action_without_links_is_refused(self, tmp_path):
+        action = {key: value for key, value in self.ACTION.items() if key != "links"}
+        with pytest.raises(ValueError, match="needs 'on', 'did' and 'links'"):
+            load_entry(self.write(tmp_path, self.drafted(actions=[action])))
+
+    @pytest.mark.parametrize("value", ["", ["Redraft."]])
+    def test_next_is_text(self, tmp_path, value):
+        with pytest.raises(ValueError, match="next"):
+            load_entry(self.write(tmp_path, self.drafted(next=value)))
+
+    def test_a_claimed_entry_is_checked_too(self, tmp_path):
+        claimed = {key: value for key, value in self.drafted().items() if key not in ("seen", "verdict", "summary")}
+        claimed.update(state="claimed", actions=[{**self.ACTION, "links": []}])
+        with pytest.raises(ValueError, match="links"):
+            load_entry(self.write(tmp_path, claimed, reply=None))
 
     def test_a_drafted_entry_needs_its_reply_file(self, tmp_path):
         with pytest.raises(ValueError, match="reply"):

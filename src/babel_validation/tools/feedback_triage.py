@@ -84,7 +84,8 @@ WAITING_FOR = ("fix", "detail")
 _CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
 _WAITING_KEYS = {"waiting_for", "posted", "posted_at", "seen_through"}
-_ENTRY_KEYS = _DRAFT_KEYS | _WAITING_KEYS | {"curies", "evidence", "babel_issues", "check", "notes"}
+_ENTRY_KEYS = _DRAFT_KEYS | _WAITING_KEYS | {"curies", "evidence", "babel_issues", "check", "notes", "actions", "next"}
+_ACTION_KEYS = {"on", "did", "links"}
 _CONFIG_KEYS = {
     "upstream",
     "labels",
@@ -438,6 +439,36 @@ def _text(entry: dict, key: str, where: str) -> str:
     return value
 
 
+def _check_actions(entry: dict, where: str) -> dict:
+    """The entry's log of what was done for the report besides the reply, and what is left.
+
+    Each action needs a date and at least one link, because the log is for following up: for
+    picking the report up later, and for the retrospective counting what triage led to (#226).
+    The queue's Git history dates each change as well; ``on`` is the day the action was taken,
+    which may be earlier than the commit that recorded it.
+    """
+    actions = entry.get("actions", [])
+    if not isinstance(actions, list):
+        raise ValueError(f"{where}: actions must be a list")
+    for number, action in enumerate(actions, 1):
+        what = f"{where}: action {number}"
+        if not isinstance(action, dict) or set(action) != _ACTION_KEYS:
+            raise ValueError(f"{what} needs 'on', 'did' and 'links', and nothing else")
+        on = action["on"]
+        # YAML reads an unquoted date as a date; a time of day says nothing the history doesn't.
+        if isinstance(on, datetime.date) and not isinstance(on, datetime.datetime):
+            on = action["on"] = on.isoformat()
+        if not isinstance(on, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", on):
+            raise ValueError(f"{what}: on must be a date like 2026-01-05, not {on!r}")
+        _text(action, "did", what)
+        links = action["links"]
+        if not isinstance(links, list) or not links or not all(str(link).startswith("https://") for link in links):
+            raise ValueError(f"{what}: links must be a list of https URLs, at least one, not {links!r}")
+    if "next" in entry:
+        _text(entry, "next", where)
+    return entry
+
+
 def load_entry(path: Path, upstream: str | None = None) -> dict:
     """Read and check queue/<N>.yaml. Anything it cannot vouch for is an error, never skipped.
 
@@ -470,6 +501,7 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
             raise ValueError(f"{where} needs 'url: {issue_url(f'{upstream}#{path.stem}')}'")
     elif not re.fullmatch(rf"https://github\.com/{_REPO_RE.pattern}/issues/{path.stem}", str(entry.get("url"))):
         raise ValueError(f"{where} needs 'url:', the report's link on GitHub")
+    _check_actions(entry, where)
     if folder == Path(WAITING).name:
         if entry.get("state") != "waiting":
             raise ValueError(f"{where}: state must be 'waiting', not {entry.get('state')!r}")
