@@ -29,9 +29,9 @@ in scope, finds the component issues it links, and sorts it into one of five sta
 |---|---|---|
 | `unanswered` | the maintainer has never commented | replicate, file or find an issue, answer |
 | `all-linked-closed` | every component issue it links is closed | check the fix is deployed, say so, ask for confirmation |
-| `follow-up` | somebody wrote after the maintainer's last comment | read it; often a question about when |
+| `follow-up` | somebody wrote after the maintainer's last comment (or after the comments marked read) | read it; often a question about when |
 | `answered-no-link` | answered, but no component issue is linked | decide whether one is owed |
-| `waiting` | answered, and a linked issue is still open | nothing, until that issue closes |
+| `waiting` | answered, and a linked issue is still open, or a `queue/waiting/` entry says what it waits for | nothing, until that changes |
 
 Nothing has to be kept in step by hand, and a report moves between states as people comment
 and issues close. A comment carrying a triage agent's marker (the config lists the markers)
@@ -40,18 +40,20 @@ never counts as an answer, whoever's account posted it.
 **The queue holds only what is waiting for the maintainer.** An agent that has worked a report
 writes an entry: what is going on, the evidence, the issues, what the maintainer should check,
 and a proposed reply. The maintainer reads it, edits the reply if need be, and posts it on the
-report. The next survey sees that comment and removes the entry. The queue is meant to be
-emptied, in the way `tests/expectations.yaml` is.
+report. The next survey sees that comment and moves the entry to `queue/waiting/` (see "After the
+reply"). The queue is meant to be emptied, in the way `tests/expectations.yaml` is.
 
 **The queue is in a private repository.** The tracker is private and this repository is public,
 so nothing that quotes a report is committed here. The triage repository holds:
 
 | File | What it is |
 |---|---|
-| `config.yaml` | the tracker, the labels and assignee that put a report in scope, the component repositories, old repository names, triage-agent markers, and the cap on drafted entries |
-| `survey.json`, `survey.md` | every report in scope with its state, from the last `survey` |
+| `config.yaml` | the tracker, the labels and assignee that put a report in scope, the component repositories, old repository names, triage-agent markers, the cap on drafted entries, where an agent may file unasked (`file_unasked`), what must never appear in a public issue (`forbidden_in_issues`) and the target a new issue's tests must fail on (`reference_target`) |
+| `survey.json`, `survey.md` | every report in scope with its state, and the groups of reports that share an identifier or a linked issue, from the last `survey` |
 | `queue/<N>.yaml` | one entry per report, from the claim until the reply is posted |
 | `queue/<N>.reply.md` | the proposed reply, ready to paste: GitHub's "copy raw file" button copies exactly it |
+| `queue/released/<N>.yaml` | work handed back with `release --keep`, restored by the next claim |
+| `queue/waiting/<N>.yaml`, `<N>.reply.md` | the entry of a report that has been answered (what it waits for, a link to the answer, and the work, restored by the next claim when the report comes back) and the reply as drafted |
 | `README.md` | generated index of the queue |
 
 ## Setting up a computer
@@ -61,6 +63,16 @@ gitignored). The tool finds it from any worktree of this repository, through the
 all worktrees share. From another repository, set `BABEL_TRIAGE_DIR`. The tool reads GitHub
 through `gh`, so `gh auth status` must show an account that can read the tracker.
 
+Keep **one clone per computer**, and point every session at it. The lock that makes a claim
+exclusive lives in the clone's `.git`, so two clones on one computer race each other just as two
+computers do (see "When it goes wrong").
+
+To triage from a Babel checkout, where the code and the build data are to find a report's cause,
+read Babel's `docs/FeedbackTriage.md`
+([NCATSTranslator/Babel#1336](https://github.com/NCATSTranslator/Babel/pull/1336) while it is
+open). The short version: run the tool with `uv run --project <this checkout>` and set
+`BABEL_TRIAGE_DIR`. `check` and `file-issue` find this checkout's `tests/targets.ini` themselves.
+
 ```bash
 gh repo clone <owner>/<triage repository> data/babel-triage
 uv run python -m babel_validation.tools.feedback_triage survey
@@ -69,12 +81,16 @@ uv run python -m babel_validation.tools.feedback_triage survey
 ## The loop
 
 ```bash
-T="uv run python -m babel_validation.tools.feedback_triage"
-$T survey                      # recompute states; drop entries whose reply was posted
-$T next                        # claim the next unclaimed report (or: next --state all-linked-closed, claim N)
-# ... investigate, file or find the issue, write queue/<N>.yaml and queue/<N>.reply.md ...
-$T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
-$T status                      # what is claimed, what is waiting for review
+# A function, not T="uv run ...": zsh, the macOS default, does not split a variable into words.
+T() { uv run python -m babel_validation.tools.feedback_triage "$@"; }
+T survey                      # recompute states; drop entries whose reply was posted
+T next                        # claim the next unclaimed report and its group (or: next --state all-linked-closed, claim N)
+# ... investigate; find the issue, or draft one and file it:
+T file-issue N --repo NCATSTranslator/Babel --title "..." --body-file draft.md --agent "<who you are>" [--label L] [--parent M]
+# ... write queue/<N>.yaml and queue/<N>.reply.md ...
+T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
+T status                      # what is claimed, what is waiting for review
+T wait N [--for fix|detail]   # the maintainer only: every comment on N is read, none needs an answer
 ```
 
 `sync` refuses an entry it cannot vouch for, so run it before saying an entry is ready.
@@ -97,7 +113,7 @@ $T status                      # what is claimed, what is waiting for review
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
   while the UMLS ID a knowledge source used for it is wrong.
-- **Make the Babel Explorer link** with `$T link nodenorm CURIE... ` (or `nameres`,
+- **Make the Babel Explorer link** with `T link nodenorm CURIE... ` (or `nameres`,
   `autocomplete`), and put what each target returned beside it.
 
 Then decide the verdict: `babel` (a component's problem), `fixed` (it no longer happens where
@@ -110,30 +126,36 @@ Search first, open and closed, by CURIE and by name (every search needs `is:issu
 
 - **An issue for exactly this exists**: link it. If it lacks a BabelTest for this example and
   is the maintainer's own, add one; if it is someone else's, say so in the entry.
-- **It is one more example of a broad issue**: file a narrow issue for this example and make
-  it a sub-issue of the broad one
-  (`gh api -X POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<the new issue's id>`).
-  It can then close on its own, and the reporter has one precise issue to watch.
+- **It is one more example of a broad issue**: file a narrow issue for this example as a
+  sub-issue of the broad one (`--parent`). It can then close on its own, and the reporter has
+  one precise issue to watch.
 - **Nothing exists**: file it.
 
-An agent may file without asking in `NCATSTranslator/Babel`, `NCATSTranslator/NodeNormalization`
-and `NCATSTranslator/NameResolution`. Anywhere else, draft the issue in the entry and ask first.
-That includes `biothings/NodeNormalizationAPI`, where NodeNorm ES bugs go: it is another
-group's tracker.
+**File with `file-issue`, never with `gh issue create`.** It files only in a repository that
+`config.yaml` lists under `file_unasked` (Babel, NodeNormalization and NameResolution under
+`NCATSTranslator`, at the time of writing). Anywhere else, `biothings/NodeNormalizationAPI`
+included, put the draft in the entry and ask first: it is another group's tracker.
 
-A filed issue has four parts, and `$T check <draft> --target ci` is run on the draft first:
+`file-issue` refuses a draft, and files nothing, unless it has these three parts, and adds the
+fourth itself:
 
 1. **The observation**, restated from what the services return: CURIEs, names, types, per
-   target. **None of the report's own text**: no reporter's name, no quotation, no screenshot,
-   no link to a UI result. The component repositories are public and the tracker is not.
+   target. **None of the report's own text.** The component repositories are public and the
+   tracker is not, so a draft is refused if it names anyone who wrote on the report, repeats a
+   sentence of it, or matches a `forbidden_in_issues` pattern (a link to a UI result or a
+   screenshot).
 2. **A link to the report** and a Babel Explorer link.
-3. **BabelTests that fail on `ci`**, the reference target. If they pass on `ci`, the problem is
-   already fixed there and this is a `fixed` reply, not a new issue: an open issue whose tests
-   pass shows up as an unexpected pass. When the expected value is a decision nobody has made
-   (which Biolink type should this be?), use the `Needed` placeholder and say what is undecided.
-   Tests go in the issue body: the harness does not read comments.
+3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
+   there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
+   issue whose tests pass shows up as an unexpected pass. When the expected value is a decision
+   nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
+   what is undecided. Tests go in the issue body: the harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
-   maintainer has checked it.
+   maintainer has checked it. `--agent` says who.
+
+It also refuses when another queue entry, or an open issue in that repository, involves any
+CURIE the draft tests. Read what it lists; if this really is a separate issue, file again with
+`--allow-overlap`. Then it records the issue and its CURIEs in the report's entry.
 
 Follow the repository's issue form for the title and label. Leave the milestone and Project
 fields alone: that triage is the maintainer's. Say what was *not* checked. Then confirm the
@@ -144,6 +166,7 @@ should report an expected failure.
 
 ```yaml
 feedback: 123                      # the report; must match the file name
+url: https://github.com/NCATSTranslator/Feedback/issues/123   # written by `claim`; must match
 title: Two results for the same drug
 state: drafted                     # 'claimed' until the work is done
 owner: babel-validation@laptop     # written by `claim`
@@ -158,19 +181,46 @@ evidence:
     observed: Two cliques on dev, ci, test and prod.
 babel_issues:
   - issue: NCATSTranslator/Babel#9999
+    url: https://github.com/NCATSTranslator/Babel/issues/9999   # required; must match 'issue'
     filed_by: agent                # or 'existing'
     note: Sub-issue of Babel#9000. Its test fails on ci.
 check:                             # what the maintainer should look at before posting
   - I did not look at why the two are unmerged.
+waiting_for: fix                   # optional: what the report waits for once answered (see below)
+actions:                           # optional: what was done for the report besides the reply
+  - date: 2026-01-06
+    did: Commented on the Biolink Model issue that Babel's next release changes the type.
+    links: [https://github.com/biolink/biolink-model/issues/1#issuecomment-2]
+next: Once Babel#9999 merges, redraft the reply to say so.   # optional: what is left, and on what
 ```
 
 `check` is the most useful field: what was assumed, what was not verified, where a guess went
 the other way, and what the reply commits the maintainer to.
 
+`actions` logs everything done for the report besides the reply and the issues under
+`babel_issues`: a pull request opened, an issue edited, a comment on another tracker, a stopgap
+pushed, or something the maintainer did and told the session about. Add each one when it is
+taken, with the day and at least one link, and `sync`; `sync` refuses an action without both.
+`next` says what is left and what it waits on. Kept this way, the log lets whoever picks the
+report up later carry on from it, the queue's history dates each step, and the retrospective
+(#226) can count what triage led to. Both fields stay with the entry when it is released, moved
+to `queue/waiting/`, and claimed again.
+
 **The reply is written in the maintainer's voice, because they post it.** It confirms whose
 problem it is, links Babel Explorer and the issue, and promises nothing the maintainer has not
 already promised (no dates). A `fixed` reply says which release fixed it and where that release
 is deployed, and asks the reporter to confirm.
+
+**Link a term to its source's own record where a reader would want to check it.** Babel Explorer
+shows how Babel groups and types a term; the source's page shows what the source says the term
+is. So when a reply (or a component issue) turns on what a term means, such as a MONDO class that
+stays a disease or a UMLS concept's semantic type, link its CURIE there: an OBO term to its PURL,
+as in [`MONDO:0700064`](http://purl.obolibrary.org/obo/MONDO_0700064), a UMLS CUI to
+`https://uts.nlm.nih.gov/uts/umls/concept/<CUI>`, a PubChem CID to
+`https://pubchem.ncbi.nlm.nih.gov/compound/<CID>`. Use judgement rather than linking every CURIE:
+skip one whose URL isn't easy to work out or whose meaning isn't in question. A link already in the
+report or an earlier comment makes one less needed, but it can still help in a reply that hinges
+on the term.
 
 ### Reviewing, as the maintainer
 
@@ -178,7 +228,43 @@ Open the triage repository's `README.md`. For each entry: follow the Explorer li
 issues marked "filed by an agent" and delete their notice once checked, read `check`, then edit
 `queue/<N>.reply.md` if needed and paste it on the report. An entry marked **stale** means the
 report changed after the entry was written: read the report again first. Nothing else is
-needed; the next `survey` removes entries whose reply is up.
+needed; the next `survey` moves entries whose reply is up to `queue/waiting/`.
+
+When a comment on an answered report needs no answer, run `T wait N` (several numbers at once
+are fine). It also takes in a report answered before the queue existed, with a minimal entry.
+
+### After the reply: `queue/waiting/`
+
+Once the reply is up, `survey` moves the entry to `queue/waiting/<N>.yaml`, adding a link to the
+answer as posted, when it was posted and `seen_through`, the time up to which comments on the report
+have been read. The drafted reply moves with it, unchanged: beside the answer as posted, it shows
+what the maintainer changed, which is what a retrospective after a batch learns from (#226). The
+verdict, evidence and issues stay too, so whoever picks the report up again starts from them: a
+claim restores a waiting entry as it does a released one, but without the answer's link and time,
+without `seen`, which the new draft sets, and without the old reply, which would otherwise pass for
+the new draft unchanged. That reply stays in the triage repository's history.
+
+An entry waits for one of two things, `waiting_for`:
+
+- **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
+  when I can retest". A comment that is short and has no question mark, link, picture, code or
+  identifier in it is taken for one (`is_acknowledgement()`). It does not make the report a
+  `follow-up`, and `survey.md` lists it beside the report as "not counted". Anything longer, or
+  every linked issue closing, brings the report back.
+- **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
+  another team's answer). Any comment from someone else brings it back.
+
+The entry says which; without it, `survey` picks `fix` if the entry or the report links a component
+issue, and `detail` otherwise. The heuristic is deliberately narrow, because a comment it wrongly
+takes for an acknowledgement goes unanswered; it applies only while a report waits for a fix.
+
+When a report is back (`follow-up` or `all-linked-closed`), `survey` says so, the README marks it,
+and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs
+`T wait N`: every comment so far counts as read, and the entry stays. An agent never runs `wait`
+unless the maintainer has said so for that report, for the same reason it never posts: it decides
+what a reporter does not hear back about. `wait` also takes in a report answered before the queue
+existed, with an entry that has no verdict, and moves a drafted entry whose reply turned out to be
+unnecessary, keeping its work. It refuses a report somebody has claimed, or one nobody has answered.
 
 ## Working in parallel
 
@@ -196,20 +282,38 @@ Several sessions can triage at once. The rules that make that safe:
 - `next` hands out nothing while the number of drafted entries is at the config's cap: the
   maintainer's review is the bottleneck, and each session files public issues unsupervised.
 
-Two reports with one cause, worked at the same moment, can each file an issue for it: GitHub's
-search lags a minute behind a new issue. Until filing goes through the tool (see "Next"), work
-reports that look related in the same session, and search the queue's `curies` as well as
-GitHub before filing.
+Two reports with one cause, worked at the same moment, could each file an issue for it, and
+GitHub's search lags a minute behind a new issue, so searching first does not prevent that.
+Two things do:
+
+- **`survey` groups reports** that mention the same CURIE or link the same component issue,
+  and `next` claims a group whole. `claim N` takes one report and says who has the others.
+- **`file-issue` runs under the lock** and compares the draft's CURIEs with every other queue
+  entry before it files, then writes them into the entry, so the second of two sessions is
+  told about the first whatever GitHub's search says.
 
 ## When it goes wrong
 
 - **`git commit` fails in the triage clone** (a signing agent that is locked, say). The files
   are written; run `sync` again. Never bypass signing.
+- **"another clone pushed changes … that conflict"**: two clones changed the same file, usually
+  by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
+  with its own commits unpushed, and every command fails the same way until a maintainer fixes it.
+  Sessions stop and say so. The maintainer reads `git -C <clone> log -p origin/main..HEAD`. If it
+  is only a claim that lost the race, drop it with `git -C <clone> reset --keep origin/main`, and
+  the session takes other work. Otherwise rebase by hand.
 - **A claim nobody is working on**: `release N` gives it back. `status` shows how old each is.
+- **Work to hand to another session**, a drafted entry included (to redo it from a Babel
+  checkout, say): `release --keep N...` moves the entry and its reply to `queue/released/`, so
+  `next` hands the report out again, before any new report, and the session that claims it gets
+  that work back in its claim, filed issues and all. A plain `release` refuses an entry with work
+  in it, since it deletes the entry. Released entries still count when `file-issue` looks for overlaps, and move
+  to `queue/waiting/` when a reply is posted.
 - **`sync` rejects an entry**: the message names the file and the field. Fix the entry; do not
   delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the
-  report; if the entry is no longer needed, delete its two files and `sync`.
+  report; if the entry is no longer needed, delete its files and `sync`. A waiting entry whose
+  report was closed is shown as `gone` in the README in the same way.
 
 ## Where Babel's issue forms did not fit
 
@@ -252,9 +356,6 @@ second gets new reports filed in Babel directly, without clearing the backlog.
 
 ## Next
 
-- `file-issue`: file through the tool, under the lock, refusing when another entry already
-  names an issue for the same CURIEs; and group reports that share CURIEs or linked issues in
-  the survey, so `next` hands out the group.
 - `approved: true` in an entry, so the tool posts exactly the reviewed reply.
 - Backfill BabelTests and links back to the report on the linked component issues that have
   neither; `survey.md` marks them "no tests".
