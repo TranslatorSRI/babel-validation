@@ -211,6 +211,17 @@ problem it is, links Babel Explorer and the issue, and promises nothing the main
 already promised (no dates). A `fixed` reply says which release fixed it and where that release
 is deployed, and asks the reporter to confirm.
 
+**Link a term to its source's own record where a reader would want to check it.** Babel Explorer
+shows how Babel groups and types a term; the source's page shows what the source says the term
+is. So when a reply (or a component issue) turns on what a term means, such as a MONDO class that
+stays a disease or a UMLS concept's semantic type, link its CURIE there: an OBO term to its PURL,
+as in [`MONDO:0700064`](http://purl.obolibrary.org/obo/MONDO_0700064), a UMLS CUI to
+`https://uts.nlm.nih.gov/uts/umls/concept/<CUI>`, a PubChem CID to
+`https://pubchem.ncbi.nlm.nih.gov/compound/<CID>`. Use judgement rather than linking every CURIE:
+skip one whose URL isn't easy to work out or whose meaning isn't in question. A link already in the
+report or an earlier comment makes one less needed, but it can still help in a reply that hinges
+on the term.
+
 ### Reviewing, as the maintainer
 
 Open the triage repository's `README.md`. For each entry: follow the Explorer link, read the
