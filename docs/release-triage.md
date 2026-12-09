@@ -194,8 +194,8 @@ has not been promoted, a NodeNorm Redis or NameRes ES discrepancy that needs an 
   them matches both. Fix it on the branch the other open branches are stacked on, and merge
   that into them: the sheet is live, so every branch with the file fails until it has the fix.
 - **`tests/test_environment/test_env.py::test_sheet_expectations_name_rows_with_tests` fails**:
-  an entry names a row that has no test at all (past the end of the sheet, or a row the service
-  does not test).
+  an entry names a row that has no test at all: a blank row, or one past the end of the sheet.
+  Every other row gets a test in both services.
 - **`test_issue_expectations_name_collected_issues` fails**: an entry names an issue the search
   no longer finds, for example because its BabelTests were removed from the body.
 - **The triage command exits 2**: the JSONL has no results for that target; check `--target`.
