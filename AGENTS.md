@@ -188,7 +188,9 @@ says why expectations live here. Three rules keep the file from hiding anything:
   entry that does not match its row, or that says what the sheet or the issue's state already
   says, fails that test with a message naming the entry. For a sheet row this is the
   `expectation_problem` marker plus an autouse fixture in `tests/conftest.py`, and the row gets
-  no xfail mark alongside it: a strict xfail would absorb the fixture's failure.
+  no xfail mark alongside it: a strict xfail would absorb the fixture's failure. The one
+  exception is a row that `--category` or `--category-exclude` filters out, which its test
+  skips as it skips any other; an unfiltered run, such as the dashboard's, still fails it.
 - **An entry that names nothing fails a live test**:
   `test_sheet_expectations_name_rows_with_tests` in `tests/test_environment/test_env.py` and
   `test_issue_expectations_name_collected_issues` in `tests/github_issues/test_github_issues.py`.
