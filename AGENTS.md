@@ -143,6 +143,7 @@ it. To fix a branch cut before the rename, run
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
 - `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
 - `tools/release_triage.py` — sorts one target's `--report-jsonl` outcomes by what to do about them after a Babel release (rows and issues needing an entry in `tests/expectations.yaml`, entries to delete, tests to read) and proposes the entries with `reason: TODO`; `--baseline` lists what changed between two runs. It takes `parse_nodeid`, `classify_record`, `annotate_result`, `is_blocklist` and `sanitize` from `generate_report.py`, so it counts outcomes as the dashboard does, escapes everything it prints and never describes a blocklist test
+- `tools/feedback_triage.py` — the deterministic part of triaging reports from an upstream tracker (Translator's private Feedback repository) into Babel issues, described in `docs/feedback-triage.md`: `survey` computes each report's state from its comments and the component issues it links, `next`/`claim`/`release` hand out reports to sessions working in parallel (a claim is an exclusive file create, and every Git operation in the private triage clone runs here under one lock), `sync` checks every queue entry and pushes, `check` runs a draft's BabelTests on several targets and `link` builds a Babel Explorer link. `classify()`, `load_entry()`, `entry_status()` and the renderers are pure, so its tests need no network. The tracker and the queue are private, so the module names neither: `config.yaml` in the triage repository does
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
@@ -159,7 +160,8 @@ with that passes. Build the query with `search_query()` in
 `sources/github/github_issues_test_cases.py`, which refuses any other kind; the harness and
 `assertion_authors.py` both do. For the same reason, read the token with `github_token()` from
 that file, never with a fallback to `gh auth token`: everything should run with the token CI
-runs with.
+runs with. The one exception is `tools/feedback_triage.py`, which reads a private
+tracker through the `gh` command: the CI token cannot read it, and the tool never runs in CI.
 
 ### Test Framework (`tests/`)
 
@@ -242,6 +244,12 @@ hostile, not merely as data that might be malformed:
   can write one, and we parse it into live NodeNorm/NameRes calls.
 - **The Google Sheet** (`src/babel_validation/sources/google_sheets/`) — anyone with edit access.
 - **Anything off the network**, including a service's response.
+- **Reports in an upstream tracker** (`tools/feedback_triage.py`) — anyone who can file one, and
+  the tracker is private while this repository and Babel's are public. So besides being
+  hostile text, a report is confidential: only a link to it and a restatement of the problem
+  from what NodeNorm and NameRes return may go into an issue, a commit, a pull request or a
+  file here. The queue that quotes reports lives in a private repository cloned under `data/`
+  (`docs/feedback-triage.md`).
 
 `tests/targets.ini` is the exception: its URLs and its `Repositories` list are checked-in config,
 so they are trusted, and guards belong on what the issue supplies rather than on them.
