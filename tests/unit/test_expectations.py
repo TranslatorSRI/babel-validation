@@ -106,10 +106,17 @@ def test_issue_ids_match_whatever_their_case():
     assert expectations.for_issue("NCATSTranslator/Babel#901") is None
 
 
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "{}\n"])
+def test_an_empty_file_is_rejected(text):
+    # As a missing file is: either would turn every override off with nothing to say so.
+    with pytest.raises(ExpectationsError, match="has no 'google_sheet' or 'github_issues' key"):
+        parse_expectations(text, REPOSITORIES)
+
+
 @pytest.mark.parametrize(
-    "text", ["", "# only a comment\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
+    "text", ["github_issues: []\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
 )
-def test_an_empty_file_or_section_holds_no_entries(text):
+def test_an_empty_section_holds_no_entries(text):
     expectations = parse_expectations(text, REPOSITORIES)
     assert expectations.sheet_rows("nodenorm") == []
     assert expectations.sheet_rows("nameres") == []
