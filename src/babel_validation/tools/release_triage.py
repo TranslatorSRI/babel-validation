@@ -5,7 +5,7 @@
 # outcome. This reads the JSONL that `pytest --report-jsonl` wrote for a run against that
 # target and sorts every test that failed, errored or unexpectedly passed by what it calls for:
 # an entry to add to tests/expectations.yaml, an entry to delete from it, an issue to look at,
-# or a test someone has to read. It proposes the entries, with `reason: TODO` for a person to
+# a regression to report, or a test someone has to read. It proposes the entries, with `reason: TODO` for a person to
 # replace; the loader rejects TODO, so a proposal cannot be committed unexplained.
 # docs/release-triage.md is the procedure this is one step of.
 #
@@ -124,6 +124,10 @@ class Triage:
     issues_failing_while_closed: list = field(default_factory=list)
     # (item, why) for entries that no longer hold.
     entries_to_delete: list = field(default_factory=list)
+    # (item, why) for rows and issues with an `expect: pass` entry that fail again. The entry no
+    # longer holds either, but deleting it makes the failure an expected one, so these are kept
+    # apart from entries_to_delete: the regression has to be reported first.
+    regressions: list = field(default_factory=list)
     # Issue tests that failed without getting as far as a failing assertion.
     issue_errors: list = field(default_factory=list)
     # Sheet rows that failed in setup, which is where a bad entry is reported.
@@ -220,7 +224,7 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
                 # A row with an `expect: fail` entry cannot fail, only xfail, so an entry here
                 # is one that expects a pass.
                 if entry is not None:
-                    result.entries_to_delete.append((item, "the entry expects a pass, but the row fails"))
+                    result.regressions.append((item, "the entry expects a pass, but the row fails"))
                 else:
                     result.rows_to_expect_fail.append(item)
             elif entry is not None:
@@ -241,7 +245,9 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
                 else:
                     result.issues_passing_while_open.append(item)
             elif item.outcome == "failed" and has_failing_assertions and expectation == "pass":
-                result.entries_to_delete.append((item, "the entry expects a pass, but an assertion fails"))
+                # Only an open issue can have an `expect: pass` entry: on a closed one it repeats
+                # the state, and the test fails before any assertion runs.
+                result.regressions.append((item, "the entry expects a pass, but an assertion fails"))
             elif item.outcome == "failed" and has_failing_assertions and expectation != "fail" and state == "closed":
                 # Not one with an `expect: fail` entry: its failing assertions xfail, so a failure
                 # is an outage or a broken assertion after them, and it already has its entry.
@@ -384,6 +390,24 @@ def render(result: Triage, since: str | None) -> str:
         ],
         result.issues_failing_while_closed,
     )
+    if result.regressions:
+        out.append("")
+        out.append(
+            f"== Rows and issues that passed under an `expect: pass` entry and fail again: {len(result.regressions)}"
+        )
+        for line in (
+            "A regression: an earlier release fixed these, and this one broke them again. Find out what",
+            "changed and tell the maintainer, drafting a comment on the issue (for a row, its Source",
+            "issue) for them to post. Only then delete the entry: deleting it alone makes the failure an",
+            "expected one, an XFAIL, and nobody hears of the regression.",
+        ):
+            out.append(f"   {line}")
+        for item, why in result.regressions:
+            out.append(
+                f"   - {item.label}: {why}" + (f"  {item.info['source_url']}" if item.info.get("source_url") else "")
+            )
+            if item.message:
+                out.append(f"       {item.message}")
     if result.entries_to_delete:
         out.append("")
         out.append(f"== Entries in tests/expectations.yaml to delete: {len(result.entries_to_delete)}")

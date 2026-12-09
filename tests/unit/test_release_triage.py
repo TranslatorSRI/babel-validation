@@ -92,7 +92,7 @@ def test_other_targets_records_are_left_out():
     assert result.counts == {}
 
 
-def test_a_changed_row_that_has_an_entry_means_delete_the_entry():
+def test_a_changed_row_that_has_an_entry_means_delete_the_entry_or_report_a_regression():
     expectations = parse_expectations(
         """
 google_sheet:
@@ -106,6 +106,9 @@ google_sheet:
     assert result.rows_to_expect_fail == [] and result.rows_to_expect_pass == []
     assert [(item.label, why) for item, why in result.entries_to_delete] == [
         ("NodeNorm row 318", "the entry expects a failure, but the row now passes"),
+    ]
+    # Row 141 was fixed, and is broken again: deleting its entry would make that an XFAIL.
+    assert [(item.label, why) for item, why in result.regressions] == [
         ("NodeNorm row 141", "the entry expects a pass, but the row fails"),
     ]
     # Nothing is proposed for them: the entry goes, and the sheet's own cell applies again.
@@ -149,7 +152,7 @@ def test_issues_are_sorted_by_state_and_what_failed():
     assert labels(result.issue_errors) == ["TranslatorSRI/babel-validation#172", "NCATSTranslator/Babel#7"]
 
 
-def test_a_changed_issue_that_has_an_entry_means_delete_the_entry():
+def test_a_changed_issue_that_has_an_entry_means_delete_the_entry_or_report_a_regression():
     result = run(
         [
             # Held open with `expect: pass`, and now an assertion fails.
@@ -173,10 +176,21 @@ def test_a_changed_issue_that_has_an_entry_means_delete_the_entry():
         ]
     )
     assert [(item.label, why) for item, why in result.entries_to_delete] == [
-        ("NCATSTranslator/Babel#900", "the entry expects a pass, but an assertion fails"),
         ("NCATSTranslator/Babel#1109", "the entry expects a failure, but every assertion now passes"),
     ]
+    assert [(item.label, why) for item, why in result.regressions] == [
+        ("NCATSTranslator/Babel#900", "the entry expects a pass, but an assertion fails"),
+    ]
     assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+
+    # The held-open issue is not listed among the entries to delete, and the advice says to
+    # report the regression before the entry goes.
+    text = render(result, "2026jul22")
+    regressions, _, to_delete = text.partition("== Entries in tests/expectations.yaml to delete")
+    assert "NCATSTranslator/Babel#900" not in to_delete
+    assert "- NCATSTranslator/Babel#900: the entry expects a pass, but an assertion fails" in regressions
+    assert "resolves to X" in regressions
+    assert "Only then delete the entry" in regressions
 
 
 def test_an_outage_on_a_closed_issue_expected_to_fail_is_an_error_not_a_second_entry():
