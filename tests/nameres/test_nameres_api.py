@@ -34,6 +34,25 @@ class XTranslatorBlockDropped(AssertionError):
     """
 
 
+def nameres_version_if_known(target_info):
+    """
+    The release a Solr-backed NameRes's /status reports, or None if it reports none we can read
+    or its /status cannot be fetched at all.
+
+    Only for deciding whether to expect the v1.7.0 bug, where None means "not v1.7.0": a test
+    that is gated on the version itself should call nameres_version(), which fails instead.
+    get_status() fails the calling test on an outage, so that failure is caught here, or a
+    /status that is down would fail test_openapi_json with an OpenAPI document that is fine.
+    The outage still fails the tests gated on the version, such as the taxon_specific ones.
+    """
+    try:
+        _, status_json = get_status(target_info, "NameResURL")
+    except (AssertionError, requests.RequestException):
+        # RequestException also covers a body that is not JSON (requests.JSONDecodeError).
+        return None
+    return parse_nameres_version(status_json.get("nameres_version"))
+
+
 def test_openapi_json(request, target_info):
     """
     Test the OpenAPI specification.
@@ -42,12 +61,12 @@ def test_openapi_json(request, target_info):
     url, openapi_json = get_openapi(target_info, "NameResURL", "NameResOpenAPIPath")
 
     # The version only decides whether to expect the v1.7.0 bug, so a NameRes that reports none
-    # we can read (an older or locally built one) is taken not to be v1.7.0 and checked like any
-    # other, rather than failed with nameres_version(). The Elasticsearch-backed NameRes reports
-    # none at all, so it is not asked.
-    if target_info.get("NameResBackend", "solr") == "solr" and (
-        parse_nameres_version(get_status(target_info, "NameResURL")[1].get("nameres_version"))
-        == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
+    # we can read (an older or locally built one), or whose /status is down, is taken not to be
+    # v1.7.0 and checked like any other. The Elasticsearch-backed NameRes reports none at all, so
+    # it is not asked.
+    if (
+        target_info.get("NameResBackend", "solr") == "solr"
+        and nameres_version_if_known(target_info) == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
     ):
         # applymarker, not pytest.xfail(): that stops the test unrun, so it could never XPASS.
         request.applymarker(
@@ -141,3 +160,38 @@ def test_reverse_lookup(target_info, request):
             )
         )
     check_curie_lookup(urllib.parse.urljoin(target_info["NameResURL"], "reverse_lookup"), "curies")
+
+
+@pytest.mark.unit
+class TestNameResVersionIfKnown:
+    """A /status that is down or reports no readable version reads as "not v1.7.0", not as a failure."""
+
+    TARGET = {"NameResURL": "https://example.org/"}
+
+    def _status(self, monkeypatch, fake_get_status):
+        # nameres_version_if_known() looks get_status up in this module's globals when it runs.
+        monkeypatch.setitem(globals(), "get_status", fake_get_status)
+        return nameres_version_if_known(self.TARGET)
+
+    def test_a_release_number_is_read(self, monkeypatch):
+        version = self._status(monkeypatch, lambda target_info, url_key: (url_key, {"nameres_version": "v1.7.0"}))
+        assert version == NAMERES_VERSION_WITHOUT_X_TRANSLATOR
+
+    @pytest.mark.parametrize("status_json", [{}, {"nameres_version": None}, {"nameres_version": "latest"}])
+    def test_an_unreadable_version_is_none(self, monkeypatch, status_json):
+        assert self._status(monkeypatch, lambda target_info, url_key: (url_key, status_json)) is None
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            AssertionError("Could not GET https://example.org/status: <Response [502]>"),
+            AssertionError("https://example.org/status did not return a JSON object: None"),
+            requests.ConnectionError("NameRes is down"),
+            requests.JSONDecodeError("Expecting value", "<html>", 0),
+        ],
+    )
+    def test_a_status_that_cannot_be_fetched_is_none(self, monkeypatch, failure):
+        def fake_get_status(target_info, url_key):
+            raise failure
+
+        assert self._status(monkeypatch, fake_get_status) is None

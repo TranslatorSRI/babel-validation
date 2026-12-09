@@ -29,8 +29,9 @@ When writing new tests:
   only on the versions known to have the bug, so that another version with the same symptom
   fails plainly. Those two fail the test when a target reports no version they can read; when
   the version only decides whether to apply such an xfail, read it with
-  `parse_nameres_version()` and treat `None` as a version without the bug, as `test_openapi_json`
-  in `tests/nameres/test_nameres_api.py` does, so the test still checks what it checks
+  `parse_nameres_version()` and treat `None`, or a `/status` that cannot be fetched, as a
+  version without the bug, as `nameres_version_if_known()` in
+  `tests/nameres/test_nameres_api.py` does, so the test still checks what it checks
   everywhere else. The Elasticsearch-backed NameRes reports no `nameres_version`, so check the
   backend first.
 - **Give a test at most one xfail mark, however many known bugs it has.** pytest settles which
