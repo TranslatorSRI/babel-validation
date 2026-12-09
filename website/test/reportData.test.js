@@ -1,7 +1,17 @@
 // The link builders turn untrusted report text into URLs, so they are the one
 // piece of reportData.js worth testing directly.
 import { describe, it, expect } from 'vitest';
-import { explorerLink, isInteresting, issueLink, rowLabel, runLink } from '../src/reportData.js';
+import {
+  expectationIssueLink,
+  expectationOf,
+  expectationSummary,
+  explorerLink,
+  isInteresting,
+  issueLink,
+  issueResultKey,
+  rowLabel,
+  runLink,
+} from '../src/reportData.js';
 
 describe('link builders', () => {
   it('only links an issue id shaped like org/repo#N', () => {
@@ -41,6 +51,77 @@ describe('row classification', () => {
       query_label: 'a blocked term',
     });
     expect(label).toBe('blocklist entry (details withheld)');
+  });
+});
+
+describe('expectations', () => {
+  const entry = { expect: 'fail', reason: 'why', since: '2026jul22' };
+
+  it("gives a result's entry, and never a blocklist row's", () => {
+    expect(expectationOf({ kind: 'gsheet', expectation: entry })).toBe(entry);
+    expect(expectationOf({ kind: 'gsheet' })).toBeNull();
+    // A generator regression must not put a reason beside a blocklist row.
+    expect(expectationOf({ kind: 'blocklist', expectation: entry })).toBeNull();
+  });
+
+  it('rejects an entry whose expect is not pass or fail', () => {
+    // "constructor" is on Object.prototype, so a raw index would find a label.
+    for (const expect_ of ['constructor', 'toString', '', undefined, 1]) {
+      expect(expectationOf({ kind: 'gsheet', expectation: { ...entry, expect: expect_ } })).toBeNull();
+    }
+    expect(expectationOf({ kind: 'gsheet', expectation: 'fail' })).toBeNull();
+  });
+
+  it('links an issue only when the generator allowlisted it and it is shaped like one', () => {
+    expect(expectationIssueLink({ issue: 'NCATSTranslator/Babel#12', issue_linked: true })).toBe(
+      'https://github.com/NCATSTranslator/Babel/issues/12'
+    );
+    expect(expectationIssueLink({ issue: 'biothings/NodeNormalizationAPI#61' })).toBeNull();
+    expect(expectationIssueLink({ issue: 'NCATSTranslator/Babel#12', issue_linked: 'true' })).toBeNull();
+    expect(expectationIssueLink({ issue: 'evil/repo#1);drop', issue_linked: true })).toBeNull();
+    expect(expectationIssueLink(null)).toBeNull();
+  });
+
+  it('finds the result that tests an issue, whatever the case of its id', () => {
+    const results = {
+      a: { kind: 'gsheet', issue: 'NCATSTranslator/Babel#900' },
+      b: { kind: 'blocklist', issue: 'NCATSTranslator/Babel#900' },
+      c: { kind: 'issue', issue: 'ncatstranslator/babel#900' },
+    };
+    expect(issueResultKey(results, 'NCATSTranslator/Babel#900')).toBe('c');
+    expect(issueResultKey(results, 'NCATSTranslator/Babel#901')).toBeNull();
+    expect(issueResultKey(results, undefined)).toBeNull();
+  });
+
+  it('summarises the section for the landing page', () => {
+    const summary = expectationSummary({
+      expectations: {
+        issues: [
+          { ...entry, expect: 'pass', issue: 'o/r#1' },
+          { ...entry, issue: 'o/r#2' },
+          { ...entry, expect: 'maybe', issue: 'o/r#3' },
+        ],
+        sheet_rows: [
+          { ...entry, service: 'nameres', row: 5 },
+          { ...entry, service: 'nameres', row: 6 },
+          { ...entry, service: 'toString', row: 7 },
+        ],
+      },
+    });
+    expect(summary.heldOpen.map((e) => e.issue)).toEqual(['o/r#1']);
+    expect(summary.closedFailing.map((e) => e.issue)).toEqual(['o/r#2']);
+    // NodeNorm has no entries, so it is left out rather than shown as 0.
+    expect(summary.sheetRows.map((s) => [s.key, s.count])).toEqual([['nameres', 2]]);
+  });
+
+  it('has no summary for a report made without the file', () => {
+    expect(expectationSummary({})).toBeNull();
+    expect(expectationSummary({ expectations: 'yes' })).toBeNull();
+    expect(expectationSummary({ expectations: {} })).toEqual({
+      heldOpen: [],
+      closedFailing: [],
+      sheetRows: [],
+    });
   });
 });
 

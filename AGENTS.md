@@ -198,6 +198,13 @@ says why expectations live here. Three rules keep the file from hiding anything:
   researched reason (the loader rejects `reason: TODO`). An `expect: pass` entry on an open
   issue is the record that it is waiting to be verified and closed, which is separate work.
 
+**A reason is published.** The dashboard shows every entry's `reason`, `since` and `issue`
+on a public page, so write a reason for a reader who has only that page, and never put a
+link to either Google Sheet in one: the loader rejects a reason that mentions
+`docs.google.com`, which fails the unit test that loads the checked-in file. An `issue:` in a
+repository outside the `Repositories` allowlist (a `biothings/` one, say) is shown as text
+and not linked.
+
 **Category filtering:** Google Sheet rows have a Category column. The `test_category` fixture (from conftest.py) returns a callable that tests use to `pytest.skip()` rows not matching `--category`/`--category-exclude` filters.
 
 **End-of-run summary:** after pytest's own list of failed tests and just above its final counts line, `pytest_terminal_summary` in `conftest.py` (a `tryfirst` wrapper, so it prints last: a plain hook would land above that list) prints the targets and category filters, a one-line result per service (NodeNorm, NameRes, Other), and a table with a row per target under each service, then under "Other" one per remaining directory of `tests/` with the files it holds. Skipped and xfailed tests (category-filtered rows, known failures) are left out of the rate, which `pass_rate()` keeps to 1–99% unless everything or nothing passed, so 100% means nothing failed; a strict XPASS counts as a failure. It then lists every test that failed, errored or xpassed anywhere, and (with several `--target`s) every test whose outcome differs between targets, grouped by pattern ("failed on dev; passed on prod"), failures first, with each test's full node ID from the target where it went wrong (so it can be found in the log or rerun) and, when there is one, an allowlisted link to the GitHub issue or sheet Source URL behind it. Links come from the dashboard's `annotate_result` in `generate_report.py`, so the two agree: a GitHub issue test links to its issue and a Google Sheet row (`*_from_gsheet.py`, `:row=N`) to its recorded `source_url`, each only if it points into a `Repositories` repo, because this output lands in public Actions logs. `--summary-max-listed` sets how many tests it lists (0 for counts only, -1 for all). `build_summary` in `tests/_pytest_helpers.py` does the counting, reusing `classify_record`/`parse_nodeid` from `generate_report.py` so outcomes are counted the way the dashboard counts them; `render_summary` returns lines of `(text, markup)` segments, which conftest writes through `terminalreporter.write()` so pytest drops the colour for `--color=no`, `NO_COLOR` and piped output. Unit tests compare `plain_text()` of the rendering.
@@ -213,14 +220,22 @@ says why expectations live here. Three rules keep the file from hiding anything:
 - **`website/`** — Astro + Vue site deployed to GitHub Pages
   (https://translatorsri.github.io/babel-validation/). Three pages under one `Layout.astro`
   shell (nav bar, cards on a tinted page, `data-bs-theme` dark mode, all custom CSS in
-  `src/styles/theme.css`): `/` renders the environment cards, the promotion-drift panel and
-  the `/status` matrix from `report.json`; `/results/` renders the tests-by-environment
-  matrix behind a sticky filter bar; `/history/` renders `history.jsonl` plus a diff against
-  the previous run. Everything about the report that is not markup — link builders, labels,
+  `src/styles/theme.css`): `/` renders the environment cards, the promotion-drift panel, the
+  overridden-expectations panel and the `/status` matrix from `report.json`; `/results/`
+  renders the tests-by-environment matrix behind a sticky filter bar; `/history/` renders
+  `history.jsonl` plus a diff against the previous run. Everything about the report that is not markup — link builders, labels,
   the interestingness predicate — lives in `src/reportData.js`. Regenerated daily by `.github/workflows/dashboard.yaml`: pytest per target with
   `--report-jsonl` (a `pytest_runtest_logreport` hook in `tests/conftest.py`), then
   `src/babel_validation/tools/generate_report.py` aggregates the raw outcomes, fetches each
-  target's `/status`, and writes both data files into `website/public/data/`.
+  target's `/status`, and writes both data files into `website/public/data/`. It also reads
+  `tests/expectations.yaml` (`--expectations`, by default that path from the repository root)
+  and fails rather than write a report without it: every entry goes into the report's
+  `expectations` section (`build_expectations()`), and the entry that applies to a result
+  goes on it as `expectation` (`result_expectation()`, matched as `release_triage.triage()`
+  matches: an issue test by its issue, a sheet row by its number in the service whose
+  directory holds the test). `/` lists the issues held open with passing BabelTests and the
+  closed ones expected to fail, each with its reason; `/results/` marks an overridden test,
+  shows its reason in the expanded row and filters to them with `?exp=1`.
 - **`scala-validation/`** — Legacy, unmaintained
 
 ### Scratch space
@@ -286,6 +301,8 @@ outcomes and `report.json`: it repr-escapes and truncates all text, passes `/sta
 responses through a key whitelist, only emits issue ids and source URLs that match the
 `targets.ini` `Repositories` allowlist, and withholds blocklist test details entirely (that
 sheet may not be public — do not add `ids=` to the blocklist parametrize or link to it).
+The entries of `tests/expectations.yaml` go through the same escaping although the file is
+checked in, and `result_expectation()` gives a blocklist test none.
 Anything that aggregates over `results`, in Python or in the website, must exclude blocklist
 rows the same way (in Python, with `is_blocklist()`). The Vue components that render the report have rules of their own, in
 `website/AGENTS.md`.

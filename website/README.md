@@ -12,8 +12,8 @@ with a small theme layer in `src/styles/theme.css`.
 
 | Page | What it answers |
 | --- | --- |
-| `/` | Is anything wrong right now? Run banner, per-environment cards, promotion-drift patterns, and the environment detail matrix. |
-| `/results/` | Which tests, exactly? The full matrix behind a sticky filter bar, filterable by outcome, category, source and environment, with the filter state in the URL so a view can be shared. |
+| `/` | Is anything wrong right now? Run banner, per-environment cards, promotion-drift patterns, the overridden expectations (issues held open although their BabelTests pass, closed issues expected to fail, each with its reason), and the environment detail matrix. |
+| `/results/` | Which tests, exactly? The full matrix behind a sticky filter bar, filterable by outcome, category, source and environment, and to the tests with an overridden expectation, with the filter state in the URL so a view can be shared. An overridden test is marked, and its expanded row gives the reason. |
 | `/history/` | What changed since yesterday? A diff against the previous run, then one row per run. |
 
 ## Where the data comes from
@@ -22,8 +22,10 @@ Nothing here queries NodeNorm or NameRes. The site renders two files that
 `.github/workflows/dashboard.yaml` regenerates daily and publishes to `gh-pages` alongside it:
 
 - **`data/report.json`** — one entry per test, with an outcome per environment, plus each
-  deployment's `/status`. Written by `src/babel_validation/tools/generate_report.py` from the JSONL
-  that `pytest --report-jsonl` emits.
+  deployment's `/status` and the entries of `tests/expectations.yaml` (under `expectations`, and
+  as `expectation` on each test one applies to). Written by
+  `src/babel_validation/tools/generate_report.py` from the JSONL that `pytest --report-jsonl`
+  emits.
 - **`data/history.jsonl`** — one summary line per run, appended to the previously published file.
 
 To work against real data locally, `npm run fetch-data` downloads the published copies into
@@ -50,7 +52,8 @@ server-side, but this site must also:
 - render report values as text through `{{ }}` only — there is no `v-html` anywhere, and adding one
   is how this site would start executing what an issue author wrote;
 - build links from validated parts, as `reportData.js` does, never from report text verbatim;
-- keep blocklist rows withholding their detail, in the expanded-row markup as well as the label;
+- keep blocklist rows withholding their detail, in the expanded-row markup as well as the label,
+  and read a test's `expectation` through `expectationOf()`, which gives a blocklist row none;
 - never show a Google Sheet ID or a link to one of the sheets. They are repository secrets.
 
 `src/reportData.js` holds everything about `report.json` that isn't rendering — fetching, labels,
