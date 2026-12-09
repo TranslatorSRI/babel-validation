@@ -174,3 +174,27 @@ def test_str_escapes_cells():
     row = TestRow.from_data_row({"Category": "\x1b[2J‮evil"})
     assert "\x1b" not in str(row) and "‮" not in str(row)
     assert "'\\x1b[2J\\u202eevil'" in str(row)
+
+
+@pytest.mark.parametrize(
+    "cell, expected",
+    [
+        # An empty cell asks for no conflation, and says so: drug_chemical_conflate left out of the
+        # request is true on NodeNorm Redis's GET and false on NodeNorm ES.
+        ("", {"conflate": "false", "drug_chemical_conflate": "false"}),
+        ("gene_protein", {"conflate": "true", "drug_chemical_conflate": "false"}),
+        ("drug_chemical", {"conflate": "false", "drug_chemical_conflate": "true"}),
+        ("gene_protein|drug_chemical", {"conflate": "true", "drug_chemical_conflate": "true"}),
+        ("drug_chemical|", {"conflate": "false", "drug_chemical_conflate": "true"}),
+    ],
+)
+def test_nodenorm_conflation_params_always_names_both_conflations(cell, expected):
+    assert TestRow.from_data_row({"Conflations": cell}).nodenorm_conflation_params() == expected
+
+
+def test_nodenorm_conflation_params_rejects_an_unknown_conflation():
+    row = TestRow.from_data_row({"Conflations": "drug_chemical|Drug\x1b[31mChemical"})
+    with pytest.raises(ValueError) as excinfo:
+        row.nodenorm_conflation_params()
+    assert "Unknown conflations" in str(excinfo.value)
+    assert "\x1b" not in str(excinfo.value)
