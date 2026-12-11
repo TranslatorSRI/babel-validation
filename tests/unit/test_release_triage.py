@@ -115,6 +115,23 @@ google_sheet:
     assert "Proposed entries" not in render(result, "2026jul22")
 
 
+def test_a_row_whose_entry_was_added_after_the_run_needs_nothing_more():
+    # The run used an older tests/expectations.yaml (the dashboard's raw-jsonl uses main's),
+    # and the entries it called for have been written since.
+    expectations = parse_expectations(
+        """
+google_sheet:
+  nodenorm:
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
+    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, since: 2026jul22}
+"""
+    )
+    result = run([row("nodenorm", 318), row("nodenorm", 141, "failed", XPASS)], expectations)
+    assert result.regressions == [] and result.entries_to_delete == []
+    assert labels(result.rows_with_newer_entries) == ["NodeNorm row 318", "NodeNorm row 141"]
+    assert "== Sheet rows that already have the entry they call for: 2" in render(result, "2026jul22")
+
+
 def test_a_row_that_failed_in_setup_is_reported_with_its_message():
     # Where tests/conftest.py reports an entry that does not match its row.
     result = run([row("nodenorm", 318, "failed", "tests/expectations.yaml has an entry for row 318", when="setup")])

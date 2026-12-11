@@ -61,6 +61,7 @@ paste into a public issue wholesale.
 | --- | --- | --- |
 | Sheet rows that fail but are expected to pass | The sheet says `y`; the row fails on `ci`. | Find out why (step 3), then add an `expect: fail` entry with that reason. |
 | Sheet rows that pass but are expected to fail | The sheet says not-`y`; the row passes on `ci`. | Add an `expect: pass` entry saying what fixed it. |
+| Sheet rows that already have the entry they call for | The run used an older `tests/expectations.yaml` than the current one, as the dashboard's `raw-jsonl` does. | Nothing, once a rerun with the current file confirms it. |
 | Open issues whose assertions all pass | The issue looks closeable. | Add an `expect: pass` entry. **Do not close the issue.** The `expect: pass` issue entries are the list of issues waiting to be verified and closed. |
 | Closed issues with a failing assertion | Either the fix was merged after this Babel release was built, or the bug is back. | Compare the fixing PR's merge date with the release date. Not built yet: an `expect: fail` entry naming the PR. Back: tell the maintainer; reopening is their decision. |
 | Rows and issues that passed under an `expect: pass` entry and fail again | A regression: an earlier release fixed them and this one broke them. | Find out what changed and tell the maintainer, with a drafted comment for the issue (for a row, its Source issue). Then delete the entry. Deleting it alone turns the failure into an expected XFAIL, and nobody hears of the regression. |

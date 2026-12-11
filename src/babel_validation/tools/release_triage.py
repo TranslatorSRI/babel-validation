@@ -119,6 +119,8 @@ class Triage:
     # Sheet rows with no entry, to give one.
     rows_to_expect_fail: list = field(default_factory=list)
     rows_to_expect_pass: list = field(default_factory=list)
+    # Sheet rows whose entry already expects what they did: the run predates the entry.
+    rows_with_newer_entries: list = field(default_factory=list)
     # Open issues whose assertions all pass, and closed ones with a failing assertion.
     issues_passing_while_open: list = field(default_factory=list)
     issues_failing_while_closed: list = field(default_factory=list)
@@ -220,9 +222,13 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
             entry = expectations.for_sheet_row(item.service, item.info["row"])
             if item.outcome == "error":
                 result.row_errors.append(item)
+            elif entry is not None and entry.expect_pass == (item.outcome != "failed"):
+                # The entry already expects this outcome, so the run predates the entry: it is the
+                # one this row called for. A run made with the entry would have xfailed or passed.
+                # Starting from the dashboard's raw-jsonl, which ran with main's file, hits this.
+                result.rows_with_newer_entries.append(item)
             elif item.outcome == "failed":
-                # A row with an `expect: fail` entry cannot fail, only xfail, so an entry here
-                # is one that expects a pass.
+                # Any entry left here expects a pass.
                 if entry is not None:
                     result.regressions.append((item, "the entry expects a pass, but the row fails"))
                 else:
@@ -372,6 +378,11 @@ def render(result: Triage, since: str | None) -> str:
         "Sheet rows that pass but are expected to fail",
         ["Add an `expect: pass` entry saying what fixed them."],
         result.rows_to_expect_pass,
+    )
+    section(
+        "Sheet rows that already have the entry they call for",
+        ["The run predates the entry. Rerun with the current tests/expectations.yaml to confirm."],
+        result.rows_with_newer_entries,
     )
     section(
         "Open issues whose assertions all pass",
