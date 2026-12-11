@@ -21,6 +21,19 @@ When writing new tests:
   regression or an outage just the same. Don't swap the marker for
   an imperative `pytest.xfail()` plus `pytest.fail()` on a pass: that message starts with
   `Failed: `, so `generate_report.py` counts it as failed rather than xpassed
+- **A Google Sheet row or an issue's BabelTests that fail for a known reason get an entry in
+  `tests/expectations.yaml`, not an xfail in a test file** (`docs/release-triage.md`). The
+  xfail patterns here are for hand-written tests.
+- **For something fixed in a newer service version than a target runs, gate on the version**
+  with `nodenorm_version()` or `nameres_version()` from `service_checks.py`. Apply the xfail
+  only on the versions known to have the bug, so that another version with the same symptom
+  fails plainly. Those two fail the test when a target reports no version they can read; when
+  the version only decides whether to apply such an xfail, read it with
+  `parse_nameres_version()` and treat `None`, or a `/status` that cannot be fetched, as a
+  version without the bug, as `nameres_version_if_known()` in
+  `tests/nameres/test_nameres_api.py` does, so the test still checks what it checks
+  everywhere else. The Elasticsearch-backed NameRes reports no `nameres_version`, so check the
+  backend first.
 - **Give a test at most one xfail mark, however many known bugs it has.** pytest settles which
   xfail applies before the test runs, so a mark added during the test (`request.applymarker`,
   for one backend only, say) is silently ignored if the test already has an xfail decorator,

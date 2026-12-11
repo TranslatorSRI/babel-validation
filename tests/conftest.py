@@ -2,6 +2,7 @@
 # conftest.py - pytest configuration settings
 #
 import configparser
+import functools
 import glob
 import json
 import logging
@@ -17,7 +18,10 @@ from tests._pytest_helpers import (
     GITHUB_ISSUES_CACHE_FILE,
     SUMMARY_DEFAULT_MAX_LISTED,
     build_summary,
+    category_selected,
+    expectation_problem,
     render_summary,
+    repo_expectations,
     sheet_row_section,
 )
 
@@ -364,22 +368,28 @@ def categories_exclude(request):
 
 @pytest.fixture
 def test_category(request):
-    def category_test(cat):
-        categories_include = set(request.config.getoption("--category"))
-        categories_exclude = set(request.config.getoption("--category-exclude"))
+    """A callable saying whether --category and --category-exclude let a row of a category run."""
+    return functools.partial(category_selected, request.config)
 
-        if categories_include:
-            # Only include the included categories minus the excluded categories.
-            if cat in categories_include and cat not in categories_exclude:
-                return True
-            return False
-        else:
-            # Only exclude the categories that are explicitly excluded.
-            if cat in categories_exclude:
-                return False
-            return True
 
-    return category_test
+@pytest.fixture(autouse=True)
+def _fail_on_expectation_problem(request):
+    """
+    Fail a test whose entry in tests/expectations.yaml cannot be applied: one written for a
+    different sheet row, or one that repeats what the sheet says. Autouse, because the mark is
+    put on a parameter by GoogleSheetTestCases.test_rows(), and a mark nothing acts on would let
+    the row run as if it had no entry. A row the category filter leaves out is not failed, but
+    skipped by its test as any other row is (see expectation_problem()).
+    """
+    problem = expectation_problem(request.node)
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+@pytest.fixture(scope="session")
+def expectations():
+    """The entries in tests/expectations.yaml."""
+    return repo_expectations()
 
 
 # --issue is consumed by tests/github_issues/conftest.py; this fixture exposes it to any test that wants it.

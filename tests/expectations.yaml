@@ -1,0 +1,377 @@
+# Where a test case is expected to do something other than what its own source says.
+#
+# A Google Sheet row says in the sheet whether it should pass NodeNorm and NameRes, and a GitHub
+# issue's BabelTests are expected to fail while the issue is open and pass once it is closed.
+# An entry here overrides that for one row (in one service) or one issue, on every target, and
+# says why. The ci target is the reference: this file is kept so that the suite is clear on ci,
+# and other targets then show where they differ from it.
+#
+# docs/release-triage.md describes when to add and remove entries, and
+# src/babel_validation/core/expectations.py describes each field and rejects anything else.
+# Each run checks every entry against what it names, and fails the test for:
+#   - a sheet entry whose query_id / query_label / preferred_id is not what that row holds
+#     (rows are numbered by position, so an inserted or deleted row moves them);
+#   - an entry that says what the sheet or the issue's state already says (delete it).
+
+google_sheet:
+  nodenorm:
+    - row: 59
+      query_id: "DRUGBANK:DB05829"
+      expect: fail
+      reason: >-
+        DRUGBANK:DB05829 is in two cliques in 2026jul22 (Babel#308): Protein UMLS:C0030520 and
+        ChemicalEntity UNII:N19A0T0E5J. Both NodeNorm backends serve the Protein one, where the row
+        expects UNII:N19A0T0E5J.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 129
+      query_id: "DRUGBANK:DB00013"
+      query_label: "Urokinase-Type Plasminogen Activator"
+      expect: fail
+      reason: >-
+        The parts of this clique are in two cliques in 2026jul22 (Babel#308): Protein UMLS:C0042071,
+        which DRUGBANK:DB00013 normalizes to, and ChemicalEntity UNII:83G67E21XI, which normalizes to
+        itself on both NodeNorm backends.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 131
+      preferred_id: "CHEBI:27594"
+      expect: fail
+      reason: >-
+        CHEBI:82297 (carbon black) is its own clique in 2026jul22 on both NodeNorm backends, rather than
+        part of CHEBI:27594 (carbon) as the row expects, although DrugBank's and UMLS's carbon black are
+        in that clique (Babel#1320). Babel PR #1321 joins the two in the DrugChemical conflation only,
+        so it will not change a lookup made without that conflation.
+      issue: NCATSTranslator/Babel#1320
+      since: 2026jul22
+    - row: 138
+      query_label: "Glucose"
+      expect: fail
+      reason: >-
+        CHEBI:15903 does not normalize to CHEBI:4167 in 2026jul22 on either NodeNorm backend: it is its
+        own clique, and conflates to CHEBI:17234 (D-glucose) under drug_chemical conflation, which
+        leaves CHEBI:4167 (D-glucopyranose) out. Babel#1232 lists glucose as a case for its
+        stereo-unspecified conflation.
+      issue: NCATSTranslator/Babel#1232
+      since: 2026jul22
+    - row: 141
+      query_label: "INFLUENZA VIRUS VACCINE"
+      expect: pass
+      reason: >-
+        Every identifier in the row normalizes to UMLS:C1330010 in 2026jul22, on both NodeNorm backends.
+        Babel#234, which the row was written for, is still open.
+      issue: NCATSTranslator/Babel#234
+      since: 2026jul22
+    - row: 147
+      query_id: "UMLS:C0004609"
+      expect: fail
+      reason: >-
+        UMLS:C0004609 is in two cliques in 2026jul22 (Babel#308): a Protein clique it leads, and
+        SmallMolecule CHEBI:187893. NodeNorm ES serves the Protein one; NodeNorm Redis serves
+        CHEBI:187893, as the row expects.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 150
+      query_id: "UMLS:C1127610"
+      expect: fail
+      reason: >-
+        The row expects CHEBI:31934 (omeprazole sodium) to be part of CHEBI:50275 (esomeprazole). In
+        2026jul22 it is its own MolecularMixture clique, with or without DrugChemical conflation, on
+        both NodeNorm backends. Babel#559 (open) is about which omeprazole and esomeprazole forms
+        belong together, and its BabelTests expect the two to stay separate.
+      issue: NCATSTranslator/Babel#559
+      since: 2026jul22
+    - row: 276
+      query_id: "UMLS:C1952586"
+      query_label: "safflower extract"
+      expect: fail
+      reason: >-
+        The row asks for drug_chemical conflation, under which NodeNorm Redis normalizes UMLS:C1952586
+        to DRUGBANK:DB09446, a Food clique. NodeNorm ES on ci returns null for DRUGBANK:DB09446 itself:
+        it does not serve the Food compendium (biothings/NodeNormalizationAPI#40, closed, but its fix
+        has not reached ci). With the conflation on or off, it normalizes UMLS:C1952586 to
+        DRUGBANK:DB10905.
+      issue: biothings/NodeNormalizationAPI#40
+      since: 2026jul22
+    - row: 290
+      query_id: "UMLS:C0031453"
+      query_label: "phenylalanine"
+      expect: fail
+      reason: >-
+        UMLS:C0031453 is in two cliques in 2026jul22 (Babel#308): a Protein clique it leads, and
+        SmallMolecule CHEBI:17295. NodeNorm ES serves the Protein one; NodeNorm Redis serves
+        CHEBI:17295, as the row expects.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 292
+      query_id: "UMLS:C0106127"
+      query_label: "Beta Sitosterol"
+      expect: fail
+      reason: >-
+        The row's Preferred ID predates how its source issue was resolved. Babel#532 (closed
+        2026-04-30) expects UMLS:C0106127 to resolve with CHEBI:27693 (beta-sitosterol), which it does
+        in 2026jul22 on both NodeNorm backends; the row names PUBCHEM.COMPOUND:86821, a separate
+        six-identifier beta-sitosterol clique.
+      issue: NCATSTranslator/Babel#532
+      since: 2026jul22
+    - row: 316
+      query_id: "UMLS:C0055633"
+      expect: fail
+      reason: >-
+        MESH:D053379 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0055633 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 338
+      query_id: "UMLS:C0074448"
+      expect: fail
+      reason: >-
+        MESH:D022622 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0074448 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 455
+      query_id: "UMLS:C0062817"
+      expect: fail
+      reason: >-
+        MESH:D059909 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0062817 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 459
+      query_id: "UMLS:C0023826"
+      expect: fail
+      reason: >-
+        MESH:D015243 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0023826 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 467
+      query_id: "UMLS:C0069115"
+      expect: fail
+      reason: >-
+        MESH:D034961 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0069115 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 500
+      query_id: "UMLS:C0074447"
+      expect: fail
+      reason: >-
+        MESH:D022621 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0074447 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 528
+      query_id: "UMLS:C0021009"
+      expect: fail
+      reason: >-
+        MESH:D007128 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0021009 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 754
+      query_id: "UMLS:C0062816"
+      expect: fail
+      reason: >-
+        MESH:D059908 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0062816 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 897
+      query_id: "UMLS:C1883036"
+      expect: fail
+      reason: >-
+        MESH:D057127 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C1883036 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 928
+      query_id: "UMLS:C0019728"
+      expect: fail
+      reason: >-
+        MESH:D015234 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0019728 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 1057
+      query_id: "UMLS:C0062200"
+      expect: fail
+      reason: >-
+        MESH:D019267 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0062200 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 1086
+      query_id: "UMLS:C0026484"
+      expect: fail
+      reason: >-
+        MESH:D015846 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0026484 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 1212
+      query_id: "UMLS:C0148323"
+      expect: fail
+      reason: >-
+        MESH:D022603 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0148323 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+    - row: 1272
+      query_id: "UMLS:C0103647"
+      expect: fail
+      reason: >-
+        MESH:D019268 leads a clique in both ChemicalEntity and Protein in 2026jul22 (Babel#308).
+        NodeNorm ES returns null for it and for UMLS:C0103647 (biothings/NodeNormalizationAPI#62);
+        NodeNorm Redis serves the Protein clique for both. Babel#1124, merged after 2026jul22 was
+        built, stops a CURIE leading two cliques. The row also expects biolink:ChemicalEntity, which
+        the Protein clique Redis serves does not have, so it fails there too.
+      issue: NCATSTranslator/Babel#308
+      since: 2026jul22
+  nameres:
+    - row: 48
+      query_label: "Small cell lung cancer"
+      expect: fail
+      reason: >-
+        'Small cell lung cancer' returns UMLS:C0278987 (metastatic non-small cell lung cancer) first and
+        MONDO:0008433 twelfth, on every NameRes (NameResolution#220, open).
+      issue: NCATSTranslator/NameResolution#220
+      since: 2026jul22
+    - row: 85
+      query_label: "ANEMIAS OF NUTRITIONAL ORIGIN"
+      expect: pass
+      reason: >-
+        NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
+        NameResolution#174, which the row was written for, is still open.
+      issue: NCATSTranslator/NameResolution#174
+      since: 2026jul22
+    - row: 126
+      query_label: "type 2 diabetes"
+      expect: pass
+      reason: >-
+        NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
+      since: 2026jul22
+    - row: 151
+      preferred_id: "CHEBI:77260"
+      expect: pass
+      reason: >-
+        NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
+      since: 2026jul22
+    - row: 152
+      query_id: "CHEMBL.COMPOUND:CHEMBL2367706"
+      expect: pass
+      reason: >-
+        NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
+      since: 2026jul22
+    - row: 161
+      query_id: "RXCUI:1161795"
+      expect: pass
+      reason: >-
+        NameRes returns the expected CURIE first for the row's labels in 2026jul22, on ci and dev.
+      since: 2026jul22
+    - row: 182
+      query_id: "RXCUI:353484"
+      query_label: "Humira"
+      expect: fail
+      reason: >-
+        'Humira' filtered to biolink:Drug returns UMLS:C3495681 (a Humira package) first and
+        UNII:FYS6T7F842 seventh, outside the top five that would count as a known near miss, on every
+        NameRes. The row's source is Babel#637 (open), on brand names that do not find their drug.
+      issue: NCATSTranslator/Babel#637
+      since: 2026jul22
+
+github_issues:
+  - issue: NCATSTranslator/Babel#900
+    expect: pass
+    reason: >-
+      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
+      and any report upstream of it, still has to be checked before it is closed. This one asks for a
+      bad MONDO exactMatch to be reported to MONDO, which the tests cannot show.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1125
+    expect: pass
+    reason: >-
+      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
+      and any report upstream of it, still has to be checked before it is closed.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1242
+    expect: pass
+    reason: >-
+      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
+      and any report upstream of it, still has to be checked before it is closed.
+    since: 2026jul22
+  - issue: NCATSTranslator/NodeNormalization#396
+    expect: pass
+    reason: >-
+      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
+      and any report upstream of it, still has to be checked before it is closed.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1109
+    expect: fail
+    reason: >-
+      Fixed by Babel#1110, merged 2026-10-19, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1112
+    expect: fail
+    reason: >-
+      Fixed by Babel#1190, merged 2026-11-14, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1206
+    expect: fail
+    reason: >-
+      Fixed by Babel#1212, merged 2026-11-23, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1240
+    expect: fail
+    reason: >-
+      Fixed by Babel#1144, merged 2026-11-18, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1285
+    expect: fail
+    reason: >-
+      Fixed by Babel#1131, merged 2026-11-30, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1344
+    expect: fail
+    reason: >-
+      Fixed by Babel#1308, merged 2026-12-05, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#1347
+    expect: fail
+    reason: >-
+      Fixed by Babel#1348, merged 2026-12-05, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    since: 2026jul22
