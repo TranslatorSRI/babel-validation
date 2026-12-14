@@ -40,6 +40,11 @@ from .babel_release import babel_release_date
 # What messages call the file. The library is handed its entries, not its path.
 EXPECTATIONS_FILE = "tests/expectations.yaml"
 
+# The target the file is kept for (docs/release-triage.md). Its entries apply on every target,
+# so on any other one a test that does not do what its entry or source expects is a difference
+# from this target, not a reason to change the file.
+REFERENCE_TARGET = "ci"
+
 # The services a sheet row is tested against, with the name each goes by in messages.
 SHEET_SERVICES = {"nodenorm": "NodeNorm", "nameres": "NameRes"}
 

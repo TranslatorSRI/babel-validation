@@ -53,7 +53,9 @@ uv run python -m babel_validation.tools.release_triage \
 
 It sorts every test that failed, errored or unexpectedly passed into the sections below and
 ends with proposed entries for `tests/expectations.yaml`, each with `reason: TODO`. It exits 0
-when the target is clear. Its output can contain sheet content and issue text, so treat it as
+when the target is clear. Each test records the entry its run applied (`row_expectation`,
+`issue_expectation`), and the triage compares that with the current file, so triaging a run
+again after editing the file does not propose what you have already added or deleted. Its output can contain sheet content and issue text, so treat it as
 you would the test log: it is escaped and has no blocklist details, but it is not something to
 paste into a public issue wholesale.
 
@@ -66,7 +68,8 @@ paste into a public issue wholesale.
 | Closed issues with a failing assertion | Either the fix was merged after this Babel release was built, or the bug is back. | Compare the fixing PR's merge date with the release date. Not built yet: an `expect: fail` entry naming the PR. Back: tell the maintainer; reopening is their decision. |
 | Issues that already have the entry they call for | As for sheet rows: the run used an older `tests/expectations.yaml`. | Nothing, once a rerun with the current file confirms it. |
 | Rows and issues that passed under an `expect: pass` entry and fail again | A regression: an earlier release fixed them and this one broke them. | Find out what changed and tell the maintainer, with a drafted comment for the issue (for a row, its Source issue). Then delete the entry. Deleting it alone turns the failure into an expected XFAIL, and nobody hears of the regression. |
-| Entries in tests/expectations.yaml to delete | An `expect: fail` entry's override no longer holds: the row or issue now passes, as its own source says it should. | Delete the entry. |
+| Entries in tests/expectations.yaml to delete | An `expect: fail` entry's override no longer holds: the row or issue now passes, as its own source says it should. Or the entry says what the sheet already says, which fails the row's test. | Delete the entry. |
+| Entries deleted since this run | The run applied an entry that the current file no longer has, which is what the outcome called for. | Nothing, once a rerun with the current file confirms it. |
 | Sheet rows that failed before they ran | Usually an entry that no longer matches its row, because rows were inserted or deleted above it. | Find the row's new number from the query in the entry, and fix `row:`. |
 | Issue tests that failed without reaching a failing assertion | An assertion the issue body gets wrong, an entry that repeats the issue's state, or an outage. | Fix the entry; for an issue body, ask before editing it. |
 | Other tests | Hand-written tests. | Read each one (step 4). |
@@ -181,10 +184,12 @@ includes, and yet still fails, is a finding: the fix did not work.
 
 ### 7. Read the other targets
 
-With `ci` clear, the same triage on another target's file lists exactly where that target
-differs from `ci`. Those are not things to add entries for. They are what to report: a fix that
-has not been promoted, a NodeNorm Redis or NameRes ES discrepancy that needs an issue or a
-`by_issue/` test.
+With `ci` clear, the same triage on another target's file (`--target dev`) lists exactly where
+that target differs from `ci`, in a single section, "Where dev differs from ci". It proposes no
+entries and lists none to delete on any target but `ci`: entries apply on every target, so
+an `expect: fail` entry for an ES bug fails as a strict XPASS on `dev`, and deleting it would turn
+`ci` red. These are what to report instead: a fix that has not been promoted, a NodeNorm Redis or
+NameRes ES discrepancy that needs an issue or a `by_issue/` test.
 
 ## When this goes wrong
 
