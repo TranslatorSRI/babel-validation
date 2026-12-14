@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from babel_validation.core.expectations import EXPECTATION_PROBLEM_MARK, parse_expectations
+from babel_validation.core.expectations import EXPECTATION_PROBLEM_MARK, ROW_EXPECTATION_MARK, parse_expectations
 from babel_validation.sources.google_sheets import google_sheet_test_cases as gsheet_module
 from babel_validation.sources.google_sheets.google_sheet_test_cases import GoogleSheetTestCases
 from tests._pytest_helpers import category_selected, expectation_problem
@@ -68,6 +68,8 @@ def test_an_entry_can_expect_a_passing_row_to_fail(gsheet):
     assert "ES returns null here" in xfail.kwargs["reason"]
     assert "2026jul22" in xfail.kwargs["reason"]
     assert EXPECTATION_PROBLEM_MARK not in marks(params, 2)
+    # So that the run records which entry it applied (release_triage reads it).
+    assert marks(params, 2)[ROW_EXPECTATION_MARK].args == ("fail",)
     # Other rows are untouched.
     assert set(marks(params, 3)) == {"xfail"}
     assert marks(params, 5) == {}
@@ -79,14 +81,18 @@ def test_an_entry_can_expect_a_failing_row_to_pass(gsheet):
         test_nodenorm=True,
         expectations=expectations(row=3, query_id='"MONDO:0004979"', expect="pass", reason="Fixed in this release"),
     )
-    assert marks(params, 3) == {}
+    assert set(marks(params, 3)) == {ROW_EXPECTATION_MARK}
+    assert marks(params, 3)[ROW_EXPECTATION_MARK].args == ("pass",)
 
 
 def test_an_entry_applies_to_its_own_service_only(gsheet):
     nameres_only = expectations(service="nameres", row=2, query_label="diabetes")
 
     assert marks(gsheet.test_rows("gsheet", test_nodenorm=True, expectations=nameres_only), 2) == {}
-    assert set(marks(gsheet.test_rows("gsheet", test_nameres=True, expectations=nameres_only), 2)) == {"xfail"}
+    assert set(marks(gsheet.test_rows("gsheet", test_nameres=True, expectations=nameres_only), 2)) == {
+        "xfail",
+        ROW_EXPECTATION_MARK,
+    }
 
 
 def test_an_entry_naming_different_cells_fails_the_row(gsheet):
@@ -124,6 +130,26 @@ def test_an_entry_that_repeats_the_sheet_fails_the_row(gsheet, row, query_id, ex
     assert f"the sheet already expects row {row} to {sheet_says} NodeNorm" in problem
     assert "delete" in problem
     assert "xfail" not in marks(params, row)
+
+
+def test_the_applied_entry_is_recorded_as_a_property_from_collection_on():
+    # At collection, so that a row that errors in setup has it too.
+    from tests.conftest import pytest_itemcollected
+
+    def item(marks):
+        return SimpleNamespace(
+            callspec=SimpleNamespace(params={"target_info": SimpleNamespace(name="ci")}),
+            user_properties=[],
+            get_closest_marker={mark.name: mark for mark in marks}.get,
+        )
+
+    applied = item([getattr(pytest.mark, ROW_EXPECTATION_MARK)("fail").mark])
+    pytest_itemcollected(applied)
+    assert applied.user_properties == [("target", "ci"), ("row_expectation", "fail")]
+
+    plain = item([])
+    pytest_itemcollected(plain)
+    assert plain.user_properties == [("target", "ci")]
 
 
 def test_entries_naming_no_row_are_reported(gsheet):

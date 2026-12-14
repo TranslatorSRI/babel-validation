@@ -57,6 +57,12 @@ SHEET_ROW_MATCH_FIELDS = {
 # test carrying it.
 EXPECTATION_PROBLEM_MARK = "expectation_problem"
 
+# The pytest marker GoogleSheetTestCases.test_rows() puts on a row whose entry it applied, with
+# "pass" or "fail". tests/conftest.py records it as the test's "row_expectation" property, so that
+# release_triage can tell how a run read the row's outcome: the sheet's xfail and the entry's look
+# alike, and the file may have changed since the run.
+ROW_EXPECTATION_MARK = "row_expectation"
+
 _EXPECT_VALUES = {"pass": True, "fail": False}
 _COMMON_KEYS = {"expect", "reason", "since"}
 _SHEET_KEYS = _COMMON_KEYS | {"row", "issue"} | set(SHEET_ROW_MATCH_FIELDS)

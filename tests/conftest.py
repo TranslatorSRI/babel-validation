@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from babel_validation.core import cache_dir
+from babel_validation.core.expectations import ROW_EXPECTATION_MARK
 from babel_validation.tools.generate_report import read_targets as read_report_targets
 from tests._pytest_helpers import (
     GITHUB_ISSUES_CACHE_FILE,
@@ -131,6 +132,10 @@ def pytest_itemcollected(item):
     parametrized with '2026sep24-dev' to be a test of dev. Done at collection, in whichever
     process collects, so it is on every phase's report (even a setup error) and xdist
     forwards it to the controller.
+
+    A sheet row whose tests/expectations.yaml entry was applied also gets "row_expectation"
+    ("pass" or "fail"), as an issue test records "issue_expectation": release_triage reads it to
+    tell an outcome the entry decided from one the sheet decided, whatever the file says now.
     """
     params = getattr(getattr(item, "callspec", None), "params", {})
     if "target" in params:
@@ -138,6 +143,9 @@ def pytest_itemcollected(item):
     elif "target_info" in params:
         # The parameter is the targets.ini section, whose name is the target.
         item.user_properties.append(("target", params["target_info"].name))
+    marker = item.get_closest_marker(ROW_EXPECTATION_MARK)
+    if marker is not None:
+        item.user_properties.append(("row_expectation", marker.args[0]))
 
 
 @pytest.hookimpl(wrapper=True)
