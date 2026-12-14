@@ -273,6 +273,13 @@ def test_an_entry_is_checked_against_its_row(entry, cells, mismatch):
     assert expectation.mismatch(row(**cells)) == mismatch
 
 
+def test_a_mismatch_truncates_the_sheet_cell():
+    expectation = parse_expectations(sheet_entry(), REPOSITORIES).for_sheet_row("nodenorm", 318)
+    message = expectation.mismatch(row(**{"Query ID": "X" * 50_000}))
+    assert message.startswith("Query ID is 'XXX")
+    assert len(message) < 1000
+
+
 # --- the checked-in file --------------------------------------------------------------------
 
 TESTS_DIR = Path(__file__).parent.parent

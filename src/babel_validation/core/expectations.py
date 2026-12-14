@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 
 import yaml
 
+from ..services.service_checks import truncated_repr
 from ..sources.github.github_issues_test_cases import _NoAliasSafeLoader
 from .babel_release import babel_release_date
 
@@ -108,7 +109,8 @@ class SheetRowExpectation:
                 continue
             actual = getattr(test_row, attribute).strip()
             if actual != expected.strip():
-                return f"{column} is {actual!r}, not {expected.strip()!r}"
+                # The cell is untrusted and the message reaches public Actions logs, so shorten it.
+                return f"{column} is {truncated_repr(actual)}, not {expected.strip()!r}"
         return None
 
 
