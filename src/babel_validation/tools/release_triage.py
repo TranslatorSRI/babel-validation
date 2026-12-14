@@ -124,6 +124,8 @@ class Triage:
     # Open issues whose assertions all pass, and closed ones with a failing assertion.
     issues_passing_while_open: list = field(default_factory=list)
     issues_failing_while_closed: list = field(default_factory=list)
+    # Issues whose entry already expects what they did, but which ran without it.
+    issues_with_newer_entries: list = field(default_factory=list)
     # (item, why) for entries that no longer hold.
     entries_to_delete: list = field(default_factory=list)
     # (item, why) for rows and issues with an `expect: pass` entry that fail again. The entry no
@@ -240,7 +242,13 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
 
         elif item.kind == "issue":
             state = item.props.get("issue_state")
+            # `issue_expectation` is the entry the run applied, which says how to read its
+            # outcome; the file's entry now says whether what that outcome calls for is done yet.
+            # A run older than the file (the dashboard's raw-jsonl) has none for an issue whose
+            # entry was written since, and proposing that entry again would name the issue twice.
             expectation = item.props.get("issue_expectation")
+            entry = expectations.for_issue(item.info["issue"])
+            current = None if entry is None else ("pass" if entry.expect_pass else "fail")
             failing = item.props.get("issue_failing_assertions")
             has_failing_assertions = isinstance(failing, int) and not isinstance(failing, bool) and failing > 0
             if item.outcome == "xpassed":
@@ -248,6 +256,8 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
                     result.entries_to_delete.append(
                         (item, "the entry expects a failure, but every assertion now passes")
                     )
+                elif current == "pass":
+                    result.issues_with_newer_entries.append(item)
                 else:
                     result.issues_passing_while_open.append(item)
             elif item.outcome == "failed" and has_failing_assertions and expectation == "pass":
@@ -257,7 +267,10 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
             elif item.outcome == "failed" and has_failing_assertions and expectation != "fail" and state == "closed":
                 # Not one with an `expect: fail` entry: its failing assertions xfail, so a failure
                 # is an outage or a broken assertion after them, and it already has its entry.
-                result.issues_failing_while_closed.append(item)
+                if current == "fail":
+                    result.issues_with_newer_entries.append(item)
+                else:
+                    result.issues_failing_while_closed.append(item)
             else:
                 result.issue_errors.append(item)
 
@@ -400,6 +413,11 @@ def render(result: Triage, since: str | None) -> str:
             "so), or the bug is back (say so on the issue; reopening it is a maintainer's decision).",
         ],
         result.issues_failing_while_closed,
+    )
+    section(
+        "Issues that already have the entry they call for",
+        ["The run predates the entry. Rerun with the current tests/expectations.yaml to confirm."],
+        result.issues_with_newer_entries,
     )
     if result.regressions:
         out.append("")

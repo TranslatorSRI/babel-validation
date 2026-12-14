@@ -132,6 +132,32 @@ google_sheet:
     assert "== Sheet rows that already have the entry they call for: 2" in render(result, "2026jul22")
 
 
+def test_an_issue_whose_entry_was_added_after_the_run_is_not_proposed_again():
+    # As for rows: the run recorded no `issue_expectation`, because the entries it called for
+    # were written after it. Proposing them again would name each issue twice, which the loader
+    # rejects.
+    expectations = parse_expectations(
+        """
+github_issues:
+  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, since: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, since: 2026jul22}
+"""
+    )
+    result = run(
+        [
+            issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0),
+            issue("NCATSTranslator/Babel#1344", "failed", "x", issue_state="closed", issue_failing_assertions=1),
+        ],
+        expectations,
+    )
+    assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+    assert result.regressions == [] and result.entries_to_delete == []
+    assert labels(result.issues_with_newer_entries) == ["NCATSTranslator/Babel#900", "NCATSTranslator/Babel#1344"]
+    text = render(result, "2026jul22")
+    assert "== Issues that already have the entry they call for: 2" in text
+    assert "Proposed entries" not in text
+
+
 def test_a_row_that_failed_in_setup_is_reported_with_its_message():
     # Where tests/conftest.py reports an entry that does not match its row.
     result = run([row("nodenorm", 318, "failed", "tests/expectations.yaml has an entry for row 318", when="setup")])
