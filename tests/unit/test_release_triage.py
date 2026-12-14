@@ -221,6 +221,28 @@ def test_a_row_that_did_what_its_applied_entry_expects_is_a_broken_record():
     assert result.rows_to_expect_pass == [] and result.entries_deleted_since == []
 
 
+def test_a_run_that_recorded_no_applied_entry_is_flagged():
+    # A run made before rows recorded `row_expectation` looks, row by row, like one whose entries
+    # were all written since; only the run as a whole shows which it is likely to be.
+    expectations = parse_expectations(
+        """
+google_sheet:
+  nodenorm:
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
+"""
+    )
+    old_run = [row("nodenorm", 318, "skipped", "expected", wasxfail=True), row("nodenorm", 2, "passed", None)]
+    result = run(old_run, expectations)
+    assert result.rows_with_entries_but_none_recorded == 1
+    assert "Warning: tests/expectations.yaml has entries for 1 of this" in render(result, None)
+
+    # A run that recorded one is not flagged, nor is a run whose rows have no entries.
+    new_run = [row("nodenorm", 318, "skipped", "expected", wasxfail=True, props={"row_expectation": "fail"})]
+    assert run(new_run, expectations).rows_with_entries_but_none_recorded == 0
+    assert run(old_run).rows_with_entries_but_none_recorded == 0
+    assert "Warning" not in render(run(new_run, expectations), None)
+
+
 def test_an_issue_whose_entry_was_deleted_after_the_run_is_not_listed_again():
     result = run(
         [

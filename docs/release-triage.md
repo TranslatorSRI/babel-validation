@@ -55,7 +55,8 @@ It sorts every test that failed, errored or unexpectedly passed into the section
 ends with proposed entries for `tests/expectations.yaml`, each with `reason: TODO`. It exits 0
 when the target is clear. Each test records the entry its run applied (`row_expectation`,
 `issue_expectation`), and the triage compares that with the current file, so triaging a run
-again after editing the file does not propose what you have already added or deleted. Its output can contain sheet content and issue text, so treat it as
+again after editing the file does not propose what you have already added or deleted. A run
+made by a suite too old to record `row_expectation` gets a warning at the top: rerun it. Its output can contain sheet content and issue text, so treat it as
 you would the test log: it is escaped and has no blocklist details, but it is not something to
 paste into a public issue wholesale.
 

@@ -159,6 +159,11 @@ class Triage:
     row_errors: list = field(default_factory=list)
     other: list = field(default_factory=list)
     blocklist: collections.Counter = field(default_factory=collections.Counter)
+    # How many of the run's sheet rows have an entry in the current file, when not one row in the
+    # run recorded the entry it ran under. Either every one of those entries was written after the
+    # run, or the run predates the suite recording `row_expectation`, and then this triage reads
+    # each outcome an entry decided as one the sheet decided. 0 when the run recorded any.
+    rows_with_entries_but_none_recorded: int = 0
 
     @property
     def needs_attention(self) -> bool:
@@ -363,6 +368,12 @@ def triage(items: dict, target: str, expectations: Expectations, reference_targe
 
         else:
             result.other.append(item)
+
+    rows = [item for item in items.values() if item.kind == "gsheet" and item.service]
+    if not any(_applied(item.props, "row_expectation") for item in rows):
+        result.rows_with_entries_but_none_recorded = sum(
+            expectations.for_sheet_row(item.service, item.info["row"]) is not None for item in rows
+        )
     return result
 
 
@@ -444,6 +455,16 @@ def render(result: Triage, since: str | None) -> str:
     out.append(f"Triage of {total:,} tests on {result.target}" + (f" (Babel {since})" if since else ""))
     since = since or "TODO"
     out.append("  " + " · ".join(f"{outcome} {result.counts[outcome]:,}" for outcome in OUTCOME_SEVERITY))
+    if result.rows_with_entries_but_none_recorded:
+        out.append("")
+        for line in (
+            f"Warning: {EXPECTATIONS_FILE} has entries for {result.rows_with_entries_but_none_recorded:,} of this",
+            "run's sheet rows, but no row in the run recorded the entry it ran under (row_expectation).",
+            "Unless all of those entries were written after the run, it was made with a suite too old",
+            "to record them, and what follows misreads every row an entry decided. Rerun pytest with",
+            "this checkout and triage the new file.",
+        ):
+            out.append(f"  {line}")
     if not result.needs_attention:
         out.append("")
         out.append(f"Nothing needs attention: {result.target} is clear.")
