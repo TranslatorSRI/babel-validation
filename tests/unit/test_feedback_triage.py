@@ -393,6 +393,42 @@ class TestEntries:
         with pytest.raises(ValueError, match="links"):
             load_entry(self.write(tmp_path, claimed, reply=None))
 
+    def claimed(self, **changes):
+        entry = {key: value for key, value in self.drafted().items() if key not in ("seen", "verdict", "summary")}
+        return {**entry, "state": "claimed", **changes}
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [
+            ({"babel_issues": [{"issue": "example/widgets#1"}]}, "needs 'url:"),
+            ({"babel_issues": ["example/widgets#1"]}, "babel_issues item"),
+            ({"babel_issues": None}, "babel_issues must be a list"),
+            ({"curies": "EXAMPLE:1"}, "curies must be a list"),
+            ({"curies": [{"EXAMPLE": 1}]}, "curies must be a list"),
+        ],
+    )
+    def test_the_issues_and_identifiers_of_a_claimed_entry_are_checked(self, tmp_path, changes, message):
+        # The index and the overlap check read both from every entry, claimed ones included.
+        with pytest.raises(ValueError, match=message):
+            load_entry(self.write(tmp_path, self.claimed(**changes), reply=None))
+
+    @pytest.mark.parametrize(
+        "changes, message",
+        [({"verdict": "maybe"}, "verdict"), ({"summary": "TODO"}, "summary"), ({"seen": "x"}, "seen")],
+    )
+    def test_half_finished_work_may_be_missing_but_not_wrong_once_released(self, tmp_path, changes, message):
+        # A claim may hold anything while somebody is writing it; a released entry is for others.
+        path = self.write(tmp_path, self.claimed(**changes), reply=None)
+        assert load_entry(path)["state"] == "claimed"
+        assert message in feedback_triage.release_problem(tmp_path, 7, keep=True)
+        released = tmp_path / "queue" / "released"
+        released.mkdir()
+        path = path.replace(released / "7.yaml")
+        with pytest.raises(ValueError, match=message):
+            load_entry(path)
+        path.write_text(yaml.safe_dump(self.claimed(verdict="babel")))
+        assert load_entry(path)["verdict"] == "babel"
+
     def test_a_drafted_entry_needs_its_reply_file(self, tmp_path):
         with pytest.raises(ValueError, match="reply"):
             load_entry(self.write(tmp_path, self.drafted(), reply=None))
@@ -1089,6 +1125,46 @@ class TestFileIssue(TestTriageClone):
         assert entry["babel_issues"][0]["issue"] == "example/widgets#41" and entry["waiting_for"] == "fix"
         assert not (clone / "queue" / "7.yaml").exists() and not (clone / "queue" / "7.reply.md").exists()
         assert (clone / "queue" / "waiting" / "7.reply.md").read_text() == "The drafted reply.\n"
+
+    @pytest.mark.parametrize("work", [{"verdict": "babel", "summary": "Two that should be one."}, {"verdict": "babel"}])
+    def test_wait_takes_in_released_work_that_was_never_drafted(self, clone, work):
+        # A claim restored from queue/waiting/ has a verdict and no 'seen', which waiting entries need.
+        released = clone / "queue" / "released"
+        released.mkdir(parents=True)
+        (released / "7.yaml").write_text(yaml.safe_dump(TestEntries().claimed(**work)))
+        self.wait(clone, issue(7, comments=[comment(ME, "2026-01-02T00:00:00Z")]), waiting_for=None)
+        (entry,) = feedback_triage.read_waiting(clone)
+        assert entry["verdict"] == "babel" and entry["seen"] == "2026-01-02T00:00:00Z"
+        assert not (released / "7.yaml").exists()
+
+    def test_an_entry_that_cannot_wait_is_left_where_it_was(self, tmp_path):
+        path = TestEntries().write(tmp_path, TestEntries().drafted())
+        answer = {"url": "https://github.com/example/reports/issues/7#issuecomment-9", "createdAt": "yesterday"}
+        with pytest.raises(ValueError, match="posted_at"):
+            to_waiting(tmp_path, path, load_entry(path), answer, seen_through="2026-01-07T00:00:00Z", refs=[])
+        assert load_entry(path)["state"] == "drafted"
+        assert not list((tmp_path / "queue").glob("waiting/*"))
+
+    @pytest.mark.parametrize("name", ["Example/Reports", "example/renamed-reports"])
+    def test_an_answer_is_recorded_under_the_trackers_configured_name(self, clone, monkeypatch, name):
+        # GitHub gives a comment's link in its own spelling, or under a renamed tracker's new name.
+        # The entry keeps the configured one, which GitHub redirects and every later check expects.
+        TestEntries().write(clone, TestEntries().drafted())
+        answer = comment(ME, "2026-01-06T00:00:00Z", "Tracked in example/widgets#12")
+        answer["url"] = answer["url"].replace("example/reports", name)
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [issue(7, comments=[answer])])
+        monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {})
+        posted = "https://github.com/example/reports/issues/7#issuecomment-20260106000000"
+        feedback_triage.survey(clone, parse_config(self.CONFIG))
+        assert [entry["posted"] for entry in feedback_triage.read_waiting(clone)] == [posted]
+        self.wait(clone, issue(7, comments=[answer]), waiting_for=None)
+        assert [entry["posted"] for entry in feedback_triage.read_waiting(clone)] == [posted]
+
+    def test_releasing_a_claim_whose_issue_cannot_be_read_changes_nothing(self, clone):
+        TestEntries().write(clone, TestEntries().claimed(babel_issues=[{"issue": "example/widgets#1"}]), reply=None)
+        with pytest.raises(SystemExit, match="url: https://github.com/example/widgets/issues/1"):
+            feedback_triage.main(["--dir", str(clone), "release", "--keep", "7"])
+        assert (clone / "queue" / "7.yaml").is_file() and not (clone / "queue" / "released").exists()
 
     def test_wait_refuses_a_claimed_or_unanswered_report_and_changes_nothing(self, clone, monkeypatch):
         claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")

@@ -47,6 +47,7 @@ never runs in CI.
 """
 
 import argparse
+import copy
 import datetime
 import json
 import os
@@ -539,11 +540,19 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
     An entry in WAITING has state ``waiting`` and says what it waits for and when its answer was
     posted. It needs no reply file (the reply is on the report) and, if it was made by `wait`
     for a report answered before the queue existed, no verdict either.
+
+    A claimed entry is still being written, so only what every command reads from it is checked:
+    its follow-ups, its identifiers and its issues. In RELEASED, where it is for somebody else,
+    whatever else it has must be right too, though it need not be complete.
     """
     path = Path(path)
+    return check_entry(yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader), path, upstream)
+
+
+def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
+    """What load_entry() checks, for the contents of *path*, which need not be written yet."""
     folder = path.parent.name
     where = f"queue/{path.name}" if folder == "queue" else f"queue/{folder}/{path.name}"
-    entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
     if not isinstance(entry, dict):
         raise ValueError(f"{where} must be a mapping")
     unknown = sorted(set(entry) - _ENTRY_KEYS)
@@ -572,9 +581,10 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
         raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry['waiting_for']!r}")
     if set(entry) & (_WAITING_KEYS - {"waiting_for"}):
         raise ValueError(f"{where}: only an entry in {WAITING}/ has {sorted(_WAITING_KEYS - {'waiting_for'})!r}")
-    if entry["state"] == "claimed":
-        return entry
-    return _check_draft(entry, where, path)
+    if entry["state"] == "drafted":
+        return _check_draft(entry, where, path)
+    _check_issues(entry, where)
+    return _check_work(entry, where, complete=False) if folder == Path(RELEASED).name else entry
 
 
 def _upstream_of(url: str) -> str:
@@ -598,7 +608,8 @@ def _check_waiting(entry: dict, where: str, upstream: str, number: str) -> dict:
     if "verdict" not in entry:
         return entry
     entry["seen"] = _timestamp(entry.get("seen"), f"{where}: seen")
-    return _check_work(entry, where)
+    # Work released half-finished and then answered waits as it is: it need not be complete.
+    return _check_work(entry, where, complete=False)
 
 
 def _check_draft(entry: dict, where: str, path: Path) -> dict:
@@ -610,19 +621,36 @@ def _check_draft(entry: dict, where: str, path: Path) -> dict:
     return entry
 
 
-def _check_work(entry: dict, where: str) -> dict:
-    """The verdict, summary, evidence and issues of a drafted (or since answered) entry."""
-    if entry.get("verdict") not in VERDICTS:
+def _check_work(entry: dict, where: str, complete: bool = True) -> dict:
+    """The verdict, summary, evidence and issues of a drafted (or since answered) entry. Without
+    *complete*, a verdict, summary or 'seen' may be missing, but not wrong."""
+    if (complete or "verdict" in entry) and entry.get("verdict") not in VERDICTS:
         raise ValueError(f"{where}: verdict must be one of {sorted(VERDICTS)!r}, not {entry.get('verdict')!r}")
-    _text(entry, "summary", where)
-    for key in ("curies", "check"):
-        if not all(isinstance(item, str) for item in entry.get(key, [])):
-            raise ValueError(f"{where}: {key} must be a list of strings")
+    if complete or "summary" in entry:
+        _text(entry, "summary", where)
+    if "seen" in entry:
+        entry["seen"] = _timestamp(entry["seen"], f"{where}: seen")
+    _check_strings(entry, "check", where)
     for evidence in entry.get("evidence", []):
         if not isinstance(evidence, dict) or set(evidence) - {"explorer", "observed"}:
             raise ValueError(f"{where}: each evidence item has 'explorer' and 'observed' only")
         if not str(evidence.get("explorer", EXPLORER)).startswith("https://"):
             raise ValueError(f"{where}: evidence link {evidence.get('explorer')!r} is not an https URL")
+    return _check_issues(entry, where)
+
+
+def _check_strings(entry: dict, key: str, where: str) -> None:
+    value = entry.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{where}: {key} must be a list of strings")
+
+
+def _check_issues(entry: dict, where: str) -> dict:
+    """The identifiers and component issues an entry records, which the index and
+    overlapping_entries() read from every entry, whatever its state."""
+    _check_strings(entry, "curies", where)
+    if not isinstance(entry.get("babel_issues", []), list):
+        raise ValueError(f"{where}: babel_issues must be a list")
     for linked in entry.get("babel_issues", []):
         if not isinstance(linked, dict) or set(linked) - {"issue", "url", "filed_by", "note"}:
             raise ValueError(f"{where}: each babel_issues item has 'issue', 'url', 'filed_by' and 'note' only")
@@ -679,9 +707,22 @@ def default_waiting_for(entry: dict, refs: list[str]) -> str:
     return "fix" if entry.get("babel_issues") or refs else "detail"
 
 
+def posted_url(entry: dict, answer: dict) -> str:
+    """The link to *answer*, a comment on *entry*'s report, under the tracker's name in
+    config.yaml. GitHub gives its own spelling of the name, or a renamed tracker's new one, and
+    load_entry() accepts only the configured one, which GitHub redirects."""
+    comment = re.search(r"#issuecomment-\d+$", str(answer["url"]))
+    if not comment:
+        raise ValueError(f"#{entry['feedback']}: {answer['url']!r} is not a link to a comment")
+    return entry["url"] + comment.group()
+
+
 def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_through: str, refs: list[str]) -> Path:
     """Move the entry at *path* to WAITING, recording *answer* (the comment that answered the
     report). Returns the new path.
+
+    The new entry is checked before anything is written or deleted: every command reads
+    queue/waiting/, so one it rejects would stop them all until somebody edited the file.
 
     The drafted reply moves with it, unchanged. Set beside the answer as posted, it shows what the
     maintainer changed, which is what a retrospective learns from (#226).
@@ -691,14 +732,18 @@ def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_
         {
             "state": "waiting",
             "waiting_for": entry.get("waiting_for") or default_waiting_for(entry, refs),
-            "posted": answer["url"],
+            "posted": posted_url(entry, answer),
             "posted_at": answer["createdAt"],
             "seen_through": seen_through,
         }
     )
+    if "verdict" in waiting:
+        # A claim restored from here has none until its new draft sets it.
+        waiting.setdefault("seen", seen_through)
     folder = Path(triage_dir) / WAITING
-    folder.mkdir(parents=True, exist_ok=True)
     destination = folder / f"{entry['feedback']}.yaml"
+    check_entry(copy.deepcopy(waiting), destination)
+    folder.mkdir(parents=True, exist_ok=True)
     destination.write_text(yaml.safe_dump(waiting, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
     reply = Path(path).with_name(f"{entry['feedback']}.reply.md")
     if reply.is_file() and reply.parent.resolve() != folder.resolve():
@@ -742,7 +787,12 @@ def release_problem(triage_dir: Path, number: int, keep: bool) -> str | None:
     path = queue / f"{int(number)}.yaml"
     if not path.is_file():
         return f"#{number} is not in the queue"
-    entry = load_entry(path)
+    try:
+        entry = load_entry(path)
+        if keep:
+            _check_work(entry, f"queue/{path.name}", complete=entry["state"] == "drafted")
+    except ValueError as e:
+        return f"{e}. Correct it, or take it out, before releasing the entry"
     has_work = entry["state"] != "claimed" or entry.get("babel_issues") or (queue / f"{number}.reply.md").is_file()
     if has_work and not keep:
         return f"#{number} has drafted work or filed issues: 'release --keep' sets them aside for the next claim"
@@ -1466,7 +1516,9 @@ def wait(triage_dir: Path, report: dict, config: dict, *, me: str, waiting_for: 
     path = Path(triage_dir) / WAITING / f"{number}.yaml"
     if path.is_file():
         entry = load_entry(path)
-        entry.update({"posted": answer["url"], "posted_at": answer["createdAt"], "seen_through": seen_through})
+        entry.update(
+            {"posted": posted_url(entry, answer), "posted_at": answer["createdAt"], "seen_through": seen_through}
+        )
         if waiting_for:
             entry["waiting_for"] = waiting_for
         path.write_text(yaml.safe_dump(entry, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")

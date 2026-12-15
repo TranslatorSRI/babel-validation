@@ -317,10 +317,13 @@ Two things do:
   checkout, say): `release --keep N...` moves the entry and its reply to `queue/released/`, so
   `next` hands the report out again, before any new report, and the session that claims it gets
   that work back in its claim, filed issues and all. A plain `release` refuses an entry with work
-  in it, since it deletes the entry. Released entries still count when `file-issue` looks for overlaps, and move
-  to `queue/waiting/` when a reply is posted.
-- **`sync` rejects an entry**: the message names the file and the field. Fix the entry; do not
-  delete it.
+  in it, since it deletes the entry. The work need not be finished, but `release --keep` refuses
+  a field that is filled in wrongly (an issue without its `url`, a `TODO` summary), because every
+  later command reads the entry. Released entries still count when `file-issue` looks for
+  overlaps, and move to `queue/waiting/` when a reply is posted.
+- **A command rejects an entry**: every command checks the whole queue, so one wrong field in
+  anyone's entry, a claimed one's `curies` and `babel_issues` included, stops them all. The
+  message names the file and the field. Fix the entry; do not delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the
   report; if the entry is no longer needed, delete its files and `sync`. A waiting entry whose
   report was closed is shown as `gone` in the README in the same way.
