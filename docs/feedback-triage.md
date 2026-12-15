@@ -96,7 +96,10 @@ $T status                      # what is claimed, what is waiting for review
 - **For an autocomplete report, use the query the UI uses.** Babel Explorer's autocomplete page
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
-  while the UMLS ID a knowledge source used for it is wrong.
+  while the UMLS ID a knowledge source used for it is wrong. Babel Explorer's NodeNorm page
+  leads with the clique, so with conflation off, read the identifier's own label and type from
+  its row in the expanded clique tab. TranslatorSRI/babel-explorer#89 asks for a mode that lists
+  each queried identifier first.
 - **Make the Babel Explorer link** with `$T link nodenorm CURIE... ` (or `nameres`,
   `autocomplete`), and put what each target returned beside it.
 
