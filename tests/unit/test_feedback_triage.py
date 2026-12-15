@@ -818,9 +818,10 @@ class TestIssueDrafts:
             comments=[comment("colleague", "2026-01-02T00:00:00Z", "same here")],
         )
 
-    def problems(self, body, title="Identifiers should be merged"):
+    def problems(self, body, title="Identifiers should be merged", report=None):
+        report = report or self.report()
         return feedback_triage.issue_problems(
-            title, body, report=self.report(), upstream="example/reports", me=ME, forbidden=[r"ui\.example\.org"]
+            title, body, report=report, upstream="example/reports", me=ME, forbidden=[r"ui\.example\.org"]
         )
 
     def test_a_complete_draft_has_no_problems(self):
@@ -846,6 +847,62 @@ class TestIssueDrafts:
     def test_what_a_draft_may_not_be_filed_with(self, change, message):
         problems = self.problems(change(ISSUE_BODY))
         assert len(problems) == 1 and re.search(message, problems[0]), problems
+
+    QUOTED = "My patient Bob takes this unusual drug every single day."
+
+    @pytest.mark.parametrize(
+        "report, draft",
+        [
+            # GitHub keeps a paragraph on one line, so comparing whole lines misses one sentence of it.
+            (f"Hello there. {QUOTED} Please help.", QUOTED),
+            (QUOTED, "Seen when my  patient **Bob** takes this unusual\ndrug every single day, on ci"),
+            (QUOTED, "A patient Bob takes this unusual drug every single week"),
+            (
+                "It\u2019s wrong that the first result isn\u2019t the drug",
+                "It's wrong that the first result isn't the drug",
+            ),
+            # Six words: too short for a run of eight, so only a whole sentence counts.
+            (
+                "Hello. Somebody mislabelled grandmother's favourite antihistamine yesterday. Bye.",
+                "Somebody mislabelled grandmother's favourite antihistamine yesterday",
+            ),
+        ],
+        ids=["sentence-of-a-paragraph", "reformatted", "part-of-a-sentence", "curly-quotes", "short-sentence"],
+    )
+    @pytest.mark.parametrize("where", ["body", "comment", "title"])
+    def test_a_sentence_of_the_report_is_refused_wherever_it_was_and_wherever_it_went(self, report, draft, where):
+        an_issue = issue(7)
+        if where == "comment":
+            an_issue["comments"] = [comment("colleague", "2026-01-02T00:00:00Z", report)]
+        else:
+            an_issue[where] = report
+        for title, body in ((draft, ISSUE_BODY), ("Identifiers should be merged", ISSUE_BODY + "\n" + draft)):
+            problems = self.problems(body, title=title, report=an_issue)
+            assert len(problems) == 1 and "quotes the report" in problems[0], problems
+
+    def test_links_identifiers_and_names_in_common_with_the_report_are_not_a_quotation(self):
+        shared = (
+            "https://translatorsri.github.io/babel-explorer/nodenorm/#curie=EXAMPLE%3A1&target=ci "
+            "https://github.com/example/widgets/issues/12 EXAMPLE:1 EXAMPLE:2 EXAMPLE:3 EXAMPLE:4 EXAMPLE:5 "
+            "EXAMPLE:6 EXAMPLE:7 EXAMPLE:8 N-(2,6-dimethylphenyl)-2-[4-[2-hydroxy-3-(2-methoxyphenoxy)propyl]-1-yl]acetamide"
+        )
+        assert self.problems(ISSUE_BODY + "\n" + shared, report=issue(7, body=f"Look at {shared}")) == []
+
+    @pytest.mark.parametrize("draft", ["Jane Doe found two cliques.", "JANE  DOE", "From (jane doe)."])
+    def test_the_reporters_real_name_is_refused(self, draft):
+        an_issue = issue(7)
+        an_issue["author"] = {"login": "jdoe42", "name": "Jane Doe"}
+        for title, body in ((draft, ISSUE_BODY), ("Identifiers should be merged", ISSUE_BODY + "\n" + draft)):
+            problems = self.problems(body, title=title, report=an_issue)
+            assert len(problems) == 1 and "names 'Jane Doe'" in problems[0], problems
+        assert self.problems(ISSUE_BODY + "\nJane Doering is a gene label.", report=an_issue) == []
+
+    def test_the_maintainers_own_name_and_an_empty_one_are_not_refused(self):
+        an_issue = issue(7)
+        an_issue["author"] = {"login": ME, "name": "Jane Doe"}
+        assert self.problems(ISSUE_BODY + "\nJane Doe", report=an_issue) == []
+        an_issue["author"] = {"login": "jdoe42", "name": ""}
+        assert self.problems(ISSUE_BODY, report=an_issue) == []
 
     def test_the_curies_a_draft_tests(self):
         assert feedback_triage.draft_curies(ISSUE_BODY) == ["EXAMPLE:1", "EXAMPLE:2"]

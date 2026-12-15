@@ -54,6 +54,7 @@ import re
 import socket
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -376,6 +377,54 @@ def draft_curies(text: str) -> list[str]:
     return sorted(found)
 
 
+# How much of a report a draft may repeat (quoted_from()): a whole sentence of QUOTED_SENTENCE words,
+# or this many words in a row of a longer one. Shorter, and the stock phrases of the subject
+# ("is not in the same clique as") would be refused.
+QUOTED_SENTENCE = 6
+QUOTED_RUN = 8
+
+
+def _words(text: str) -> list[str]:
+    """*text* as words to compare: case, spacing, emphasis and quotation marks do not count, and
+    links and CURIEs are left out, because a report and an issue about it share those rightly.
+
+    Split at spaces only, so that a chemical name full of hyphens and brackets is one word.
+    """
+    text = re.sub(r"https?://\S+", " ", unicodedata.normalize("NFKC", text))
+    words = []
+    for word in text.replace("\u2019", "'").casefold().split():
+        # From the first letter or digit to the last.
+        inside = [i for i, character in enumerate(word) if character.isalnum()]
+        word = word[inside[0] : inside[-1] + 1] if inside else ""
+        if word and not _TEST_CURIE_RE.fullmatch(word):
+            words.append(word)
+    return words
+
+
+def quoted_from(report: dict, text: str) -> str | None:
+    """The first words of *report* (its title, body and comments) that *text* repeats, or None.
+
+    Compared by sentence and by runs of words, not by line: GitHub keeps a paragraph on one line,
+    so a line comparison misses one sentence taken from it. It cannot catch a close paraphrase.
+    """
+    draft = _words(text)
+
+    def runs(words, length):
+        return {tuple(words[i : i + length]) for i in range(len(words) - length + 1)}
+
+    of_length = {length: runs(draft, length) for length in range(QUOTED_SENTENCE, QUOTED_RUN + 1)}
+    for part in (report.get("title"), report.get("body"), *(c.get("body") for c in report.get("comments") or [])):
+        words = _words(part or "")
+        for i in range(len(words) - QUOTED_RUN + 1):
+            if tuple(words[i : i + QUOTED_RUN]) in of_length[QUOTED_RUN]:
+                return " ".join(words[i : i + QUOTED_RUN])
+        for sentence in re.split(r"(?<=[.!?])\s|\n", part or ""):
+            words = _words(sentence)
+            if tuple(words) in of_length.get(len(words), ()):
+                return " ".join(words)
+    return None
+
+
 def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: str, forbidden: list[str]) -> list[str]:
     """Why a draft may not be filed as it stands: an empty list means it may.
 
@@ -399,15 +448,19 @@ def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: st
     for login in sorted(logins):
         if re.search(rf"(?<![\w-]){re.escape(login)}(?![\w-])", text, re.IGNORECASE):
             problems.append(f"It names {login!r}, who wrote on the report. Nobody from the report is named in public.")
+    # GitHub gives the display name of a report's author, but only the login of a commenter.
+    author = report.get("author") or {}
+    name = (author.get("name") or "").split()
+    if name and _login(report) != me.lower():
+        pattern = r"(?<![\w-])" + r"\s+".join(re.escape(part) for part in name) + r"(?![\w-])"
+        if re.search(pattern, text, re.IGNORECASE):
+            problems.append(f"It names {' '.join(name)!r}, who reported it. Nobody from the report is named in public.")
     for pattern in forbidden:
         if re.search(pattern, text):
             problems.append(f"It matches {pattern}, which config.yaml forbids in a public issue.")
-    report_lines = "\n".join([report.get("body") or "", *[c.get("body") or "" for c in comments]]).splitlines()
-    for line in report_lines:
-        line = line.strip()
-        if len(line) >= 40 and len(line.split()) >= 6 and line in body:
-            problems.append(f"It quotes the report: {sanitize(line, 60)!r}. Restate it from what the services return.")
-            break
+    quoted = quoted_from(report, text)
+    if quoted:
+        problems.append(f"It quotes the report: {sanitize(quoted, 80)!r}. Restate it from what the services return.")
     return problems
 
 

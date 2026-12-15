@@ -144,9 +144,12 @@ fourth itself:
 
 1. **The observation**, restated from what the services return: CURIEs, names, types, per
    target. **None of the report's own text.** The component repositories are public and the
-   tracker is not, so a draft is refused if it names anyone who wrote on the report, repeats a
-   sentence of it, or matches a `forbidden_in_issues` pattern (a link to a UI result or a
-   screenshot).
+   tracker is not, so a draft is refused if its title or body gives the login of anyone who wrote
+   on the report or the reporter's real name, repeats the report's title, body or comments (a
+   sentence of six words or more, or any eight words in a row, links and CURIEs aside), or
+   matches a `forbidden_in_issues` pattern (a link to a UI result or a screenshot). **It cannot
+   see a commenter's real name**, which GitHub does not return, or a close paraphrase: check for
+   both yourself.
 2. **A link to the report** and a Babel Explorer link.
 3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
    there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
