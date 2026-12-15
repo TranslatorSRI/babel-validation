@@ -4,41 +4,44 @@
 # is correct. These tests are intended to cover whether all the Biolink types are correct, for both normal entries
 # and conflated entries.
 #
-# The expected values below are what every target returned for Babel 2026jul22 with Biolink Model
-# v4.4.3 (checked 2026-12-15). They first appeared on `exp` in 2026-07. Three things differ from what
-# NodeNorm returned before:
-#   1. `biolink:OntologyClass` is included for cliques that previously lacked it (MESH:D014867,
-#      NCIT:C34373), inserted after the second-most-specific type. UNII:K16AIQ8CTM still lacks it
-#      unless DrugChemical conflation appends it.
-#   2. `biolink:GeneOrGeneProductOrGeneFamily` is a new type on gene cliques, after
-#      `biolink:GeneOrGeneProduct`.
-#   3. Because of (1), `biolink:OntologyClass` now appears in the main clique's types for
-#      MESH:D014867 rather than being appended by DrugChemical conflation, so its position moves.
+# Babel gives each clique one Biolink type; NodeNorm adds that type's ancestors at query time, from
+# the Biolink Model release the deployment loads (bmt's get_ancestors(), in both the Redis and the
+# Elasticsearch NodeNorm). So the lists below follow the Biolink Model, not the Babel release: Babel
+# 2025sep1 served by a NodeNorm on Biolink v4.4.3 returns them too. They are what every target
+# returned on Biolink v4.4.3 (checked 2026-12-15), and differ from what earlier releases gave in three ways:
+#   1. Biolink v4.3.1 made `biolink:OntologyClass` a mixin of `biolink:MolecularEntity` and
+#      `biolink:DiseaseOrPhenotypicFeature`, so it follows the second type for MESH:D014867 and
+#      NCIT:C34373. `biolink:ChemicalEntity` has no such mixin, so UNII:K16AIQ8CTM lacks it unless
+#      DrugChemical conflation appends it.
+#   2. Biolink v4.4.0 made `biolink:GeneOrGeneProductOrGeneFamily` a mixin of `biolink:Gene`, so it
+#      follows `biolink:GeneOrGeneProduct` on gene cliques.
+#   3. Because of (1), `biolink:OntologyClass` comes with MESH:D014867's own types rather than being
+#      appended by DrugChemical conflation, so its position moves.
 # The order is asserted as well as the membership; check_biolink_types() says which of the two differs.
-# Since none of this holds before 2026jul22, every test skips a target serving an older release.
+# Every test skips a target whose NodeNorm loads a Biolink Model older than v4.4.0.
 #
 
 import urllib.parse
 
 import requests
 
-from babel_validation.services.service_checks import require_babel_release, truncated_repr
+from babel_validation.services.service_checks import require_biolink_model, truncated_repr
 
-# The first Babel release whose Biolink types the expectations below describe.
-MINIMUM_BABEL_RELEASE = "2026jul22"
+# The first Biolink Model release whose ancestors the expectations below describe.
+MINIMUM_BIOLINK_MODEL = "4.4.0"
 
 
 def check_biolink_types(target_info, expected, conflate, drug_chemical_conflate, allowed_individual_types):
     """
     Query get_normalized_nodes for every CURIE in `expected` and compare the returned Biolink types.
 
-    Skips a target serving a Babel release older than MINIMUM_BABEL_RELEASE. Every mismatch across
+    Skips a target loading a Biolink Model older than MINIMUM_BIOLINK_MODEL. Every mismatch across
     every CURIE is collected and reported in a single assertion, so that one bad clique doesn't hide
     the others. `allowed_individual_types` is called with the types actually returned for the clique
     and should return the set of types each equivalent identifier may have. Everything NodeNorm
     returned goes into the message through truncated_repr(), because it is untrusted text.
     """
-    require_babel_release(target_info, MINIMUM_BABEL_RELEASE)
+    require_biolink_model(target_info, MINIMUM_BIOLINK_MODEL)
 
     url = urllib.parse.urljoin(target_info["NodeNormURL"], "get_normalized_nodes")
     response = requests.post(
