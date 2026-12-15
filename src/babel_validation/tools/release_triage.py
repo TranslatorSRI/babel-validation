@@ -249,6 +249,11 @@ def _issue_state(item: Item) -> str | None:
     return state if state in ("open", "closed") else None
 
 
+# What an issue's state alone expects its assertions to do, as a sheet row's own cell does: an
+# open issue's to fail, a closed one's to pass. An entry that says the same fails the test.
+EXPECTED_BY_STATE = {"open": "fail", "closed": "pass"}
+
+
 def _issue_direction(item: Item, applied: str | None) -> str | None:
     """
     "passes" for an issue test whose assertions all passed against expectations, "fails" for
@@ -356,7 +361,16 @@ def triage(items: dict, target: str, expectations: Expectations, reference_targe
                 result.differences.append((item, why))
                 continue
             current = _current(expectations.for_issue(item.info["issue"]))
-            if applied is not None and current is None:
+            if current is not None and current == EXPECTED_BY_STATE.get(state):
+                # As for a sheet row: otherwise an issue that called for an entry would get a
+                # second one proposed beside it, and the loader rejects a file naming it twice.
+                result.entries_to_delete.append(
+                    (
+                        item,
+                        "the entry says what the issue's state already says, so the issue's test fails until it goes",
+                    )
+                )
+            elif applied is not None and current is None:
                 result.entries_deleted_since.append(item)
             elif direction == "passes":
                 if applied == "fail":

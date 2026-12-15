@@ -213,6 +213,47 @@ google_sheet:
     assert "Proposed entries" not in render(result, "2026jul22")
 
 
+@pytest.mark.parametrize(
+    ("state", "msg", "failing", "applied", "expect"),
+    [
+        # An open issue whose assertions all pass, with no entry applied; an `expect: fail` entry
+        # written since repeats its state.
+        ("open", XPASS, 0, None, "fail"),
+        # A closed issue with a failing assertion, with no entry applied; `expect: pass` repeats it.
+        ("closed", "resolves to X", 1, None, "pass"),
+        # The run applied an entry that held, and the entry has been replaced by one repeating the state.
+        ("closed", XPASS, 0, "fail", "pass"),
+        ("open", "resolves to X", 1, "pass", "fail"),
+    ],
+)
+def test_an_entry_that_says_what_the_issue_state_says_is_to_be_deleted(state, msg, failing, applied, expect):
+    expectations = parse_expectations(
+        f"""
+github_issues:
+  - {{issue: "NCATSTranslator/Babel#900", expect: {expect}, reason: whatever, since: 2026jul22}}
+"""
+    )
+    props = {"issue_expectation": applied} if applied else {}
+    result = run(
+        [
+            issue(
+                "NCATSTranslator/Babel#900", "failed", msg, issue_state=state, issue_failing_assertions=failing, **props
+            )
+        ],
+        expectations,
+    )
+    assert [(item.label, why) for item, why in result.entries_to_delete] == [
+        (
+            "NCATSTranslator/Babel#900",
+            "the entry says what the issue's state already says, so the issue's test fails until it goes",
+        ),
+    ]
+    assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+    assert result.regressions == [] and result.issues_with_newer_entries == []
+    # Proposing an entry beside it would name the issue twice, which the loader rejects.
+    assert "Proposed entries" not in render(result, "2026jul22")
+
+
 def test_an_unrecognised_issue_state_is_not_printed():
     result = run(
         [issue("NCATSTranslator/Babel#900", "failed", XPASS, target="dev", issue_state="\x1b[31mopen")],
