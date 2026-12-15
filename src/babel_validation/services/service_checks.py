@@ -306,6 +306,56 @@ def require_babel_release(target_info, minimum_version):
         pytest.skip(f"{status_url} serves Babel {babel_version}; this test needs {minimum_version} or later")
 
 
+def biolink_model_version(target_info):
+    """
+    Return the Biolink Model release a target's NodeNorm /status says it loaded, as three ints.
+
+    The Redis NodeNorm reports it as ``biolink_model.tag`` and the Elasticsearch one as
+    ``biolink_model_toolkit_version``, both a tag such as 'v4.4.3'. Parsed as nodenorm_version()
+    parses its version, so 'v4.4.0-rc1' compares as 4.4.0. A target that reports no tag we can
+    read fails, and that includes a branch name such as 'master', which the Redis NodeNorm
+    loads when its deployment does not set BIOLINK_MODEL_TAG: we cannot tell which side of a
+    gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info)
+    redis_shape = status_json.get("biolink_model")
+    if isinstance(redis_shape, dict) and "tag" in redis_shape:
+        version = redis_shape["tag"]
+    else:
+        version = status_json.get("biolink_model_toolkit_version")
+    match = NODENORM_VERSION.match(version) if isinstance(version, str) else None
+    assert match, f"{status_url} reports no Biolink Model release such as 'v4.4.3': {truncated_repr(version)}"
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def require_biolink_model(target_info, minimum_version):
+    """
+    Skip the calling test unless the target's NodeNorm loaded Biolink Model ``minimum_version`` or later.
+
+    For a test of something NodeNorm computes from the Biolink Model rather than reads from
+    Babel's data, such as the ancestors in a node's ``type`` list: those follow the model the
+    deployment loads, whatever Babel release it serves. A target that reports no Biolink
+    Model release we can read fails rather than skips, as in require_babel_release().
+
+    :param target_info: The target information for this set of tests.
+    :param minimum_version: The earliest Biolink Model release the test is valid for, such as '4.4.0'.
+    """
+    minimum_match = NODENORM_VERSION.fullmatch(minimum_version)
+    assert minimum_match, f"{minimum_version!r} is not a Biolink Model release such as '4.4.0'"
+    minimum = tuple(int(part or 0) for part in minimum_match.groups())
+
+    version = biolink_model_version(target_info)
+    if version < minimum:
+        status_url, _ = get_status(target_info)  # Cached: no second request.
+        pytest.skip(
+            f"{status_url} loads Biolink Model {'.'.join(map(str, version))}; "
+            f"this test needs {minimum_version} or later"
+        )
+
+
 def get_normalized_node(target_info, curie, **params):
     """
     POST one CURIE to a target's get_normalized_nodes, and return its node.
