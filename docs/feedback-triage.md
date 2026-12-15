@@ -110,6 +110,11 @@ T wait N [--for fix|detail]   # the maintainer only: every comment on N is read,
   NodeNorm Redis and the rest are NodeNorm ES, and the two can serve different cliques for the
   same identifier, so "it works on dev" settles nothing. Check `/status` for the Babel release
   on each: do not assume.
+- **To show that a release fixed something, ask NodeNorm ES for the release before it**:
+  `get_normalized_nodes?curie=...&babel_version=2025sep1` on `ci`, `test` or `prod`, with a release
+  listed under `babel.available_versions` in its `/status`. NodeNorm Redis (`dev`, `exp`) and NameRes
+  ignore the parameter and answer from the release they have, so check that the response's
+  `X-Babel-Version` header names the one you asked for. `check` cannot do this yet (#241).
 - **For an autocomplete report, use the query the UI uses.** Babel Explorer's autocomplete page
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
