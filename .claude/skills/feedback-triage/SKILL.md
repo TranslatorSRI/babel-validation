@@ -30,7 +30,9 @@ to hold in mind while doing so.
 - **File an issue only with `file-issue`**, never `gh issue create`. It files unasked in
   Babel, NodeNormalization and NameResolution (all under `NCATSTranslator`), adds the notice
   that a coding agent filed it without review, and refuses a draft that carries the report's
-  text or duplicates another entry. Anywhere it will not file,
+  text or duplicates another entry. Unlike most agent-written issues, these are read by the
+  reporter and other users, who reach them from the reply or from Slack before a maintainer
+  has checked them. Anywhere it will not file,
   `biothings/NodeNormalizationAPI` included, put the draft in the entry and ask first.
 - **Do not reword a draft to get past a refusal.** A refusal says the draft names a reporter,
   quotes the report, passes on `ci` already or overlaps something: fix that, or stop and say so.

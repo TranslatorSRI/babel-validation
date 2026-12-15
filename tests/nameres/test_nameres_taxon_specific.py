@@ -13,7 +13,8 @@
 import pytest
 import requests
 
-from babel_validation.services.service_checks import get_status, parse_nameres_version, truncated_repr
+from babel_validation.services import service_checks
+from babel_validation.services.service_checks import nameres_version, truncated_repr
 
 DIABETES_MELLITUS = "MONDO:0005015"
 HUMAN = "NCBITaxon:9606"
@@ -97,16 +98,11 @@ def require_taxon_specific(target_info):
     """
     if is_elasticsearch(target_info):
         return
-    status_url, status_json = get_status(target_info, "NameResURL")
-    nameres_version = status_json.get("nameres_version")
-    version = parse_nameres_version(nameres_version)
-    assert version is not None, (
-        f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(nameres_version)}"
-    )
+    version = nameres_version(target_info)
     if version < FIRST_TAXON_SPECIFIC_VERSION:
         pytest.skip(
-            f"NameRes reports nameres_version {truncated_repr(nameres_version)}; "
-            f"only_taxa needs v{'.'.join(map(str, FIRST_TAXON_SPECIFIC_VERSION))} or later to keep concepts with no taxa"
+            f"NameRes is v{'.'.join(map(str, version))}; only_taxa needs "
+            f"v{'.'.join(map(str, FIRST_TAXON_SPECIFIC_VERSION))} or later to keep concepts with no taxa"
         )
 
 
@@ -171,8 +167,8 @@ class TestRequireTaxonSpecific:
             calls.append(url_key)
             return "https://example.org/status", status_json
 
-        # require_taxon_specific() looks get_status up in this module's globals when it runs.
-        monkeypatch.setitem(globals(), "get_status", fake_get_status)
+        # nameres_version() looks get_status up in service_checks's globals when it runs.
+        monkeypatch.setattr(service_checks, "get_status", fake_get_status)
         return calls
 
     @pytest.mark.parametrize("nameres_version", ["v1.6.0", "v1.7.1", "v1.8.0-rc1"])
@@ -197,12 +193,13 @@ class TestRequireTaxonSpecific:
         require_taxon_specific(self.ES)
         assert calls == []
 
-    def test_a_long_version_is_truncated_in_the_skip_message(self, monkeypatch):
-        # The pattern anchors only at the start, so this still parses as v1.5.2 and skips.
+    def test_a_long_version_is_left_out_of_the_skip_message(self, monkeypatch):
+        # The pattern anchors only at the start, so this still parses as v1.5.2 and skips, and
+        # the message gives the parsed release rather than what /status sent.
         self._status(monkeypatch, {"nameres_version": "v1.5.2" + "x" * 100_000})
         with pytest.raises(pytest.skip.Exception) as skipped:
             require_taxon_specific(self.SOLR)
-        assert "truncated" in skipped.value.msg
+        assert "NameRes is v1.5.2;" in skipped.value.msg
         assert len(skipped.value.msg) < 1000
 
 
@@ -266,8 +263,9 @@ class TestBabel1168IsExpectedOnlyWhereItApplies:
 
     def _run(self, monkeypatch, diabetes_taxa, kept_by_only_taxa):
         """Run the mouse test against a fake Solr NameRes v1.7.0, and return what it raised and its xfail's raises=."""
-        monkeypatch.setitem(
-            globals(),
+        # nameres_version() looks get_status up in service_checks's globals when it runs.
+        monkeypatch.setattr(
+            service_checks,
             "get_status",
             lambda target_info, url_key="NodeNormURL": ("https://example.org/status", {"nameres_version": "v1.7.0"}),
         )

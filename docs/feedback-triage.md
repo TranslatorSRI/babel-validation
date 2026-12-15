@@ -112,7 +112,10 @@ T wait N [--for fix|detail]   # the maintainer only: every comment on N is read,
 - **For an autocomplete report, use the query the UI uses.** Babel Explorer's autocomplete page
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
-  while the UMLS ID a knowledge source used for it is wrong.
+  while the UMLS ID a knowledge source used for it is wrong. Babel Explorer's NodeNorm page
+  leads with the clique, so with conflation off, read the identifier's own label and type from
+  its row in the expanded clique tab. TranslatorSRI/babel-explorer#89 asks for a mode that lists
+  each queried identifier first.
 - **Make the Babel Explorer link** with `T link nodenorm CURIE... ` (or `nameres`,
   `autocomplete`), and put what each target returned beside it.
 
@@ -151,7 +154,11 @@ fourth itself:
    nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
    what is undecided. Tests go in the issue body: the harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
-   maintainer has checked it. `--agent` says who.
+   maintainer has checked it. `--agent` says who. Most issues in these trackers are written by
+   coding agents and carry no such notice, because only developers and their agents read them.
+   These are different: the reply on the report links to them and they get shared in Slack, so
+   the reporter and other users read them before any maintainer has, and should know not to
+   take them as the maintainers' word. That is why `file-issue` adds it, and only to these.
 
 It also refuses when another queue entry, or an open issue in that repository, involves any
 CURIE the draft tests. Read what it lists; if this really is a separate issue, file again with

@@ -5,9 +5,10 @@
 # outcome. This reads the JSONL that `pytest --report-jsonl` wrote for a run against that
 # target and sorts every test that failed, errored or unexpectedly passed by what it calls for:
 # an entry to add to tests/expectations.yaml, an entry to delete from it, an issue to look at,
-# or a test someone has to read. It proposes the entries, with `reason: TODO` for a person to
+# a regression to report, or a test someone has to read. It proposes the entries, with `reason: TODO` for a person to
 # replace; the loader rejects TODO, so a proposal cannot be committed unexplained.
-# docs/release-triage.md is the procedure this is one step of.
+# docs/release-triage.md is the procedure this is one step of. The file is kept for the ci target
+# (REFERENCE_TARGET), so on any other target this only lists where the target differs from ci.
 #
 # Everything in the records is untrusted (sheet cells, issue bodies and service responses end
 # up in IDs, properties and messages), so, as in generate_report.py, whose functions this
@@ -30,7 +31,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from babel_validation.core.babel_release import babel_release_date
-from babel_validation.core.expectations import SHEET_SERVICES, Expectations, load_expectations
+from babel_validation.core.expectations import (
+    EXPECTATIONS_FILE,
+    REFERENCE_TARGET,
+    SHEET_SERVICES,
+    Expectations,
+    load_expectations,
+)
 from babel_validation.tools.generate_report import (
     OUTCOME_SEVERITY,
     OUTCOMES_WITH_MESSAGES,
@@ -72,6 +79,17 @@ def shorten(message: str, max_chars: int = MAX_MESSAGE_CHARS) -> str:
     return sanitize(line, max_chars + 16)
 
 
+def one_line(text, max_chars: int = MAX_MESSAGE_CHARS) -> str:
+    """
+    Untrusted text sanitised and kept to one line, for printing beside a test's label.
+
+    sanitize() keeps newlines and tabs readable, so a Query Label with a newline in it would
+    print as several lines, and could pass for a proposed entry just above the block people
+    paste from. Escaping them keeps it on its own line, visibly.
+    """
+    return sanitize(text, max_chars).replace("\n", "\\n").replace("\t", "\\t")
+
+
 @dataclass
 class Item:
     """One test's result on the target: the worst outcome among its records."""
@@ -96,33 +114,64 @@ class Item:
             return f"{SHEET_SERVICES.get(self.service, self.service)} row {self.info['row']}"
         if self.kind == "issue":
             return self.info["issue"]
-        return sanitize(self.key, MAX_KEY_CHARS)
+        return one_line(self.key, MAX_KEY_CHARS)
 
 
 @dataclass
 class Triage:
-    """A target's problem tests, sorted by what each calls for."""
+    """
+    A target's problem tests, sorted by what each calls for.
+
+    On the reference target the sheet rows and issues are sorted into entries to add, entries to
+    delete and regressions. On any other target they all go into `differences` instead: the
+    file is kept for the reference target, so changing it to suit another one would make the
+    reference target red.
+    """
 
     target: str
+    reference_target: str = REFERENCE_TARGET
     counts: collections.Counter = field(default_factory=collections.Counter)
     # Sheet rows with no entry, to give one.
     rows_to_expect_fail: list = field(default_factory=list)
     rows_to_expect_pass: list = field(default_factory=list)
+    # Sheet rows whose entry already expects what they did: the run predates the entry.
+    rows_with_newer_entries: list = field(default_factory=list)
     # Open issues whose assertions all pass, and closed ones with a failing assertion.
     issues_passing_while_open: list = field(default_factory=list)
     issues_failing_while_closed: list = field(default_factory=list)
+    # Issues whose entry already expects what they did, but which ran without it.
+    issues_with_newer_entries: list = field(default_factory=list)
     # (item, why) for entries that no longer hold.
     entries_to_delete: list = field(default_factory=list)
+    # Rows and issues whose outcome an entry decided, where the entry has been deleted since the
+    # run: deleting it was what they called for.
+    entries_deleted_since: list = field(default_factory=list)
+    # (item, why) for rows and issues on a target other than the reference one, which did not do
+    # what their entry or their own source expects: where this target differs from the reference.
+    differences: list = field(default_factory=list)
+    # (item, why) for rows and issues with an `expect: pass` entry that fail again. The entry no
+    # longer holds either, but deleting it makes the failure an expected one, so these are kept
+    # apart from entries_to_delete: the regression has to be reported first.
+    regressions: list = field(default_factory=list)
     # Issue tests that failed without getting as far as a failing assertion.
     issue_errors: list = field(default_factory=list)
     # Sheet rows that failed in setup, which is where a bad entry is reported.
     row_errors: list = field(default_factory=list)
     other: list = field(default_factory=list)
     blocklist: collections.Counter = field(default_factory=collections.Counter)
+    # How many of the run's sheet rows have an entry in the current file, when not one row in the
+    # run recorded the entry it ran under. Either every one of those entries was written after the
+    # run, or the run predates the suite recording `row_expectation`, and then this triage reads
+    # each outcome an entry decided as one the sheet decided. 0 when the run recorded any.
+    rows_with_entries_but_none_recorded: int = 0
 
     @property
     def needs_attention(self) -> bool:
         return any(self.counts[outcome] for outcome in PROBLEM_OUTCOMES)
+
+    @property
+    def is_reference(self) -> bool:
+        return self.target == self.reference_target
 
 
 def read_jsonl(path) -> list:
@@ -184,15 +233,66 @@ def collect(records, target, targets, allowlist) -> dict:
     return items
 
 
-def triage(items: dict, target: str, expectations: Expectations) -> Triage:
+def _applied(props: dict, name: str) -> str | None:
+    """The entry a run applied to a test, from its `row_expectation` or `issue_expectation`."""
+    value = props.get(name)
+    return value if value in ("pass", "fail") else None
+
+
+def _current(entry) -> str | None:
+    return None if entry is None else ("pass" if entry.expect_pass else "fail")
+
+
+def _issue_state(item: Item) -> str | None:
+    """The issue's state as the run recorded it, "open" or "closed", or None for anything else."""
+    state = item.props.get("issue_state")
+    return state if state in ("open", "closed") else None
+
+
+# What an issue's state alone expects its assertions to do, as a sheet row's own cell does: an
+# open issue's to fail, a closed one's to pass. An entry that says the same fails the test.
+EXPECTED_BY_STATE = {"open": "fail", "closed": "pass"}
+
+
+def _issue_direction(item: Item, applied: str | None) -> str | None:
+    """
+    "passes" for an issue test whose assertions all passed against expectations, "fails" for
+    one with a failing assertion it was expected to pass, or None for one that failed without
+    getting that far (a rejected body, an entry that repeats the state, an outage).
+    """
+    failing = item.props.get("issue_failing_assertions")
+    has_failing_assertions = isinstance(failing, int) and not isinstance(failing, bool) and failing > 0
+    if item.outcome == "xpassed":
+        return "passes"
+    if item.outcome == "failed" and has_failing_assertions:
+        # Only an open issue can have an `expect: pass` entry: on a closed one it repeats the
+        # state, and the test fails before any assertion runs.
+        if applied == "pass":
+            return "fails"
+        # Not one with an `expect: fail` entry: its failing assertions xfail, so a failure is an
+        # outage or a broken assertion after them, and it already has its entry.
+        if applied != "fail" and _issue_state(item) == "closed":
+            return "fails"
+    return None
+
+
+def triage(items: dict, target: str, expectations: Expectations, reference_target: str = REFERENCE_TARGET) -> Triage:
     """
     Sort a target's Items by what each calls for.
 
+    A run records the entry it applied to each sheet row and issue (`row_expectation`,
+    `issue_expectation`), which says how to read the outcome: whether the entry or the row's
+    sheet cell (the issue's state) decided it. The current file then says whether what that
+    outcome calls for has been done since. A run older than the file, such as the dashboard's
+    raw-jsonl, which ran with main's, would otherwise have every entry written or deleted since
+    proposed again, and a proposal that repeats the sheet or the issue's state fails the test.
+
     :param items: collect()'s result.
-    :param expectations: The entries currently in tests/expectations.yaml, which decide whether
-        a changed outcome means "add an entry" or "delete the one that is there".
+    :param expectations: The entries currently in tests/expectations.yaml.
+    :param reference_target: The target the file is kept for. On any other one, the rows and
+        issues that need attention are only listed as differences from it.
     """
-    result = Triage(target=target)
+    result = Triage(target=target, reference_target=reference_target)
     for item in items.values():
         result.counts[item.outcome] += 1
         if item.outcome not in PROBLEM_OUTCOMES:
@@ -202,42 +302,100 @@ def triage(items: dict, target: str, expectations: Expectations) -> Triage:
             result.blocklist[item.outcome] += 1
 
         elif item.kind == "gsheet" and item.service:
-            entry = expectations.for_sheet_row(item.service, item.info["row"])
-            if item.outcome == "error":
+            applied = _applied(item.props, "row_expectation")
+            passed = item.outcome == "xpassed"
+            if item.outcome == "error" or (applied is not None and (applied == "pass") == passed):
+                # An error in setup is where a bad entry is reported. A row that did what the
+                # entry it ran under expects cannot need attention, so that is a broken record.
                 result.row_errors.append(item)
-            elif item.outcome == "failed":
-                # A row with an `expect: fail` entry cannot fail, only xfail, so an entry here
-                # is one that expects a pass.
-                if entry is not None:
-                    result.entries_to_delete.append((item, "the entry expects a pass, but the row fails"))
+                continue
+            # A row that needs attention did the opposite of what it was expected to do.
+            expected = "fail" if passed else "pass"
+            if not result.is_reference:
+                by = EXPECTATIONS_FILE if applied else "the sheet"
+                result.differences.append(
+                    (item, f"{'passes' if passed else 'fails'} here, but {by} expects it to {expected}")
+                )
+                continue
+            current = _current(expectations.for_sheet_row(item.service, item.info["row"]))
+            # The sheet's own cell expects the opposite of an entry the run applied, and otherwise
+            # is what the run expected.
+            sheet = expected if applied is None else ("fail" if applied == "pass" else "pass")
+            if current is not None and current == sheet:
+                result.entries_to_delete.append(
+                    (item, "the entry says what the sheet already says, so the row's test fails until it goes")
+                )
+            elif applied is None:
+                if current is not None:
+                    # The entry this row called for has been written since the run.
+                    result.rows_with_newer_entries.append(item)
+                elif passed:
+                    result.rows_to_expect_pass.append(item)
                 else:
                     result.rows_to_expect_fail.append(item)
-            elif entry is not None:
-                result.entries_to_delete.append((item, "the entry expects a failure, but the row now passes"))
+            elif current is None:
+                result.entries_deleted_since.append(item)
+            elif applied == "pass":
+                result.regressions.append((item, "the entry expects a pass, but the row fails"))
             else:
-                result.rows_to_expect_pass.append(item)
+                result.entries_to_delete.append((item, "the entry expects a failure, but the row now passes"))
 
         elif item.kind == "issue":
-            state = item.props.get("issue_state")
-            expectation = item.props.get("issue_expectation")
-            failing = item.props.get("issue_failing_assertions")
-            has_failing_assertions = isinstance(failing, int) and not isinstance(failing, bool) and failing > 0
-            if item.outcome == "xpassed":
-                if expectation == "fail":
+            applied = _applied(item.props, "issue_expectation")
+            direction = _issue_direction(item, applied)
+            if direction is None:
+                result.issue_errors.append(item)
+                continue
+            state = _issue_state(item)
+            if not result.is_reference:
+                # The validated state, not the recorded property: that is untrusted text.
+                by = (
+                    f"{EXPECTATIONS_FILE} expects"
+                    if applied
+                    else f"it is {state or 'in an unknown state'}, so is expected"
+                )
+                if direction == "passes":
+                    why = f"every assertion passes here, but {by} to fail"
+                else:
+                    why = f"an assertion fails here, but {by} to pass"
+                result.differences.append((item, why))
+                continue
+            current = _current(expectations.for_issue(item.info["issue"]))
+            if current is not None and current == EXPECTED_BY_STATE.get(state):
+                # As for a sheet row: otherwise an issue that called for an entry would get a
+                # second one proposed beside it, and the loader rejects a file naming it twice.
+                result.entries_to_delete.append(
+                    (
+                        item,
+                        "the entry says what the issue's state already says, so the issue's test fails until it goes",
+                    )
+                )
+            elif applied is not None and current is None:
+                result.entries_deleted_since.append(item)
+            elif direction == "passes":
+                if applied == "fail":
                     result.entries_to_delete.append(
                         (item, "the entry expects a failure, but every assertion now passes")
                     )
+                elif current == "pass":
+                    result.issues_with_newer_entries.append(item)
                 else:
                     result.issues_passing_while_open.append(item)
-            elif item.outcome == "failed" and has_failing_assertions and expectation == "pass":
-                result.entries_to_delete.append((item, "the entry expects a pass, but an assertion fails"))
-            elif item.outcome == "failed" and has_failing_assertions and state == "closed":
-                result.issues_failing_while_closed.append(item)
+            elif applied == "pass":
+                result.regressions.append((item, "the entry expects a pass, but an assertion fails"))
+            elif current == "fail":
+                result.issues_with_newer_entries.append(item)
             else:
-                result.issue_errors.append(item)
+                result.issues_failing_while_closed.append(item)
 
         else:
             result.other.append(item)
+
+    rows = [item for item in items.values() if item.kind == "gsheet" and item.service]
+    if not any(_applied(item.props, "row_expectation") for item in rows):
+        result.rows_with_entries_but_none_recorded = sum(
+            expectations.for_sheet_row(item.service, item.info["row"]) is not None for item in rows
+        )
     return result
 
 
@@ -319,6 +477,16 @@ def render(result: Triage, since: str | None) -> str:
     out.append(f"Triage of {total:,} tests on {result.target}" + (f" (Babel {since})" if since else ""))
     since = since or "TODO"
     out.append("  " + " · ".join(f"{outcome} {result.counts[outcome]:,}" for outcome in OUTCOME_SEVERITY))
+    if result.rows_with_entries_but_none_recorded:
+        out.append("")
+        for line in (
+            f"Warning: {EXPECTATIONS_FILE} has entries for {result.rows_with_entries_but_none_recorded:,} of this",
+            "run's sheet rows, but no row in the run recorded the entry it ran under (row_expectation).",
+            "Unless all of those entries were written after the run, it was made with a suite too old",
+            "to record them, and what follows misreads every row an entry decided. Rerun pytest with",
+            "this checkout and triage the new file.",
+        ):
+            out.append(f"  {line}")
     if not result.needs_attention:
         out.append("")
         out.append(f"Nothing needs attention: {result.target} is clear.")
@@ -331,7 +499,7 @@ def render(result: Triage, since: str | None) -> str:
         out.append(f"== {title}: {len(items)}")
         out.extend(f"   {line}" for line in advice)
         for item in items:
-            extra = [item.info[k] for k in ("query_id", "query_label", "category") if item.info.get(k)]
+            extra = [one_line(item.info[k]) for k in ("query_id", "query_label", "category") if item.info.get(k)]
             link = item.info.get("source_url")
             out.append(
                 f"   - {item.label}" + (f"  ({'; '.join(extra)})" if extra else "") + (f"  {link}" if link else "")
@@ -340,6 +508,27 @@ def render(result: Triage, since: str | None) -> str:
             if description:
                 out.append(f"       {description}")
 
+    if result.differences:
+        out.append("")
+        out.append(f"== Where {result.target} differs from {result.reference_target}: {len(result.differences)}")
+        for line in (
+            f"{EXPECTATIONS_FILE} is kept for {result.reference_target} and applies on every target, so",
+            f"once {result.reference_target} is clear, each of these is a way {result.target} differs from it.",
+            f"Don't add or delete entries for them: that would turn {result.reference_target} red. Report",
+            "them instead: a fix not promoted yet, an older release, or a backend discrepancy that",
+            "needs an issue or a by_issue/ test.",
+        ):
+            out.append(f"   {line}")
+        for item, why in result.differences:
+            extra = [one_line(item.info[k]) for k in ("query_id", "query_label") if item.info.get(k)]
+            link = item.info.get("source_url")
+            out.append(
+                f"   - {item.label}: {why}"
+                + (f"  ({'; '.join(extra)})" if extra else "")
+                + (f"  {link}" if link else "")
+            )
+            if item.message:
+                out.append(f"       {item.message}")
     section(
         "Sheet rows that fail but are expected to pass",
         [
@@ -353,6 +542,11 @@ def render(result: Triage, since: str | None) -> str:
         "Sheet rows that pass but are expected to fail",
         ["Add an `expect: pass` entry saying what fixed them."],
         result.rows_to_expect_pass,
+    )
+    section(
+        "Sheet rows that already have the entry they call for",
+        ["The run predates the entry. Rerun with the current tests/expectations.yaml to confirm."],
+        result.rows_with_newer_entries,
     )
     section(
         "Open issues whose assertions all pass",
@@ -371,11 +565,42 @@ def render(result: Triage, since: str | None) -> str:
         ],
         result.issues_failing_while_closed,
     )
+    section(
+        "Issues that already have the entry they call for",
+        ["The run predates the entry. Rerun with the current tests/expectations.yaml to confirm."],
+        result.issues_with_newer_entries,
+    )
+    if result.regressions:
+        out.append("")
+        out.append(
+            f"== Rows and issues that passed under an `expect: pass` entry and fail again: {len(result.regressions)}"
+        )
+        for line in (
+            "A regression: an earlier release fixed these, and this one broke them again. Find out what",
+            "changed and tell the maintainer, drafting a comment on the issue (for a row, its Source",
+            "issue) for them to post. Only then delete the entry: deleting it alone makes the failure an",
+            "expected one, an XFAIL, and nobody hears of the regression.",
+        ):
+            out.append(f"   {line}")
+        for item, why in result.regressions:
+            out.append(
+                f"   - {item.label}: {why}" + (f"  {item.info['source_url']}" if item.info.get("source_url") else "")
+            )
+            if item.message:
+                out.append(f"       {item.message}")
     if result.entries_to_delete:
         out.append("")
         out.append(f"== Entries in tests/expectations.yaml to delete: {len(result.entries_to_delete)}")
         for item, why in result.entries_to_delete:
             out.append(f"   - {item.label}: {why}")
+    section(
+        "Entries deleted since this run",
+        [
+            "The run applied an entry that the current tests/expectations.yaml no longer has, which is",
+            "what these called for. Rerun with the current file to confirm.",
+        ],
+        result.entries_deleted_since,
+    )
     section(
         "Sheet rows that failed before they ran",
         ["Usually an entry in tests/expectations.yaml that no longer matches its row; the message says."],
@@ -457,7 +682,12 @@ def main(argv=None):
         "entries for tests/expectations.yaml. See docs/release-triage.md."
     )
     parser.add_argument("--jsonl", required=True, help="The file pytest --report-jsonl wrote for the run")
-    parser.add_argument("--target", default="ci", help="The target to triage (default: ci)")
+    parser.add_argument(
+        "--target",
+        default=REFERENCE_TARGET,
+        help=f"The target to triage (default: {REFERENCE_TARGET}). On any other, "
+        f"only where it differs from {REFERENCE_TARGET} is listed",
+    )
     parser.add_argument("--targets-ini", default="tests/targets.ini", help="Path to targets.ini")
     parser.add_argument("--expectations", default="tests/expectations.yaml", help="Path to expectations.yaml")
     parser.add_argument("--baseline", default=None, help="An earlier run's JSONL, to list what changed since")
