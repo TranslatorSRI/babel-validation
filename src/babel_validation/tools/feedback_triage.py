@@ -217,9 +217,11 @@ def _login(comment: dict) -> str:
     return ((comment.get("author") or {}).get("login") or "").lower()
 
 
-# What an acknowledgement says, and what a comment with more to it says as well or instead.
+# How an acknowledgement starts, after a mention perhaps (a finding often ends with thanks), and
+# what a comment with more to it says as well or instead.
 _THANKS_RE = re.compile(
-    r"\b(?:thanks|thank you|thx|ok|okay|sounds good|great|perfect|got it|will do|noted|appreciated?)\b|\U0001f44d"
+    r"\s*(?:@[\w-]+\W+)?"
+    r"(?:(?:thanks|thank you|thx|ok|okay|sounds good|great|perfect|got it|will do|noted|appreciated?)\b|\U0001f44d)"
 )
 _MORE_THAN_THANKS_RE = re.compile(
     r"n't\b|\b(?:not|cannot|no|still|same|again|also|but|however|instead|wrong|incorrect|broken|missing|reopen|"
@@ -229,8 +231,8 @@ _MORE_THAN_THANKS_RE = re.compile(
 
 def is_acknowledgement(body: str | None) -> bool:
     """Whether a comment looks like nothing more than an acknowledgement ("thanks, let me know
-    when I can retest"): short, thanking or agreeing, with no question, link, picture, code or
-    identifier in it, and no word that a retest result or an objection would use.
+    when I can retest"): short, starting with thanks or agreement, with no question, link,
+    picture, code or identifier in it, and no word that a retest result or an objection would use.
 
     Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, while one
     it wrongly refuses only brings the report back to be read, so "thanks, no rush" is not one.
@@ -244,7 +246,7 @@ def is_acknowledgement(body: str | None) -> bool:
     # In any case, unlike report_curies(), which leaves out what only might be an identifier.
     if any(re.search(r"\d", match.group(2)) for match in _CURIE_RE.finditer(text)):
         return False
-    return bool(_THANKS_RE.search(lowered)) and not _MORE_THAN_THANKS_RE.search(lowered)
+    return bool(_THANKS_RE.match(lowered)) and not _MORE_THAN_THANKS_RE.search(lowered)
 
 
 def classify(

@@ -263,12 +263,12 @@ entry returns to `queue/waiting/` with them.
 An entry waits for one of two things, `waiting_for`:
 
 - **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
-  when I can retest". A comment is taken for one (`is_acknowledgement()`) if it is short, thanks or
-  agrees, has no question mark, link, picture, code or identifier in it, and has none of the words
-  a retest result or an objection would use ("still", "not", "but", "wrong"). It does not make the
-  report a `follow-up`, and `survey.md` lists it beside the report as "not counted". Anything else,
-  or every linked issue closing, brings the report back. A closure from before `seen_through` does
-  not: the answer, or the maintainer's `wait`, came after it.
+  when I can retest". A comment is taken for one (`is_acknowledgement()`) if it is short, starts by
+  thanking or agreeing, has no question mark, link, picture, code or identifier in it, and has none
+  of the words a retest result or an objection would use ("still", "not", "but", "wrong"). It does
+  not make the report a `follow-up`, and `survey.md` lists it beside the report as "not counted".
+  Anything else, or every linked issue closing, brings the report back. A closure from before
+  `seen_through` does not: the answer, or the maintainer's `wait`, came after it.
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.

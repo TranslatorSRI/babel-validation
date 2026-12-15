@@ -129,6 +129,7 @@ class TestWaiting:
             "ok, will retest after the next release",
             "\U0001f44d",
             "Great, I'll wait for the release.",
+            "@maintainer Thank you!",
         ],
     )
     def test_an_acknowledgement(self, body):
@@ -153,6 +154,7 @@ class TestWaiting:
             "Thanks. It doesn\u2019t work for me.",
             "Thanks, please reopen",
             "The second result is the gene.",
+            "Quick note that the second result comes from the other source. Thanks!",
         ],
         ids=[
             "empty",
@@ -171,6 +173,7 @@ class TestWaiting:
             "curly-negative",
             "reopen",
             "no-thanks-in-it",
+            "thanks-last",
         ],
     )
     def test_not_an_acknowledgement(self, body):
