@@ -133,7 +133,12 @@ A filed issue has four parts, and `$T check <draft> --target ci` is run on the d
    (which Biolink type should this be?), use the `Needed` placeholder and say what is undecided.
    Tests go in the issue body: the harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
-   maintainer has checked it.
+   maintainer has checked it. Most issues in these trackers are written by coding agents and
+   carry no such notice, because only developers and their agents read them. These are
+   different: the reply on the report links to them and they get shared in Slack, so the
+   reporter and other users read them before any maintainer has, and should know not to take
+   them as the maintainers' word. Write the notice for that reader, and add it to these issues
+   only.
 
 Follow the repository's issue form for the title and label. Leave the milestone and Project
 fields alone: that triage is the maintainer's. Say what was *not* checked. Then confirm the
