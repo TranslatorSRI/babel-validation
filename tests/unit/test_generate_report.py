@@ -358,6 +358,16 @@ class TestTrimStatus:
         assert trimmed["index"] == {"numDocs": 7, "size": "1 GB"}
         assert trimmed["biolink_version"] == "v4"
 
+    def test_biolink_version_from_nodenorm_es(self):
+        # NodeNorm ES reports it under its own key, as nodenorm-es.ci.transltr.io did in 2026-12.
+        trimmed = trim_status({"biolink_model_toolkit_version": "v4.4.3"}, "nodenorm")
+        assert trimmed["biolink_version"] == "v4.4.3"
+
+    def test_biolink_version_from_nodenorm_es_is_escaped_and_truncated(self):
+        trimmed = trim_status({"biolink_model_toolkit_version": "\x1b[2J" + "v" * 5000}, "nodenorm")
+        assert "\x1b" not in trimmed["biolink_version"]
+        assert len(trimmed["biolink_version"]) < 200
+
     def test_nodenorm_version_kept(self):
         assert trim_status({"version": "2.5.1"}, "nodenorm")["version"] == "2.5.1"
 

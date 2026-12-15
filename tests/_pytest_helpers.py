@@ -47,14 +47,37 @@ def repo_expectations() -> Expectations:
     return load_expectations(TESTS_DIR / "expectations.yaml", read_repositories(TESTS_DIR / "targets.ini"))
 
 
+def category_selected(config, category) -> bool:
+    """
+    Whether --category and --category-exclude let a Google Sheet row of this category run.
+
+    With no --category, every category runs except the excluded ones; with one or more, only
+    those run, still less the excluded ones.
+    """
+    if category in set(config.getoption("--category-exclude")):
+        return False
+    included = set(config.getoption("--category"))
+    return not included or category in included
+
+
 def expectation_problem(node) -> str | None:
     """
     Return why a test's entry in tests/expectations.yaml cannot be applied, or None if it has no
     such problem. GoogleSheetTestCases.test_rows() records it as an EXPECTATION_PROBLEM_MARK on
     the row's parameter, because a parameter can carry a mark but cannot fail by itself.
+
+    None too for a row that --category or --category-exclude leaves out, whose test skips it: a
+    run filtered to some categories should not report the entries for rows it did not ask for.
+    An unfiltered run, such as the dashboard's, still fails the row.
     """
     marker = node.get_closest_marker(EXPECTATION_PROBLEM_MARK)
-    return marker.args[0] if marker else None
+    if not marker:
+        return None
+    callspec = getattr(node, "callspec", None)
+    test_row = callspec.params.get("test_row") if callspec else None
+    if test_row is not None and not category_selected(node.config, test_row.Category):
+        return None
+    return marker.args[0]
 
 
 def deselected_by_markexpr(metafunc) -> bool:

@@ -34,11 +34,17 @@ from dataclasses import dataclass, field
 
 import yaml
 
+from ..services.service_checks import truncated_repr
 from ..sources.github.github_issues_test_cases import _NoAliasSafeLoader
 from .babel_release import babel_release_date
 
 # What messages call the file. The library is handed its entries, not its path.
 EXPECTATIONS_FILE = "tests/expectations.yaml"
+
+# The target the file is kept for (docs/release-triage.md). Its entries apply on every target,
+# so on any other one a test that does not do what its entry or source expects is a difference
+# from this target, not a reason to change the file.
+REFERENCE_TARGET = "ci"
 
 # The services a sheet row is tested against, with the name each goes by in messages.
 SHEET_SERVICES = {"nodenorm": "NodeNorm", "nameres": "NameRes"}
@@ -56,6 +62,12 @@ SHEET_ROW_MATCH_FIELDS = {
 # (it names different cells, or says what the sheet already says). tests/conftest.py fails any
 # test carrying it.
 EXPECTATION_PROBLEM_MARK = "expectation_problem"
+
+# The pytest marker GoogleSheetTestCases.test_rows() puts on a row whose entry it applied, with
+# "pass" or "fail". tests/conftest.py records it as the test's "row_expectation" property, so that
+# release_triage can tell how a run read the row's outcome: the sheet's xfail and the entry's look
+# alike, and the file may have changed since the run.
+ROW_EXPECTATION_MARK = "row_expectation"
 
 _EXPECT_VALUES = {"pass": True, "fail": False}
 _COMMON_KEYS = {"expect", "reason", "since"}
@@ -97,7 +109,8 @@ class SheetRowExpectation:
                 continue
             actual = getattr(test_row, attribute).strip()
             if actual != expected.strip():
-                return f"{column} is {actual!r}, not {expected.strip()!r}"
+                # The cell is untrusted and the message reaches public Actions logs, so shorten it.
+                return f"{column} is {truncated_repr(actual)}, not {expected.strip()!r}"
         return None
 
 
@@ -155,8 +168,9 @@ def load_expectations(path, repositories=None) -> Expectations:
     :param repositories: The "org/repo" names GitHub issue entries may name, normally the
         targets.ini Repositories list; None skips that check.
     :return: The file's entries.
-    :raises ExpectationsError: If the file cannot be read (a missing file is an error rather than
-        no entries, which would turn every override off silently) or anything in it is rejected.
+    :raises ExpectationsError: If the file cannot be read, or anything in it is rejected. A
+        missing file is an error rather than no entries, which would turn every override off
+        silently, and so is one with neither top-level key, such as an empty one.
     """
     try:
         with open(path, encoding="utf-8") as f:
@@ -228,6 +242,15 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
         return value
 
     data = mapping(data, "the file", {"google_sheet", "github_issues"})
+    # A missing file is refused by load_expectations() because no entries would turn every
+    # override off silently, and an emptied one, or one holding only comments, would do the
+    # same. A file that really has no entries says so with a key: `github_issues: []`.
+    if not data:
+        fail(
+            "the file",
+            "has no 'google_sheet' or 'github_issues' key, as if emptied by mistake; "
+            "a file with no entries says so with `github_issues: []`",
+        )
 
     sheet_rows = {}
     services = mapping(data.get("google_sheet"), "google_sheet", set(SHEET_SERVICES))

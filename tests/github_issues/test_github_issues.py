@@ -48,15 +48,12 @@ def test_github_issue(
     # body is parsed, so that an issue whose assertions are rejected has it too.
     record_property("issue_state", "open" if is_open else "closed")
 
-    tests = github_issues_test_cases.get_test_issues_from_issue(github_issue)
-    if not tests:
-        pytest.skip(f"No tests found in issue {github_issue_id}")
-        return
-
     # An open issue is expected to fail and a closed one to pass, unless tests/expectations.yaml
     # says otherwise: an open issue whose assertions pass but which is being kept open until the
     # rest of it is checked, or a closed one whose fix is not in the release being served yet.
     # The library's IssueReport.closeable and .reopened still go by the issue's state alone.
+    # The entry is checked before the body is parsed, so that an issue with no tests left cannot
+    # hide one that is redundant or stale.
     expected_to_pass = not is_open
     described = github_issue.state
     entry = expectations.for_issue(github_issue_id)
@@ -71,6 +68,19 @@ def test_github_issue(
             )
         expected_to_pass = entry.expect_pass
         described = f"{github_issue.state}, expected to {expect} by {EXPECTATIONS_FILE}"
+
+    tests = github_issues_test_cases.get_test_issues_from_issue(github_issue)
+    if not tests:
+        # The search matched a keyword, but the body carries no assertion. An entry for it
+        # applies to nothing now, and would apply again unreviewed if assertions came back.
+        if entry is not None:
+            pytest.fail(
+                f"{EXPECTATIONS_FILE} has an entry for issue {github_issue_id}, which carries no BabelTest "
+                f"assertions: delete the entry.",
+                pytrace=False,
+            )
+        pytest.skip(f"No tests found in issue {github_issue_id}")
+        return
 
     # Unknown assertion types must fail hard, not XFAIL, and before anything is run.
     unknown = [repr(t.assertion) for t in tests if not t.is_known]
@@ -163,7 +173,7 @@ def test_github_issue(
         raise report.error
 
 
-def test_issue_expectations_name_collected_issues(expectations, all_test_issue_ids, selected_github_issues):
+def test_issue_expectations_name_collected_issues(request, expectations, selected_github_issues):
     """
     Every GitHub issue entry in tests/expectations.yaml has to name an issue this run tested.
 
@@ -173,6 +183,9 @@ def test_issue_expectations_name_collected_issues(expectations, all_test_issue_i
     """
     if selected_github_issues:
         pytest.skip("--issue limits the run to some issues, so the others' entries cannot be checked")
+    # Requested only now: the fixture searches every repository, which a run limited by
+    # --issue does not otherwise do, and fails on a token the search refuses.
+    all_test_issue_ids = request.getfixturevalue("all_test_issue_ids")
     collected = {issue_id.lower() for issue_id in all_test_issue_ids}
     unmatched = [entry.issue for entry in expectations.issues() if entry.issue.lower() not in collected]
     assert not unmatched, (
