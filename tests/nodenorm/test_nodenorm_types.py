@@ -20,6 +20,8 @@
 import pytest
 import requests
 
+from babel_validation.services.service_checks import truncated_repr
+
 
 @pytest.fixture
 def nodenorm_url(target_info):
@@ -33,9 +35,12 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
     Every mismatch across every CURIE is collected and reported in a single assertion, so that one
     bad clique doesn't hide the others. `allowed_individual_types` is called with the types actually
     returned for the clique and should return the set of types each equivalent identifier may have.
+    Everything NodeNorm returned goes into the message through truncated_repr(), because it is
+    untrusted text.
     """
+    url = nodenorm_url + "get_normalized_nodes"
     response = requests.post(
-        nodenorm_url + "get_normalized_nodes",
+        url,
         json={
             "curies": list(expected.keys()),
             "conflate": conflate,
@@ -43,8 +48,9 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
             "individual_types": True,
         },
     )
-    response.raise_for_status()
+    assert response.ok, f"POST {url} returned HTTP {response.status_code}: {truncated_repr(response.text)}"
     results = response.json()
+    assert isinstance(results, dict), f"{url} did not return a JSON object: {truncated_repr(results)}"
 
     errors = []
     for curie, expected_types in expected.items():
@@ -61,17 +67,17 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
             errors.append(
                 f"{curie}: Biolink types differ ({'reordered only' if reordered else 'membership differs'})\n"
                 f"  expected: {expected_types}\n"
-                f"  actual:   {actual_types}\n"
+                f"  actual:   {truncated_repr(actual_types)}\n"
                 f"  missing from actual: {missing}\n"
-                f"  unexpected in actual: {extra}"
+                f"  unexpected in actual: {truncated_repr(extra)}"
             )
 
         allowed = allowed_individual_types(actual_types)
         for eq in result["equivalent_identifiers"]:
             if eq["type"] not in allowed:
                 errors.append(
-                    f"{curie}: equivalent identifier {eq['identifier']} has type {eq['type']}, "
-                    f"expected one of {sorted(allowed)}"
+                    f"{curie}: equivalent identifier {truncated_repr(eq['identifier'])} has type "
+                    f"{truncated_repr(eq['type'])}, expected one of {truncated_repr(sorted(allowed))}"
                 )
 
     assert not errors, f"{len(errors)} difference(s) found:\n\n" + "\n\n".join(errors)
