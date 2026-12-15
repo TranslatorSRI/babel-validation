@@ -33,7 +33,8 @@ When writing new tests:
   version without the bug, as `nameres_version_if_known()` in
   `tests/nameres/test_nameres_api.py` does, so the test still checks what it checks
   everywhere else. The Elasticsearch-backed NameRes reports no `nameres_version`, so check the
-  backend first.
+  backend first (biothings/NameResolutionAPI#24 asks it to report `version`, `nameres_version`
+  and `backend`, as the Solr NameRes does from v1.8.0).
 - **Give a test at most one xfail mark, however many known bugs it has.** pytest settles which
   xfail applies before the test runs, so a mark added during the test (`request.applymarker`,
   for one backend only, say) is silently ignored if the test already has an xfail decorator,
