@@ -53,7 +53,10 @@ uv run python -m babel_validation.tools.release_triage \
 
 It sorts every test that failed, errored or unexpectedly passed into the sections below and
 ends with proposed entries for `tests/expectations.yaml`, each with `reason: TODO`. It exits 0
-when the target is clear. Its output can contain sheet content and issue text, so treat it as
+when the target is clear. Each test records the entry its run applied (`row_expectation`,
+`issue_expectation`), and the triage compares that with the current file, so triaging a run
+again after editing the file does not propose what you have already added or deleted. A run
+made by a suite too old to record `row_expectation` gets a warning at the top: rerun it. Its output can contain sheet content and issue text, so treat it as
 you would the test log: it is escaped and has no blocklist details, but it is not something to
 paste into a public issue wholesale.
 
@@ -61,9 +64,13 @@ paste into a public issue wholesale.
 | --- | --- | --- |
 | Sheet rows that fail but are expected to pass | The sheet says `y`; the row fails on `ci`. | Find out why (step 3), then add an `expect: fail` entry with that reason. |
 | Sheet rows that pass but are expected to fail | The sheet says not-`y`; the row passes on `ci`. | Add an `expect: pass` entry saying what fixed it. |
+| Sheet rows that already have the entry they call for | The run used an older `tests/expectations.yaml` than the current one, as the dashboard's `raw-jsonl` does. | Nothing, once a rerun with the current file confirms it. |
 | Open issues whose assertions all pass | The issue looks closeable. | Add an `expect: pass` entry. **Do not close the issue.** The `expect: pass` issue entries are the list of issues waiting to be verified and closed. |
 | Closed issues with a failing assertion | Either the fix was merged after this Babel release was built, or the bug is back. | Compare the fixing PR's merge date with the release date. Not built yet: an `expect: fail` entry naming the PR. Back: tell the maintainer; reopening is their decision. |
-| Entries in tests/expectations.yaml to delete | An entry's override no longer holds: the row or issue now does what its own source says. | Delete the entry. (For a held-open issue that fails again, that means it is no longer closeable.) |
+| Issues that already have the entry they call for | As for sheet rows: the run used an older `tests/expectations.yaml`. | Nothing, once a rerun with the current file confirms it. |
+| Rows and issues that passed under an `expect: pass` entry and fail again | A regression: an earlier release fixed them and this one broke them. | Find out what changed and tell the maintainer, with a drafted comment for the issue (for a row, its Source issue). Then delete the entry. Deleting it alone turns the failure into an expected XFAIL, and nobody hears of the regression. |
+| Entries in tests/expectations.yaml to delete | An `expect: fail` entry's override no longer holds: the row or issue now passes, as its own source says it should. Or the entry says what the sheet or the issue's state already says, which fails the test. | Delete the entry. |
+| Entries deleted since this run | The run applied an entry that the current file no longer has, which is what the outcome called for. | Nothing, once a rerun with the current file confirms it. |
 | Sheet rows that failed before they ran | Usually an entry that no longer matches its row, because rows were inserted or deleted above it. | Find the row's new number from the query in the entry, and fix `row:`. |
 | Issue tests that failed without reaching a failing assertion | An assertion the issue body gets wrong, an entry that repeats the issue's state, or an outage. | Fix the entry; for an issue body, ask before editing it. |
 | Other tests | Hand-written tests. | Read each one (step 4). |
@@ -138,7 +145,8 @@ strict XPASS there, which is the signal that the two differ.
 A test under "Other tests" needs reading. Which of three things it is decides the change:
 
 - **The data legitimately changed** (a clique gained a description, two concepts stopped being
-  conflated): update what the test pins, and say in a comment what it replaced and why. Check
+  conflated): update what the test pins. Say in a comment why it pins what it does now (a
+  value the obvious choice lacks, say), and in the commit message what it replaced. Check
   the replacement on both NodeNorm backends.
 - **A bug in a service**: a strict xfail with a narrow `raises=` and the issue's URL, on the
   targets that have the bug (`tests/AGENTS.md` has the pattern). No issue yet means drafting one
@@ -177,18 +185,25 @@ includes, and yet still fails, is a finding: the fix did not work.
 
 ### 7. Read the other targets
 
-With `ci` clear, the same triage on another target's file lists exactly where that target
-differs from `ci`. Those are not things to add entries for. They are what to report: a fix that
-has not been promoted, a NodeNorm Redis or NameRes ES discrepancy that needs an issue or a
-`by_issue/` test.
+With `ci` clear, the same triage on another target's file (`--target dev`) lists exactly where
+that target differs from `ci`, in a single section, "Where dev differs from ci". It proposes no
+entries and lists none to delete on any target but `ci`: entries apply on every target, so
+an `expect: fail` entry for an ES bug fails as a strict XPASS on `dev`, and deleting it would turn
+`ci` red. These are what to report instead: a fix that has not been promoted, a NodeNorm Redis or
+NameRes ES discrepancy that needs an issue or a `by_issue/` test.
 
 ## When this goes wrong
 
 - **Many "failed before they ran" rows at once**: someone inserted or deleted rows in the sheet.
-  Each message names the entry and what the row now holds.
+  Each message names the entry and what the row now holds. Every entry below the change is off
+  by the same amount, so work out which rows went or came and shift the entries by that, then
+  let the run confirm each one. Don't move an entry to the first row its query matches: some
+  rows repeat a neighbour's Query ID and Preferred ID, and an entry that carries only one of
+  them matches both. Fix it on the branch the other open branches are stacked on, and merge
+  that into them: the sheet is live, so every branch with the file fails until it has the fix.
 - **`tests/test_environment/test_env.py::test_sheet_expectations_name_rows_with_tests` fails**:
-  an entry names a row that has no test at all (past the end of the sheet, or a row the service
-  does not test).
+  an entry names a row that has no test at all: a blank row, or one past the end of the sheet.
+  Every other row gets a test in both services.
 - **`test_issue_expectations_name_collected_issues` fails**: an entry names an issue the search
   no longer finds, for example because its BabelTests were removed from the body.
 - **The triage command exits 2**: the JSONL has no results for that target; check `--target`.

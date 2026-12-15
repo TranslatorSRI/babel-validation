@@ -106,10 +106,17 @@ def test_issue_ids_match_whatever_their_case():
     assert expectations.for_issue("NCATSTranslator/Babel#901") is None
 
 
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "{}\n"])
+def test_an_empty_file_is_rejected(text):
+    # As a missing file is: either would turn every override off with nothing to say so.
+    with pytest.raises(ExpectationsError, match="has no 'google_sheet' or 'github_issues' key"):
+        parse_expectations(text, REPOSITORIES)
+
+
 @pytest.mark.parametrize(
-    "text", ["", "# only a comment\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
+    "text", ["github_issues: []\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
 )
-def test_an_empty_file_or_section_holds_no_entries(text):
+def test_an_empty_section_holds_no_entries(text):
     expectations = parse_expectations(text, REPOSITORIES)
     assert expectations.sheet_rows("nodenorm") == []
     assert expectations.sheet_rows("nameres") == []
@@ -264,6 +271,13 @@ def row(**cells):
 def test_an_entry_is_checked_against_its_row(entry, cells, mismatch):
     expectation = parse_expectations(sheet_entry(**entry), REPOSITORIES).for_sheet_row("nodenorm", 318)
     assert expectation.mismatch(row(**cells)) == mismatch
+
+
+def test_a_mismatch_truncates_the_sheet_cell():
+    expectation = parse_expectations(sheet_entry(), REPOSITORIES).for_sheet_row("nodenorm", 318)
+    message = expectation.mismatch(row(**{"Query ID": "X" * 50_000}))
+    assert message.startswith("Query ID is 'XXX")
+    assert len(message) < 1000
 
 
 # --- the checked-in file --------------------------------------------------------------------
