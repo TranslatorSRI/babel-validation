@@ -4,15 +4,17 @@
 # is correct. These tests are intended to cover whether all the Biolink types are correct, for both normal entries
 # and conflated entries.
 #
-# The expected values below are the baseline as of NodeNorm on `exp` (2026-07-24). They differ from
-# dev/prod/test/ci, which still return the previous baseline; see the PR discussion for whether these
-# changes should be accepted or fixed in NodeNorm. The three differences are:
-#   1. `biolink:OntologyClass` is now included for cliques that previously lacked it (MESH:D014867,
-#      NCIT:C34373), inserted after the second-most-specific type.
+# The expected values below are what every target returned for Babel 2026jul22 with Biolink Model
+# v4.4.3 (checked 2026-12-15). They first appeared on `exp` in 2026-07. Three things differ from what
+# NodeNorm returned before:
+#   1. `biolink:OntologyClass` is included for cliques that previously lacked it (MESH:D014867,
+#      NCIT:C34373), inserted after the second-most-specific type. UNII:K16AIQ8CTM still lacks it
+#      unless DrugChemical conflation appends it.
 #   2. `biolink:GeneOrGeneProductOrGeneFamily` is a new type on gene cliques, after
 #      `biolink:GeneOrGeneProduct`.
 #   3. Because of (1), `biolink:OntologyClass` now appears in the main clique's types for
 #      MESH:D014867 rather than being appended by DrugChemical conflation, so its position moves.
+# The order is asserted as well as the membership; check_biolink_types() says which of the two differs.
 #
 
 import pytest
