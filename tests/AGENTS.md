@@ -44,6 +44,13 @@ When writing new tests:
   on an ES deployment that is simply one release behind. A target whose `/status` fails or
   reports no well-formed `babel_version` *fails* rather than skips: skipping would turn a
   broken `/status` into a green run that tested nothing.
+- **A test of a node's Biolink ancestor types gates on the Biolink Model, not the Babel
+  release.** Babel gives each clique one type; NodeNorm adds its ancestors at query time from
+  the Biolink Model the deployment loads, so a Biolink upgrade changes the `type` list with
+  Babel's data untouched. Call `require_biolink_model(target_info, "4.4.0")`, as
+  `tests/nodenorm/test_nodenorm_types.py` does. To tell which of the two moved, ask the
+  Elasticsearch NodeNorm for an older index with `babel_version` in the request: it serves
+  every release it holds through one Biolink Model.
 - **Don't pin clique sizes or identifier counts in a regression test.** Assert the property the
   bug broke (no duplicates, no HTTP 500, not null) instead. `test_issue_11` once asserted the 17/32
   identifiers from its issue, which were one Babel release's cliques, and failed on every target
