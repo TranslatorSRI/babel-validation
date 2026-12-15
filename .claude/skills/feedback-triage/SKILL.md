@@ -23,6 +23,8 @@ to hold in mind while doing so.
   maintainer has said, for that entry, to post it.
 - **Never run `wait`** unless the maintainer has said to, for that report. It marks every
   comment on a report read, so nobody answers them: that is the maintainer's call, like posting.
+- **Never file or comment in another project's tracker** (the Biolink Model's or an
+  ontology's, for example). Put the draft in the entry for the maintainer to send.
 - **Never close an issue anywhere**, and never edit an issue somebody else wrote.
 - **Nothing from a report goes into a public repository** except a link to it and your own
   restatement of the problem from what the services return. No reporter's name, quotation,
@@ -57,8 +59,9 @@ to hold in mind while doing so.
    somebody for more. If a follow-up needs no answer at all, say so in the entry (verdict
    `needs-you`) and leave the `wait` to the maintainer. Put every assumption, every
    thing you did not verify and every guess that went the other way under `check`. Log each
-   follow-up besides the reply (a pull request, an upstream comment, an issue edited) under
-   `actions` when you take it, with its date and link, and keep `next` saying what is left.
+   follow-up besides the reply (a pull request, an issue edited, a comment the maintainer
+   posted on another tracker) under `actions` when it happens, with its date and link, and keep
+   `next` saying what is left.
 5. Tell the maintainer, for each report: the verdict in a sentence, each issue you filed with
    its link, and what you want them to look at. List every issue you filed; they are public
    and nobody reviewed them.
