@@ -243,6 +243,12 @@ def _current(entry) -> str | None:
     return None if entry is None else ("pass" if entry.expect_pass else "fail")
 
 
+def _issue_state(item: Item) -> str | None:
+    """The issue's state as the run recorded it, "open" or "closed", or None for anything else."""
+    state = item.props.get("issue_state")
+    return state if state in ("open", "closed") else None
+
+
 def _issue_direction(item: Item, applied: str | None) -> str | None:
     """
     "passes" for an issue test whose assertions all passed against expectations, "fails" for
@@ -260,7 +266,7 @@ def _issue_direction(item: Item, applied: str | None) -> str | None:
             return "fails"
         # Not one with an `expect: fail` entry: its failing assertions xfail, so a failure is an
         # outage or a broken assertion after them, and it already has its entry.
-        if applied != "fail" and item.props.get("issue_state") == "closed":
+        if applied != "fail" and _issue_state(item) == "closed":
             return "fails"
     return None
 
@@ -335,11 +341,13 @@ def triage(items: dict, target: str, expectations: Expectations, reference_targe
             if direction is None:
                 result.issue_errors.append(item)
                 continue
+            state = _issue_state(item)
             if not result.is_reference:
+                # The validated state, not the recorded property: that is untrusted text.
                 by = (
                     f"{EXPECTATIONS_FILE} expects"
                     if applied
-                    else f"it is {item.props.get('issue_state')}, so is expected"
+                    else f"it is {state or 'in an unknown state'}, so is expected"
                 )
                 if direction == "passes":
                     why = f"every assertion passes here, but {by} to fail"

@@ -213,6 +213,17 @@ google_sheet:
     assert "Proposed entries" not in render(result, "2026jul22")
 
 
+def test_an_unrecognised_issue_state_is_not_printed():
+    result = run(
+        [issue("NCATSTranslator/Babel#900", "failed", XPASS, target="dev", issue_state="\x1b[31mopen")],
+        target="dev",
+    )
+    assert [why for _, why in result.differences] == [
+        "every assertion passes here, but it is in an unknown state, so is expected to fail"
+    ]
+    assert "\x1b" not in render(result, "2026jul22")
+
+
 def test_a_row_that_did_what_its_applied_entry_expects_is_a_broken_record():
     # Under an `expect: pass` entry a row has no xfail, so it cannot XPASS; a record that says it
     # did is not one to propose or delete an entry from.
