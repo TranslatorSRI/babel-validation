@@ -120,6 +120,9 @@ _OBO_PURL_RE = re.compile(r"obo/([A-Za-z]{2,12})_(\d{1,12})")
 _TEST_CURIE_RE = re.compile(r"[A-Za-z][\w.]{0,30}:\S{1,100}")
 
 # The last thing in every issue the tool files. `file-issue` adds it, so that it cannot be left out.
+# Written for a reporter or a reader in Slack rather than a developer: unlike most agent-written
+# issues, these are linked from the reply on the report, so users read them before a maintainer
+# has checked them (docs/feedback-triage.md).
 AGENT_NOTICE = (
     "*Filed by {agent} from the report linked above, without human review. "
     "Delete this notice once a maintainer has checked the issue.*"
