@@ -1217,8 +1217,16 @@ def lock(triage_dir: Path) -> FileLock:
     return FileLock(str(Path(triage_dir) / ".git" / "babel-triage.lock"), timeout=300)
 
 
+# What the tool writes from the entries and from GitHub. Every command that changes the queue
+# rewrites README.md, so two clones nearly always both change it, even for different reports.
+GENERATED = ("README.md", "survey.json", "survey.md")
+
+
 def pull(triage_dir: Path) -> None:
     """Rebase this clone's unpushed commits onto the remote.
+
+    A GENERATED file that both sides changed takes the remote's copy and is never a conflict:
+    nobody needs to merge it, and commit_and_push() rebuilds the index from the merged entries.
 
     A rebase that stops on a conflict is aborted before raising, never left in progress. Sessions
     may not run git here, so a clone left mid-rebase could not be repaired by the session that
@@ -1228,6 +1236,13 @@ def pull(triage_dir: Path) -> None:
     branch = _run(["git", "symbolic-ref", "--short", "HEAD"], cwd=triage_dir).strip()
     if not _run(["git", "ls-remote", "--heads", "origin", branch], cwd=triage_dir).strip():
         return
+    # A merge driver that does nothing leaves the side rebased onto, which is the remote's.
+    _run(["git", "config", "merge.generated.driver", "true"], cwd=triage_dir)
+    attributes = Path(
+        _run(["git", "rev-parse", "--path-format=absolute", "--git-path", "info/attributes"], cwd=triage_dir).strip()
+    )
+    attributes.parent.mkdir(exist_ok=True)
+    attributes.write_text("".join(f"/{name} merge=generated\n" for name in GENERATED))
     try:
         _run(["git", "pull", "--quiet", "--rebase", "--autostash", "origin", branch], cwd=triage_dir)
     except RuntimeError:
@@ -1248,29 +1263,40 @@ def pull(triage_dir: Path) -> None:
         ) from None
 
 
+def _commit(triage_dir: Path, message: str) -> bool:
+    """Commit everything in the triage clone, and say whether there was anything to commit."""
+    _run(["git", "add", "-A", "."], cwd=triage_dir)
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=triage_dir).returncode == 0:
+        return False
+    try:
+        _run(["git", "commit", "--quiet", "-m", message], cwd=triage_dir)
+    except RuntimeError as e:
+        # Usually a signing agent that is locked or did not answer. The files are written and
+        # staged, so nothing is lost; signing is never bypassed to get past it.
+        raise RuntimeError(f"{e}. Nothing was lost: the files are written. Run 'sync' again.") from None
+    return True
+
+
 def commit_and_push(triage_dir: Path, message: str) -> str:
     """Commit everything in the triage clone and push it. Returns a line saying what happened.
 
     The push is confirmed against the remote, because a push from a flaky connection can fail
     without saying so, and a claim nobody else can see is not a claim.
     """
-    _run(["git", "add", "-A", "."], cwd=triage_dir)
-    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=triage_dir).returncode == 0:
-        committed = "nothing to commit"
-    else:
-        try:
-            _run(["git", "commit", "--quiet", "-m", message], cwd=triage_dir)
-        except RuntimeError as e:
-            # Usually a signing agent that is locked or did not answer. The files are written and
-            # staged, so nothing is lost; signing is never bypassed to get past it.
-            raise RuntimeError(f"{e}. Nothing was lost: the files are written. Run 'sync' again.") from None
-        committed = "committed"
+    committed = "committed" if _commit(triage_dir, message) else "nothing to commit"
     if not _run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=triage_dir).strip():
         return committed
     branch = _run(["git", "symbolic-ref", "--short", "HEAD"], cwd=triage_dir).strip()
-    pull(triage_dir)
-    head = _run(["git", "rev-parse", "HEAD"], cwd=triage_dir).strip()
-    for _attempt in range(2):
+    for _attempt in range(3):
+        # Pulled before every attempt: a push usually fails because another computer pushed since
+        # the last pull, and then repeating the push alone can only fail again.
+        before = _run(["git", "rev-parse", "HEAD"], cwd=triage_dir).strip()
+        pull(triage_dir)
+        if _run(["git", "rev-parse", "HEAD"], cwd=triage_dir).strip() != before:
+            config = parse_config((Path(triage_dir) / "config.yaml").read_text(encoding="utf8"))
+            rebuild_index(Path(triage_dir), config)
+            _commit(triage_dir, "Rebuild the index after merging another clone's changes")
+        head = _run(["git", "rev-parse", "HEAD"], cwd=triage_dir).strip()
         try:
             _run(["git", "push", "--quiet", "-u", "origin", branch], cwd=triage_dir)
         except RuntimeError:
@@ -2009,7 +2035,10 @@ def main(argv=None):
                         f"Earlier work on #{r['number']} is restored into queue/{r['number']}.yaml and its reply: "
                         "start from it, and check it before trusting it."
                     )
-            for mate, mate_holder in elsewhere:
+            # Asked again: the push may have pulled in a claim made on another computer meanwhile.
+            holders = {mate["number"]: holder for mate, holder in group_mates(rows, row, triage_dir)}
+            for mate, _ in elsewhere:
+                mate_holder = holders[mate["number"]]
                 unclaimed = "answered and waiting" if needs_nothing(mate, triage_dir) else "unclaimed"
                 who = f"claimed by {mate_holder}" if mate_holder else unclaimed
                 print(f"Same group, {who}: #{mate['number']} {mate['title']!r}. Check it before filing anything.")

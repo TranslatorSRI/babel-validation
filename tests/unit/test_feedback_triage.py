@@ -826,6 +826,36 @@ class TestTriageClone:
         with pytest.raises(RuntimeError, match=r"queue/7\.yaml"):
             feedback_triage.pull(other)
 
+    def test_two_clones_claiming_different_reports_both_succeed(self, clone, tmp_path, monkeypatch, capsys):
+        # Every claim rewrites README.md, so the second clone's pull meets a change to a file it
+        # changed too. Here the first claim arrives after the second clone's last pull, so its
+        # first push is refused as well.
+        rows = [
+            {"number": n, "title": f"Report {n}", "url": "u", "state": "unanswered", "refs": [], "agent_triaged": False}
+            | {"group": 7, "group_shares": ["EXAMPLE:1"]}
+            for n in (7, 8)
+        ]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        real_pull, pulls = feedback_triage.pull, []
+
+        def pull(triage_dir):
+            real_pull(triage_dir)
+            if triage_dir == other:
+                pulls.append(triage_dir)
+                if len(pulls) == 2:  # the pull before the push; the first is the command's own
+                    assert feedback_triage.main(["--dir", str(clone), "claim", "7", "--owner", "one@laptop"]) == 0
+
+        monkeypatch.setattr(feedback_triage, "pull", pull)
+        assert feedback_triage.main(["--dir", str(other), "claim", "8", "--owner", "two@desktop"]) == 0
+        assert len(pulls) == 3
+        assert "Same group, claimed by one@laptop: #7" in capsys.readouterr().out
+        head = subprocess.run(["git", "-C", str(other), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+        assert self.remote_head(clone) == head.strip()
+        index = (other / "README.md").read_text()
+        assert "one@laptop" in index and "two@desktop" in index
+
     def test_a_pull_that_fails_without_a_rebase_keeps_its_own_message(self, clone):
         feedback_triage.commit_and_push(clone, "First")
         subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)
