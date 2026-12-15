@@ -217,6 +217,13 @@ def _login(comment: dict) -> str:
     return ((comment.get("author") or {}).get("login") or "").lower()
 
 
+def _by_agent(comment: dict, agent_markers: list[str]) -> bool:
+    """Whether a triage agent wrote the comment, whoever's account posted it: then it is never an
+    answer, to classify() or to posted_answer()."""
+    body = (comment.get("body") or "").lower()
+    return any(marker.lower() in body for marker in agent_markers)
+
+
 # How an acknowledgement starts, after a mention perhaps (a finding often ends with thanks), and
 # what a comment with more to it says as well or instead.
 _THANKS_RE = re.compile(
@@ -287,13 +294,7 @@ def classify(
     comments = sorted(issue.get("comments") or [], key=lambda c: c.get("createdAt") or "")
     text = "\n".join([issue.get("body") or "", *[c.get("body") or "" for c in comments]])
     refs = component_refs(text, components)
-    markers = [marker.lower() for marker in agent_markers]
-
-    def by_agent(comment):
-        body = (comment.get("body") or "").lower()
-        return any(marker in body for marker in markers)
-
-    mine = [c for c in comments if _login(c) == me.lower() and not by_agent(c)]
+    mine = [c for c in comments if _login(c) == me.lower() and not _by_agent(c, agent_markers)]
     last_mine = mine[-1]["createdAt"] if mine else None
     since = max(last_mine, seen_through) if last_mine and seen_through else last_mine
     others_since = [c for c in comments if since and c["createdAt"] > since and _login(c) != me.lower()]
@@ -319,7 +320,7 @@ def classify(
     return {
         "state": state,
         "refs": refs,
-        "agent_triaged": any(by_agent(c) for c in comments),
+        "agent_triaged": any(_by_agent(c, agent_markers) for c in comments),
         "others_since_me": len(others_since),
         "acknowledgements": len(acknowledgements),
         "last_answered": last_mine,
@@ -710,7 +711,7 @@ def _check_issues(entry: dict, where: str) -> dict:
     return entry
 
 
-def entry_status(entry: dict, issue: dict | None, me: str) -> str:
+def entry_status(entry: dict, issue: dict | None, me: str, agent_markers: list[str]) -> str:
     """Where an entry stands against the report as it is now.
 
     - ``gone``: the report is closed or no longer in scope.
@@ -724,18 +725,20 @@ def entry_status(entry: dict, issue: dict | None, me: str) -> str:
         return "gone"
     if entry["state"] == "claimed":
         return "claimed"
-    if posted_answer(entry, issue, me):
+    if posted_answer(entry, issue, me, agent_markers):
         return "posted"
     return "stale" if issue["updatedAt"] > entry["seen"] else "drafted"
 
 
-def posted_answer(entry: dict, issue: dict, me: str) -> dict | None:
+def posted_answer(entry: dict, issue: dict, me: str, agent_markers: list[str]) -> dict | None:
     """*me*'s last comment on the report since *entry* was drafted: the answer it proposed, as
-    posted (perhaps edited). None if there is none."""
+    posted (perhaps edited). None if there is none, or only a triage agent's from *me*'s account."""
     mine = [
         c
         for c in issue.get("comments") or []
-        if _login(c) == me.lower() and c["createdAt"] > entry.get("seen", entry.get("claimed_at", ""))
+        if _login(c) == me.lower()
+        and not _by_agent(c, agent_markers)
+        and c["createdAt"] > entry.get("seen", entry.get("claimed_at", ""))
     ]
     return max(mine, key=lambda c: c["createdAt"]) if mine else None
 
@@ -748,7 +751,13 @@ WAITING = "queue/waiting"
 
 
 def default_waiting_for(entry: dict, refs: list[str]) -> str:
-    """'fix' if the entry or the report links a component issue, else 'detail'."""
+    """'fix' if the entry or the report links a component issue, else 'detail'.
+
+    Always 'detail' for a ``fixed`` verdict: its reply asks the reporter to confirm, and their
+    "thanks, works now" must bring the report back to be closed, not pass for an acknowledgement.
+    """
+    if entry.get("verdict") == "fixed":
+        return "detail"
     return "fix" if entry.get("babel_issues") or refs else "detail"
 
 
@@ -1450,18 +1459,18 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
     }
     linked = fetch_linked(sorted({ref for refs in refs_of.values() for ref in refs}), config["upstream"])
 
-    messages, pairs = [], []
+    messages, pairs, markers = [], [], config["agent_markers"]
     for folder, what in (("queue", "entry"), (RELEASED, "released entry")):
         for entry in read_queue(triage_dir, folder):
             report = by_number.get(entry["feedback"])
             if folder == RELEASED:
                 # Answered, it waits like any other, even if it was released before it was drafted
                 # (state 'claimed'): left here, `next` would hand it out before any new report.
-                status = "posted" if report and posted_answer(entry, report, me) else "released"
+                status = "posted" if report and posted_answer(entry, report, me, markers) else "released"
             else:
-                status = entry_status(entry, report, me)
+                status = entry_status(entry, report, me, markers)
             if status == "posted":
-                answer = posted_answer(entry, report, me)
+                answer = posted_answer(entry, report, me, markers)
                 to_waiting(
                     triage_dir,
                     triage_dir / folder / f"{entry['feedback']}.yaml",
@@ -1751,7 +1760,7 @@ def main(argv=None):
         dest="waiting_for",
         choices=WAITING_FOR,
         help="What it waits for: a component issue's fix, or more detail from someone on the report "
-        "(default: as before, else 'fix' if it links a component issue)",
+        "(default: as before, else 'detail' for a 'fixed' verdict, else 'fix' if it links a component issue)",
     )
     sync_parser = commands.add_parser("sync", help="Check every entry, rebuild the index, commit and push")
     sync_parser.add_argument("-m", "--message", default="Update the queue")

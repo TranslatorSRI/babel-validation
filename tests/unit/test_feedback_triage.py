@@ -545,15 +545,15 @@ class TestEntries:
 
     def test_status_follows_the_upstream_issue(self):
         entry = self.drafted()
-        assert entry_status(entry, issue(), ME) == "drafted"
-        assert entry_status(entry, issue(updated="2026-01-06T00:00:00Z"), ME) == "stale"
+        assert entry_status(entry, issue(), ME, []) == "drafted"
+        assert entry_status(entry, issue(updated="2026-01-06T00:00:00Z"), ME, []) == "stale"
         posted = issue(updated="2026-01-06T00:00:00Z", comments=[comment(ME, "2026-01-06T00:00:00Z")])
-        assert entry_status(entry, posted, ME) == "posted"
-        assert entry_status(entry, None, ME) == "gone"
+        assert entry_status(entry, posted, ME, []) == "posted"
+        assert entry_status(entry, None, ME, []) == "gone"
 
     def test_my_comment_from_before_the_draft_does_not_count_as_posting_it(self):
         earlier = issue(comments=[comment(ME, "2026-01-02T00:00:00Z")])
-        assert entry_status(self.drafted(), earlier, ME) == "drafted"
+        assert entry_status(self.drafted(), earlier, ME, []) == "drafted"
 
     def test_index_lists_each_entry_and_escapes_what_the_reporter_wrote(self):
         entry = self.drafted(
@@ -1345,6 +1345,53 @@ class TestFileIssue(TestTriageClone):
         assert messages == ["#7: reply posted, released entry moved to queue/waiting/"]
         assert [entry["feedback"] for entry in feedback_triage.read_released(clone)] == [8]
         assert [entry["feedback"] for entry in feedback_triage.read_waiting(clone)] == [7]
+
+    @pytest.mark.parametrize("folder", ["queue", "queue/released"])
+    def test_a_triage_agents_comment_from_my_account_does_not_post_the_reply(self, clone, monkeypatch, folder):
+        # Taken for the answer, it would move the entry out of review with its reply never posted.
+        (clone / "config.yaml").write_text(self.CONFIG + "agent_markers: [made by a robot]\n")
+        config = parse_config((clone / "config.yaml").read_text())
+        path = TestWaiting().write(clone, TestEntries().drafted(), folder)
+        path.with_name("7.reply.md").write_text("The drafted reply.\n")
+        agent = comment(ME, "2026-01-06T00:00:00Z", "NOTE: Made by a robot")
+        comments = [agent]
+        monkeypatch.setattr(
+            feedback_triage,
+            "fetch_reports",
+            lambda config: [issue(7, comments=comments, updated="2026-01-06T00:00:00Z")],
+        )
+        monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {})
+        feedback_triage.survey(clone, config)
+        assert path.is_file() and not (clone / "queue" / "waiting").exists()
+        # The maintainer's own comment is still the answer, with the agent's after it or not.
+        answer = comment(ME, "2026-01-05T12:00:00Z", "Tracked.")
+        comments.insert(0, answer)
+        feedback_triage.survey(clone, config)
+        (entry,) = feedback_triage.read_waiting(clone)
+        assert (entry["posted"], entry["posted_at"]) == (answer["url"], answer["createdAt"])
+
+    def test_a_confirmation_that_it_is_fixed_brings_the_report_back(self, clone, monkeypatch):
+        # A 'fixed' reply asks the reporter to confirm, and "thanks, works now" is the go-ahead to close it.
+        self.drafted_with_work(clone)
+        path = clone / "queue" / "7.yaml"
+        path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), "verdict": "fixed"}))
+        comments = [comment(ME, "2026-01-06T00:00:00Z", "Fixed by example/widgets#41. Does it work for you?")]
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [issue(7, comments=comments)])
+        closed = {"state": "closed", "closed_at": "2026-01-05T00:00:00Z"}
+        monkeypatch.setattr(feedback_triage, "fetch_linked", lambda refs, upstream: {r: closed for r in refs})
+        config = parse_config(self.CONFIG)
+        rows, _messages = feedback_triage.survey(clone, config)
+        assert rows[0]["state"] == "waiting"
+        assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == "detail"
+        comments.append(comment("reporter", "2026-01-07T00:00:00Z", "Thanks, works now!"))
+        rows, _messages = feedback_triage.survey(clone, config)
+        assert rows[0]["state"] == "follow-up"
+
+    def test_what_the_entry_says_it_waits_for_wins_over_its_verdict(self, tmp_path):
+        path = TestEntries().write(tmp_path, TestEntries().drafted(verdict="fixed", waiting_for="fix"))
+        answer = comment(ME, "2026-01-06T00:00:00Z")
+        moved = to_waiting(tmp_path, path, load_entry(path), answer, seen_through=answer["createdAt"], refs=[])
+        assert load_entry(moved)["waiting_for"] == "fix"
 
     def test_after_the_answer_an_acknowledgement_keeps_it_waiting_and_a_retest_brings_it_back(self, clone, monkeypatch):
         self.drafted_with_work(clone)

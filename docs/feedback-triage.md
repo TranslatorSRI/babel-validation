@@ -38,10 +38,11 @@ and issues close. A comment carrying a triage agent's marker (the config lists t
 never counts as an answer, whoever's account posted it.
 
 **The queue holds only what is waiting for the maintainer.** An agent that has worked a report
-writes an entry: what is going on, the evidence, the issues, what the maintainer should check,
-and a proposed reply. The maintainer reads it, edits the reply if need be, and posts it on the
-report. The next survey sees that comment and moves the entry to `queue/waiting/` (see "After the
-reply"). The queue is meant to be emptied, in the way `tests/expectations.yaml` is.
+writes an entry: what is going on, the evidence, the issues, what the maintainer should check, and a
+proposed reply. The maintainer reads it, edits the reply if need be, and posts it on the report. The
+next survey sees that comment (not a triage agent's, even from the same account) and moves the entry
+to `queue/waiting/` (see "After the reply"). The queue is meant to be emptied, in the way
+`tests/expectations.yaml` is.
 
 **The queue is in a private repository.** The tracker is private and this repository is public,
 so nothing that quotes a report is committed here. The triage repository holds:
@@ -273,9 +274,11 @@ An entry waits for one of two things, `waiting_for`:
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.
 
-The entry says which; without it, `survey` picks `fix` if the entry or the report links a component
-issue, and `detail` otherwise. The heuristic is deliberately narrow, because a comment it wrongly
-takes for an acknowledgement goes unanswered; it applies only while a report waits for a fix.
+The entry says which. Without it, `survey` picks `detail` for a `fixed` verdict, because that reply
+asks the reporter to confirm and "thanks, works now" should bring the report back to be closed;
+otherwise `fix` if the entry or the report links a component issue, and `detail` if not. The
+heuristic is deliberately narrow, because a comment it wrongly takes for an acknowledgement goes
+unanswered; it applies only while a report waits for a fix.
 
 When a report is back (`follow-up` or `all-linked-closed`), `survey` says so, the README marks it,
 and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs
