@@ -375,3 +375,8 @@ github_issues:
       Fixed by Babel#1348, merged 2026-12-05, after 2026jul22 was built. Expected to pass from the next
       Babel release.
     since: 2026jul22
+  - issue: NCATSTranslator/Babel#1384
+    expect: fail
+    reason: >-
+      Fixed by Babel#1385, merged after 2026jul22 was built. Expected to pass from the next Babel release.
+    since: 2026jul22
