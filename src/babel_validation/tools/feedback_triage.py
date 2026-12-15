@@ -86,10 +86,10 @@ WAITING_FOR = ("fix", "detail")
 
 _CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
+# In a waiting entry and, under 'answered', in a claim on an answered report: what the answer was and
+# waits for, so that a survey still knows (answered_context()) and giving the claim back can put the
+# entry back (release()).
 _WAITING_KEYS = {"waiting_for", "posted", "posted_at", "seen_through"}
-# In a claim on an answered report, under 'answered': its waiting entry's answer, so that giving the
-# claim back can put the entry back (release()).
-_ANSWER_KEYS = {"posted", "posted_at", "seen_through"}
 _ENTRY_KEYS = (
     _DRAFT_KEYS
     | _WAITING_KEYS
@@ -239,7 +239,7 @@ _MORE_THAN_THANKS_RE = re.compile(
 def is_acknowledgement(body: str | None) -> bool:
     """Whether a comment looks like nothing more than an acknowledgement ("thanks, let me know
     when I can retest"): short, starting with thanks or agreement, with no question, link,
-    picture, code or identifier in it, and no word that a retest result or an objection would use.
+    picture, code or digit in it, and no word that a retest result or an objection would use.
 
     Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, while one
     it wrongly refuses only brings the report back to be read, so "thanks, no rush" is not one.
@@ -250,8 +250,8 @@ def is_acknowledgement(body: str | None) -> bool:
     lowered = text.lower().replace("\u2019", "'")
     if "?" in text or "http" in lowered or "![" in text or "<img" in lowered or "`" in text:
         return False
-    # In any case, unlike report_curies(), which leaves out what only might be an identifier.
-    if any(re.search(r"\d", match.group(2)) for match in _CURIE_RE.finditer(text)):
+    # Any digit, not only a CURIE's: reporters also write C0011849, MONDO 0005148 and #123.
+    if re.search(r"\d", text):
         return False
     return bool(_THANKS_RE.match(lowered)) and not _MORE_THAN_THANKS_RE.search(lowered)
 
@@ -265,6 +265,7 @@ def classify(
     agent_markers: list[str],
     seen_through: str | None = None,
     waiting_for: str | None = None,
+    entry_refs: list[str] = (),
 ) -> dict:
     """Say what one report needs, from its comments and the state of the issues it links.
 
@@ -274,15 +275,18 @@ def classify(
         have been read, so only later ones can make it a follow-up.
     :param waiting_for: from the same entry (WAITING_FOR). While it waits for a ``fix``, a
         comment that is_acknowledgement() does not make it a follow-up either; it is counted in
-        ``acknowledgements`` so that survey.md still shows it.
+        ``acknowledgements`` so that survey.md still shows it. Once every linked issue has closed
+        and the reporter has been told, no fix is pending, and "thanks, works now" is a follow-up.
+    :param entry_refs: the issues the report's entry records, which count as linked even if
+        nothing on the report links them (issue_refs()).
 
     The states, in the order they are decided:
 
     - ``unanswered``: *me* has never commented.
     - ``all-linked-closed``: every component issue it links is closed, so it may be time to
-      say it is fixed. Not if that has been said: a waiting entry that waits for a ``detail``,
-      or whose ``seen_through`` is later than every closure, is past this, or `next` would hand
-      the report out again after every answer.
+      say it is fixed. Not if that has been said: a report with a waiting entry is past this if
+      it waits for a ``detail``, or if *me* has commented, or read the comments, since every
+      closure. Otherwise `next` would hand the report out again after every answer.
     - ``follow-up``: somebody else has written since *me* last did (or since *seen_through*).
     - ``waiting``: answered, and at least one linked issue is still open, or a waiting entry says
       what it waits for.
@@ -294,18 +298,20 @@ def classify(
     comments = sorted(issue.get("comments") or [], key=lambda c: c.get("createdAt") or "")
     text = "\n".join([issue.get("body") or "", *[c.get("body") or "" for c in comments]])
     refs = component_refs(text, components)
+    refs += [ref for ref in entry_refs if ref not in refs]
     mine = [c for c in comments if _login(c) == me.lower() and not _by_agent(c, agent_markers)]
     last_mine = mine[-1]["createdAt"] if mine else None
     since = max(last_mine, seen_through) if last_mine and seen_through else last_mine
     others_since = [c for c in comments if since and c["createdAt"] > since and _login(c) != me.lower()]
-    acknowledgements = []
-    if waiting_for == "fix":
-        acknowledgements = [c for c in others_since if is_acknowledgement(c.get("body"))]
-        others_since = [c for c in others_since if not is_acknowledgement(c.get("body"))]
 
     all_closed = bool(refs) and all(linked.get(ref, {}).get("state") == "closed" for ref in refs)
     closures = [linked.get(ref, {}).get("closed_at") for ref in refs]
-    closures_seen = bool(seen_through) and all(closed_at and closed_at <= seen_through for closed_at in closures)
+    closures_seen = bool(since and seen_through) and all(closed_at and closed_at <= since for closed_at in closures)
+
+    acknowledgements = []
+    if waiting_for == "fix" and not (all_closed and closures_seen):
+        acknowledgements = [c for c in others_since if is_acknowledgement(c.get("body"))]
+        others_since = [c for c in others_since if not is_acknowledgement(c.get("body"))]
 
     if not mine:
         state = "unanswered"
@@ -324,6 +330,28 @@ def classify(
         "others_since_me": len(others_since),
         "acknowledgements": len(acknowledgements),
         "last_answered": last_mine,
+    }
+
+
+def issue_refs(entry: dict, components: dict[str, str]) -> list[str]:
+    """The issues *entry* records under ``babel_issues``, as component_refs() writes them. One in a
+    repository that is not a component is kept: it was recorded because the report waits for it."""
+    refs = []
+    for linked in entry.get("babel_issues") or []:
+        repository, number = linked["issue"].split("#")
+        refs.append(f"{components.get(repository.lower(), repository)}#{int(number)}")
+    return refs
+
+
+def answered_context(entry: dict, components: dict[str, str]) -> dict:
+    """What classify() takes from a report's entry, wherever that is ({} for none). A claim on an
+    answered report keeps its answer under ``answered``, so a survey made meanwhile finds the state
+    the report will be in if the claim is given back."""
+    answer = entry if entry.get("state") == "waiting" else entry.get("answered", {})
+    return {
+        "seen_through": answer.get("seen_through"),
+        "waiting_for": answer.get("waiting_for"),
+        "entry_refs": issue_refs(entry, components),
     }
 
 
@@ -625,8 +653,8 @@ def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
         raise ValueError(f"{where}: only an entry in {WAITING}/ has {sorted(_WAITING_KEYS - {'waiting_for'})!r}")
     if "answered" in entry:
         answered = entry["answered"]
-        if not isinstance(answered, dict) or set(answered) != _ANSWER_KEYS:
-            raise ValueError(f"{where}: answered must have {sorted(_ANSWER_KEYS)!r}, as `claim` wrote it")
+        if not isinstance(answered, dict) or set(answered) != _WAITING_KEYS:
+            raise ValueError(f"{where}: answered must have {sorted(_WAITING_KEYS)!r}, as `claim` wrote it")
         _check_answer(answered, f"{where}: answered", entry["url"])
     if entry["state"] == "drafted":
         return _check_draft(entry, where, path)
@@ -635,7 +663,11 @@ def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
 
 
 def _check_answer(answer: dict, where: str, report_url: str) -> None:
-    """A link to the answer that was posted, and the times it and the comments read go up to."""
+    """What the answer waits for, a link to it, and the times it and the comments read go up to."""
+    if answer.get("waiting_for") not in WAITING_FOR:
+        raise ValueError(
+            f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {answer.get('waiting_for')!r}"
+        )
     # For whoever picks the report up again. Checked, like 'url', because a link to another
     # report's comment would be read as this one's answer.
     if not re.fullmatch(rf"{re.escape(report_url)}#issuecomment-\d+", str(answer.get("posted"))):
@@ -646,8 +678,6 @@ def _check_answer(answer: dict, where: str, report_url: str) -> None:
 
 def _check_waiting(entry: dict, where: str) -> dict:
     _text(entry, "title", where)
-    if entry.get("waiting_for") not in WAITING_FOR:
-        raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry.get('waiting_for')!r}")
     _check_answer(entry, where, entry["url"])
     if "claimed_at" in entry:
         entry["claimed_at"] = _timestamp(entry["claimed_at"], f"{where}: claimed_at")
@@ -778,15 +808,21 @@ def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_
     The new entry is checked before anything is written or deleted: every command reads
     queue/waiting/, so one it rejects would stop them all until somebody edited the file.
 
+    It waits for what the entry says or, if *answer* is the one it was already waiting on (a claim
+    given back), for what it did before. A new answer waits for default_waiting_for(): the last
+    round's ``fix`` would make a "works now" after this round's "it is fixed" pass for thanks.
+
     The drafted reply moves with it, unchanged. Set beside the answer as posted, it shows what the
     maintainer changed, which is what a retrospective learns from (#226).
     """
     waiting = {key: value for key, value in entry.items() if key not in _WAITING_KEYS | {"answered"}}
+    posted, before = posted_url(entry, answer), entry.get("answered", {})
+    as_before = before.get("waiting_for") if before.get("posted") == posted else None
     waiting.update(
         {
             "state": "waiting",
-            "waiting_for": entry.get("waiting_for") or default_waiting_for(entry, refs),
-            "posted": posted_url(entry, answer),
+            "waiting_for": entry.get("waiting_for") or as_before or default_waiting_for(entry, refs),
+            "posted": posted,
             "posted_at": answer["createdAt"],
             "seen_through": seen_through,
         }
@@ -913,12 +949,12 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
     )
     if earlier:
         kept = yaml.load(earlier.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader) or {}
-        # What the entry waited for stays, as the new draft's default; its last answer is set
-        # aside under 'answered', for release(). 'seen' goes: left in, the answer already posted
-        # would count as the new draft's (posted_answer()), and the entry would leave the queue at once.
+        # Its last answer, and what that waited for, are set aside under 'answered', for release()
+        # and survey(). 'seen' goes: left in, the answer already posted would count as the new
+        # draft's (posted_answer()), and the entry would leave the queue at once.
         if earlier.parent.name == Path(WAITING).name:
-            answered = {key: kept[key] for key in ("posted", "posted_at", "seen_through") if key in kept}
-            kept = {key: value for key, value in kept.items() if key not in _ANSWER_KEYS | {"seen"}}
+            answered = {key: kept[key] for key in ("waiting_for", "posted", "posted_at", "seen_through") if key in kept}
+            kept = {key: value for key, value in kept.items() if key not in _WAITING_KEYS | {"seen"}}
             kept["answered"] = answered
         kept.update({key: entry[key] for key in ("url", "title", "state", "owner", "claimed_at")})
         path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
@@ -1468,7 +1504,14 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
         r["number"]: classify(r, me=me, components=config["components"], linked={}, agent_markers=[])["refs"]
         for r in reports
     }
-    linked = fetch_linked(sorted({ref for refs in refs_of.values() for ref in refs}), config["upstream"])
+    recorded = {
+        ref
+        for folder in ("queue", RELEASED, WAITING)
+        for entry in read_queue(triage_dir, folder)
+        if entry["feedback"] in by_number
+        for ref in issue_refs(entry, config["components"])
+    }
+    linked = fetch_linked(sorted(recorded.union(*refs_of.values())), config["upstream"])
 
     messages, pairs, markers = [], [], config["agent_markers"]
     for folder, what in (("queue", "entry"), (RELEASED, "released entry")):
@@ -1497,21 +1540,20 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
             pairs.append((entry, status))
     queued = {entry["feedback"]: status for entry, status in pairs}
     waiting = {entry["feedback"]: entry for entry in read_waiting(triage_dir)}
+    entries = {entry["feedback"]: entry for entry, _status in pairs} | waiting
 
     rows = []
     for report in reports:
-        entry = waiting.get(report["number"], {})
         result = classify(
             report,
             me=me,
             components=config["components"],
             linked=linked,
             agent_markers=config["agent_markers"],
-            seen_through=entry.get("seen_through"),
-            waiting_for=entry.get("waiting_for"),
+            **answered_context(entries.get(report["number"], {}), config["components"]),
         )
-        if entry and report["number"] not in queued:
-            queued[report["number"]] = f"waiting for a {entry['waiting_for']}"
+        if report["number"] in waiting and report["number"] not in queued:
+            queued[report["number"]] = f"waiting for a {waiting[report['number']]['waiting_for']}"
         rows.append(
             {
                 "number": report["number"],
@@ -1595,16 +1637,20 @@ def refresh_row(triage_dir: Path, config: dict, report: dict, me: str) -> None:
     if row is None:
         return
     entry = load_entry(entry_path)
+    linked = row.get("linked", {})
+    # An issue recorded since the last survey is in no row yet.
+    missing = [ref for ref in issue_refs(entry, config["components"]) if ref not in linked]
+    linked.update(fetch_linked(missing, config["upstream"]))
     result = classify(
         report,
         me=me,
         components=config["components"],
-        linked=row.get("linked", {}),
+        linked=linked,
         agent_markers=config["agent_markers"],
-        seen_through=entry["seen_through"],
-        waiting_for=entry["waiting_for"],
+        **answered_context(entry, config["components"]),
     )
-    row.update({key: result[key] for key in ("state", "others_since_me", "acknowledgements", "last_answered")})
+    row.update({key: result[key] for key in ("state", "refs", "others_since_me", "acknowledgements", "last_answered")})
+    row["linked"] = {ref: linked[ref] for ref in result["refs"] if ref in linked}
     row["queue"] = f"waiting for a {entry['waiting_for']}"
     survey_json.write_text(json.dumps(data, indent=1) + "\n")
     (Path(triage_dir) / "survey.md").write_text(

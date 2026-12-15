@@ -148,6 +148,9 @@ class TestWaiting:
             "Thanks. " + "There is more to say about this. " * 15,
             "Thanks. Try `Long COVID`.",
             "Thanks, mondo:0005148 as well",
+            "Thanks. The correct concept is C0011849.",
+            "Ok, duplicate of #123",
+            "Thanks, MONDO 0005148 is the right one",
             "This is still wrong in prod, same result as before.",
             "Thanks, but the second result is the gene.",
             "Thank you. It doesn't work for me.",
@@ -167,6 +170,9 @@ class TestWaiting:
             "long",
             "inline-code",
             "lower-case-curie",
+            "bare-identifier",
+            "issue-number",
+            "identifier-with-a-space",
             "still-wrong",
             "thanks-but",
             "negative",
@@ -234,6 +240,16 @@ class TestWaiting:
             assert self.classify_closed(**waiting, waiting_for="fix") == "all-linked-closed"
             # Waiting for somebody to say more, it is their comment that counts.
             assert self.classify_closed(**waiting, waiting_for="detail") == "waiting"
+
+    def test_my_own_comment_after_the_issues_closed_tells_the_reporter(self):
+        # Made on the report without claiming it, so the entry's seen_through is still the older answer's.
+        closed = {"state": "closed", "closed_at": "2026-01-04T00:00:00Z"}
+        waiting = {"seen_through": "2026-01-02T00:00:00Z", "waiting_for": "fix", "closed": closed}
+        told = comment(ME, "2026-01-06T00:00:00Z", "This is fixed now.")
+        assert self.classify_closed([told], **waiting) == "waiting"
+        # No fix is pending any more, so even thanks is an answer to read.
+        works = comment("reporter", "2026-01-07T00:00:00Z", "Thanks, works now")
+        assert self.classify_closed([told, works], **waiting) == "follow-up"
 
     def test_a_reply_to_this_is_fixed_is_a_follow_up(self):
         retest = [comment("reporter", "2026-01-04T00:00:00Z", "Still broken")]
@@ -321,9 +337,10 @@ class TestWaiting:
         claim(tmp_path, 7, "Report 7", owner="two@desktop", now="2026-01-05T00:00:00Z", upstream="example/reports")
         restored = load_entry(tmp_path / "queue" / "7.yaml", upstream="example/reports")
         assert (restored["state"], restored["owner"], restored["verdict"]) == ("claimed", "two@desktop", "babel")
-        assert restored["waiting_for"] == "fix" and restored["curies"] == ["EXAMPLE:1"]
-        # Left in, 'seen' would make the answer already posted count as this draft's.
-        assert not {"seen", "posted", "posted_at", "seen_through"} & set(restored)
+        assert restored["answered"]["waiting_for"] == "fix" and restored["curies"] == ["EXAMPLE:1"]
+        # Left in, 'seen' would make the answer already posted count as this draft's, and
+        # 'waiting_for' would decide what this draft's answer waits for, whatever its verdict.
+        assert not {"seen", "waiting_for", "posted", "posted_at", "seen_through"} & set(restored)
         assert not (tmp_path / "queue" / "waiting" / "7.yaml").exists()
         # Restored, the posted reply would pass as this round's draft unchanged.
         assert not (tmp_path / "queue" / "7.reply.md").exists()
@@ -1407,6 +1424,82 @@ class TestFileIssue(TestTriageClone):
         comments.append(comment("reporter", "2026-01-07T00:00:00Z", "Thanks, works now!"))
         rows, _messages = feedback_triage.survey(clone, config)
         assert rows[0]["state"] == "follow-up"
+
+    def surveyed(self, clone, monkeypatch, comments, linked):
+        """A function that surveys report 7 as *comments* and *linked* are when it is called."""
+        monkeypatch.setattr(feedback_triage, "fetch_reports", lambda config: [issue(7, comments=comments)])
+        monkeypatch.setattr(
+            feedback_triage, "fetch_linked", lambda refs, upstream: {r: linked[r] for r in refs if r in linked}
+        )
+        return lambda: feedback_triage.survey(clone, parse_config(self.CONFIG))[0][0]
+
+    def test_works_now_brings_back_a_report_that_first_waited_for_the_fix(self, clone, monkeypatch):
+        self.drafted_with_work(clone)
+        comments = [comment(ME, "2026-01-06T00:00:00Z", "Tracked in example/widgets#41")]
+        linked = {"example/widgets#41": {"state": "open"}}
+        survey = self.surveyed(clone, monkeypatch, comments, linked)
+        assert survey()["queue"] == "waiting for a fix"
+        linked["example/widgets#41"] = {"state": "closed", "closed_at": "2026-01-08T00:00:00Z"}
+        assert survey()["state"] == "all-linked-closed"
+
+        claim(clone, 7, "Report 7", owner="two@desktop", now="2026-01-09T00:00:00Z", upstream="example/reports")
+        path = clone / "queue" / "7.yaml"
+        draft = {"state": "drafted", "verdict": "fixed", "seen": "2026-01-09T00:00:00Z"}
+        path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), **draft}))
+        path.with_name("7.reply.md").write_text("It is fixed. Does it work for you?\n")
+        comments.append(comment(ME, "2026-01-10T00:00:00Z", "It is fixed. Does it work for you?"))
+        assert (survey()["state"], survey()["queue"]) == ("waiting", "waiting for a detail")
+        comments.append(comment("reporter", "2026-01-11T00:00:00Z", "Thanks, works now"))
+        assert survey()["state"] == "follow-up"
+
+    @pytest.mark.parametrize("filed", ["example/widgets#41", "other/tracker#5"])
+    def test_an_issue_only_the_entry_links_brings_the_report_back_when_it_closes(self, clone, monkeypatch, filed):
+        # The maintainer took the link out of the reply, or the issue is not in a component repository.
+        self.drafted_with_work(clone)
+        path = clone / "queue" / "7.yaml"
+        row = {"issue": filed, "url": feedback_triage.issue_url(filed), "filed_by": "existing"}
+        path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), "babel_issues": [row]}))
+        comments = [comment(ME, "2026-01-06T00:00:00Z", "We are on it.")]
+        linked = {filed: {"state": "open"}}
+        survey = self.surveyed(clone, monkeypatch, comments, linked)
+        assert survey()["state"] == "waiting"
+        linked[filed] = {"state": "closed", "closed_at": "2026-01-08T00:00:00Z"}
+        assert (survey()["state"], survey()["refs"]) == ("all-linked-closed", [filed])
+
+        # `wait` recomputes the row with the same issues, reading one the survey did not.
+        data = json.loads((clone / "survey.json").read_text())
+        data["reports"][0]["linked"] = {}
+        (clone / "survey.json").write_text(json.dumps(data))
+        feedback_triage.refresh_row(clone, parse_config(self.CONFIG), issue(7, comments=comments), ME)
+        assert json.loads((clone / "survey.json").read_text())["reports"][0]["state"] == "all-linked-closed"
+
+    def test_a_survey_while_an_answered_report_is_claimed_finds_the_state_it_had(self, clone, monkeypatch):
+        # Otherwise giving the claim back leaves the wrong state, and `next` hands the report out.
+        TestWaiting().write(clone, TestWaiting().waiting_entry())
+        comments = [
+            comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12"),
+            comment("colleague", "2026-01-03T00:00:00Z", "Marked read: https://x.org"),
+            comment("reporter", "2026-01-04T00:00:00Z", "Thanks!"),
+        ]
+        survey = self.surveyed(clone, monkeypatch, comments, {"example/widgets#12": {"state": "open"}})
+        claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-05T00:00:00Z", upstream="example/reports")
+        row = survey()
+        assert (row["state"], row["acknowledgements"], row["queue"]) == ("waiting", 1, "claimed")
+        feedback_triage.release(clone, 7, keep=False)
+        assert next_unclaimed([row], clone) is None
+
+    def test_wait_on_released_work_waits_for_what_it_did_before_unless_answered_since(self, clone):
+        answer = comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12")
+        before = TestWaiting().waiting_entry(posted=answer["url"], waiting_for="detail")
+        for comments, expected in (
+            ([answer], "detail"),
+            ([answer, comment(ME, "2026-01-06T00:00:00Z", "See the issue.")], "fix"),
+        ):
+            TestWaiting().write(clone, before)
+            claim(clone, 7, "Report 7", owner="one@laptop", now="2026-01-05T00:00:00Z", upstream="example/reports")
+            feedback_triage.release(clone, 7, keep=True)
+            self.wait(clone, issue(7, comments=comments), waiting_for=None)
+            assert load_entry(clone / "queue" / "waiting" / "7.yaml")["waiting_for"] == expected
 
     def test_what_the_entry_says_it_waits_for_wins_over_its_verdict(self, tmp_path):
         path = TestEntries().write(tmp_path, TestEntries().drafted(verdict="fixed", waiting_for="fix"))

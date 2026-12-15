@@ -258,19 +258,22 @@ what the maintainer changed, which is what a retrospective after a batch learns 
 verdict, evidence and issues stay too, so whoever picks the report up again starts from them: a
 claim restores a waiting entry as it does a released one, but without `seen`, which the new draft
 sets, and without the old reply, which would otherwise pass for the new draft unchanged. That reply
-stays in the triage repository's history. The answer's link and time and `seen_through` move under
-`answered`, which the tool writes and reads: if the claim is given back with a plain `release`, the
-entry returns to `queue/waiting/` with them.
+stays in the triage repository's history. The answer's link and time, `waiting_for` and
+`seen_through` move under `answered`, which the tool writes and reads: if the claim is given back
+with a plain `release`, the entry returns to `queue/waiting/` with them. The new draft's answer
+waits for what that draft says, not for what the last one did.
 
 An entry waits for one of two things, `waiting_for`:
 
 - **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
   when I can retest". A comment is taken for one (`is_acknowledgement()`) if it is short, starts by
-  thanking or agreeing, has no question mark, link, picture, code or identifier in it, and has none
+  thanking or agreeing, has no question mark, link, picture, code or digit in it, and has none
   of the words a retest result or an objection would use ("still", "not", "but", "wrong"). It does
   not make the report a `follow-up`, and `survey.md` lists it beside the report as "not counted".
   Anything else, or every linked issue closing, brings the report back. A closure from before
-  `seen_through` does not: the answer, or the maintainer's `wait`, came after it.
+  `seen_through`, or from before the maintainer's last comment on the report, does not: the reporter
+  has been told. From then on no fix is pending, so any comment from someone else brings it back.
+  The issues under `babel_issues` count as linked, whether or not the report links them.
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.
