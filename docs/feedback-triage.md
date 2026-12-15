@@ -273,7 +273,9 @@ An entry waits for one of two things, `waiting_for`:
   Anything else, or every linked issue closing, brings the report back. A closure from before
   `seen_through`, or from before the maintainer's last comment on the report, does not: the reporter
   has been told. From then on no fix is pending, so any comment from someone else brings it back.
-  The issues under `babel_issues` count as linked, whether or not the report links them.
+  If nothing on the report links a component issue, those under `babel_issues` count instead, and
+  all of them must close. Otherwise they don't count, because they include broad parent issues that
+  stay open long after the report's own problem is fixed.
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.

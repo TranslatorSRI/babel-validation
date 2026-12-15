@@ -1473,6 +1473,20 @@ class TestFileIssue(TestTriageClone):
         feedback_triage.refresh_row(clone, parse_config(self.CONFIG), issue(7, comments=comments), ME)
         assert json.loads((clone / "survey.json").read_text())["reports"][0]["state"] == "all-linked-closed"
 
+    def test_a_broad_parent_only_the_entry_records_does_not_keep_a_fixed_report_waiting(self, clone, monkeypatch):
+        self.drafted_with_work(clone)
+        path = clone / "queue" / "7.yaml"
+        entry = yaml.safe_load(path.read_text())
+        parent = {"issue": "example/widgets#30", "url": "https://github.com/example/widgets/issues/30"}
+        entry["babel_issues"].append({**parent, "filed_by": "existing", "note": "Parent of #41."})
+        path.write_text(yaml.safe_dump(entry))
+        comments = [comment(ME, "2026-01-06T00:00:00Z", "Tracked in example/widgets#41")]
+        linked = {"example/widgets#41": {"state": "open"}, "example/widgets#30": {"state": "open"}}
+        survey = self.surveyed(clone, monkeypatch, comments, linked)
+        assert survey()["state"] == "waiting"
+        linked["example/widgets#41"] = {"state": "closed", "closed_at": "2026-01-08T00:00:00Z"}
+        assert survey()["state"] == "all-linked-closed"
+
     def test_a_survey_while_an_answered_report_is_claimed_finds_the_state_it_had(self, clone, monkeypatch):
         # Otherwise giving the claim back leaves the wrong state, and `next` hands the report out.
         TestWaiting().write(clone, TestWaiting().waiting_entry())

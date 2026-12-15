@@ -277,8 +277,10 @@ def classify(
         comment that is_acknowledgement() does not make it a follow-up either; it is counted in
         ``acknowledgements`` so that survey.md still shows it. Once every linked issue has closed
         and the reporter has been told, no fix is pending, and "thanks, works now" is a follow-up.
-    :param entry_refs: the issues the report's entry records, which count as linked even if
-        nothing on the report links them (issue_refs()).
+    :param entry_refs: the issues the report's entry records (issue_refs()), used only if nothing
+        on the report links a component issue. An entry also records the broad parent of a narrow
+        issue, which can stay open for years: counted beside the report's own links, it would keep
+        the report waiting after its problem is fixed.
 
     The states, in the order they are decided:
 
@@ -297,8 +299,7 @@ def classify(
     """
     comments = sorted(issue.get("comments") or [], key=lambda c: c.get("createdAt") or "")
     text = "\n".join([issue.get("body") or "", *[c.get("body") or "" for c in comments]])
-    refs = component_refs(text, components)
-    refs += [ref for ref in entry_refs if ref not in refs]
+    refs = component_refs(text, components) or list(entry_refs)
     mine = [c for c in comments if _login(c) == me.lower() and not _by_agent(c, agent_markers)]
     last_mine = mine[-1]["createdAt"] if mine else None
     since = max(last_mine, seen_through) if last_mine and seen_through else last_mine
