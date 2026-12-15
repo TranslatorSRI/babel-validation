@@ -225,7 +225,11 @@ to `queue/waiting/`, and claimed again.
 **The reply is written in the maintainer's voice, because they post it.** It confirms whose
 problem it is, links Babel Explorer and the issue, and promises nothing the maintainer has not
 already promised (no dates). A `fixed` reply says which release fixed it and where that release
-is deployed, and asks the reporter to confirm.
+is deployed. It asks the reporter to confirm only once they can see the fix: results in the UI
+come from knowledge graphs built earlier, so a name, type or clique that NodeNorm has right can
+still be wrong there until the graphs are rebuilt. Until then, say what the report is staying open
+for, and set `waiting_for: fix`. Babel's `docs/FeedbackTriage.md` ("Checking what the UI's graphs
+were built on") says how to check.
 
 **Link a term to its source's own record where a reader would want to check it.** Babel Explorer
 shows how Babel groups and types a term; the source's page shows what the source says the term
@@ -380,7 +384,8 @@ EOF
   and move to `queue/waiting/` when a reply is posted.
 - **A command rejects an entry**: every command checks the whole queue, so one wrong field in
   anyone's entry, a claimed one's `curies` and `babel_issues` included, stops them all. The
-  message names the file and the field. Fix the entry; do not delete it.
+  message names the file and the field, or the line if it is not valid YAML (usually a colon in
+  unquoted text: write the value after `>-`, on its own lines). Fix the entry; do not delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the
   report; if the entry is no longer needed, delete its files and `sync`. A waiting entry whose
   report was closed is shown as `gone` in the README in the same way.

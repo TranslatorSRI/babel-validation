@@ -147,6 +147,18 @@ def now_utc() -> str:
 # ---- config ---------------------------------------------------------------------------------
 
 
+def load_yaml(text: str, where: str):
+    """Parse one of the triage repository's files, hand-written YAML, with a syntax error as a
+    ValueError that says which file and line: every command reads every entry, so the person who
+    sees the error is often not the one who wrote the file."""
+    try:
+        return yaml.load(text, Loader=_NoAliasSafeLoader)
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        line = f" line {mark.line + 1}" if mark else ""
+        raise ValueError(f"{where}{line} is not valid YAML: {getattr(e, 'problem', None) or e}") from e
+
+
 def parse_config(text: str) -> dict:
     """Check config.yaml and return it, with ``components`` as {lower-cased name: current name}.
 
@@ -154,7 +166,7 @@ def parse_config(text: str) -> dict:
     rename still counts. The config is trusted (it is the maintainer's own file), but a typo in it
     would quietly survey the wrong reports, so nothing in it is ignored.
     """
-    config = yaml.load(text, Loader=_NoAliasSafeLoader)
+    config = load_yaml(text, "config.yaml")
     if not isinstance(config, dict):
         raise ValueError("config.yaml must be a mapping")
     unknown = sorted(set(config) - _CONFIG_KEYS)
@@ -417,7 +429,7 @@ def group_mates(rows: list[dict], row: dict, triage_dir) -> list[tuple[dict, str
             path = Path(triage_dir) / "queue" / f"{other['number']}.yaml"
             holder = None
             if path.exists():
-                existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
+                existing = load_yaml(path.read_text(encoding="utf8"), f"queue/{path.name}") or {}
                 holder = str(existing.get("owner") or "another session")
             mates.append((other, holder))
     return mates
@@ -617,7 +629,7 @@ def load_entry(path: Path, upstream: str | None = None) -> dict:
     whatever else it has must be right too, though it need not be complete.
     """
     path = Path(path)
-    return check_entry(yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader), path, upstream)
+    return check_entry(load_yaml(path.read_text(encoding="utf8"), f"{path.parent.name}/{path.name}"), path, upstream)
 
 
 def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
@@ -941,7 +953,7 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
         with open(path, "x", encoding="utf8") as f:
             yaml.safe_dump(entry, f, sort_keys=False, allow_unicode=True)
     except FileExistsError:
-        existing = yaml.load(path.read_text(encoding="utf8") or "{}", Loader=_NoAliasSafeLoader) or {}
+        existing = load_yaml(path.read_text(encoding="utf8"), f"queue/{path.name}") or {}
         return str(existing.get("owner") or "another session")
     # Only the session that won the create above gets here, so restoring earlier work is safe:
     # work released on purpose, or the entry of a report answered before and now back.
@@ -949,7 +961,7 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
         (p for p in (Path(triage_dir) / folder / path.name for folder in (RELEASED, WAITING)) if p.is_file()), None
     )
     if earlier:
-        kept = yaml.load(earlier.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader) or {}
+        kept = load_yaml(earlier.read_text(encoding="utf8"), f"{earlier.parent.name}/{earlier.name}") or {}
         # Its last answer, and what that waited for, are set aside under 'answered', for release()
         # and survey(). 'seen' goes: left in, the answer already posted would count as the new
         # draft's (posted_answer()), and the entry would leave the queue at once.
@@ -1486,7 +1498,7 @@ def file_issue(
             notes.insert(0, f"Could not be made a sub-issue of {repository}#{parent}: {e}")
 
     # Recorded before anything else can fail, so that a filed issue is never missing from its entry.
-    entry = yaml.load(path.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader)
+    entry = load_yaml(path.read_text(encoding="utf8"), f"queue/{path.name}")
     filed = {"issue": issue_id, "url": issue_url(issue_id), "filed_by": "agent"}
     if notes:
         filed["note"] = " ".join(notes)

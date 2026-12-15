@@ -425,6 +425,23 @@ class TestEntries:
             load_entry(self.write(tmp_path, self.drafted(**changes)))
 
     @pytest.mark.parametrize(
+        "text, message",
+        [
+            (
+                "feedback: 7\nsummary: Same cause: a long name\n",
+                "queue/7.yaml line 2 is not valid YAML: mapping values",
+            ),
+            ("feedback: &a 7\nsummary: *a\n", "queue/7.yaml is not valid YAML: YAML anchors/aliases"),
+        ],
+        ids=["syntax", "alias"],
+    )
+    def test_a_yaml_error_names_the_file(self, tmp_path, text, message):
+        path = self.write(tmp_path, self.drafted())
+        path.write_text(text)
+        with pytest.raises(ValueError, match=re.escape(message)):
+            load_entry(path)
+
+    @pytest.mark.parametrize(
         "url",
         [None, "https://github.com/example/reports/issues/8", "https://example.org/example/reports/issues/7"],
         ids=["missing", "another-report", "another-site"],
