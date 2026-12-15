@@ -64,7 +64,16 @@ def check_biolink_types(target_info, expected, conflate, drug_chemical_conflate,
             errors.append(f"{curie}: no result returned")
             continue
 
-        actual_types = result["type"]
+        # A node of the wrong shape is one more difference to report, not an exception: raising
+        # would lose what was found for every other CURIE. Everything below assumes these checks.
+        if not isinstance(result, dict):
+            errors.append(f"{curie}: result is not a JSON object: {truncated_repr(result)}")
+            continue
+        actual_types = result.get("type")
+        if not (isinstance(actual_types, list) and actual_types and all(isinstance(t, str) for t in actual_types)):
+            errors.append(f"{curie}: 'type' is not a non-empty list of strings: {truncated_repr(actual_types)}")
+            continue
+
         if actual_types != expected_types:
             missing = [t for t in expected_types if t not in actual_types]
             extra = [t for t in actual_types if t not in expected_types]
@@ -77,12 +86,21 @@ def check_biolink_types(target_info, expected, conflate, drug_chemical_conflate,
                 f"  unexpected in actual: {truncated_repr(extra)}"
             )
 
+        equivalents = result.get("equivalent_identifiers")
+        if not isinstance(equivalents, list):
+            errors.append(f"{curie}: 'equivalent_identifiers' is not a list: {truncated_repr(equivalents)}")
+            continue
         allowed = allowed_individual_types(actual_types)
-        for eq in result["equivalent_identifiers"]:
-            if eq["type"] not in allowed:
+        for eq in equivalents:
+            if not isinstance(eq, dict):
+                errors.append(f"{curie}: equivalent identifier {truncated_repr(eq)} is not a JSON object")
+                continue
+            # A missing or non-string type can't be in `allowed`, a set of strings; checking for str
+            # first keeps an unhashable list from raising in the membership test.
+            if not isinstance(eq.get("type"), str) or eq["type"] not in allowed:
                 errors.append(
-                    f"{curie}: equivalent identifier {truncated_repr(eq['identifier'])} has type "
-                    f"{truncated_repr(eq['type'])}, expected one of {truncated_repr(sorted(allowed))}"
+                    f"{curie}: equivalent identifier {truncated_repr(eq.get('identifier'))} has type "
+                    f"{truncated_repr(eq.get('type'))}, expected one of {truncated_repr(sorted(allowed))}"
                 )
 
     assert not errors, f"{len(errors)} difference(s) found:\n\n" + "\n\n".join(errors)
