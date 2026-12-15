@@ -439,8 +439,11 @@ def _words(text: str) -> list[str]:
     return words
 
 
-def quoted_from(report: dict, text: str) -> str | None:
+def quoted_from(report: dict, text: str, me: str) -> str | None:
     """The first words of *report* (its title, body and comments) that *text* repeats, or None.
+
+    *me*'s comments are left out: the maintainer's reply restates the issue it links, so the next
+    issue about the same report would be refused for the maintainer's own words.
 
     Compared by sentence and by runs of words, not by line: GitHub keeps a paragraph on one line,
     so a line comparison misses one sentence taken from it. It cannot catch a close paraphrase.
@@ -451,7 +454,8 @@ def quoted_from(report: dict, text: str) -> str | None:
         return {tuple(words[i : i + length]) for i in range(len(words) - length + 1)}
 
     of_length = {length: runs(draft, length) for length in range(QUOTED_SENTENCE, QUOTED_RUN + 1)}
-    for part in (report.get("title"), report.get("body"), *(c.get("body") for c in report.get("comments") or [])):
+    comments = [c.get("body") for c in report.get("comments") or [] if _login(c) != me.lower()]
+    for part in (report.get("title"), report.get("body"), *comments):
         words = _words(part or "")
         for i in range(len(words) - QUOTED_RUN + 1):
             if tuple(words[i : i + QUOTED_RUN]) in of_length[QUOTED_RUN]:
@@ -496,7 +500,7 @@ def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: st
     for pattern in forbidden:
         if re.search(pattern, text):
             problems.append(f"It matches {pattern}, which config.yaml forbids in a public issue.")
-    quoted = quoted_from(report, text)
+    quoted = quoted_from(report, text, me)
     if quoted:
         problems.append(f"It quotes the report: {sanitize(quoted, 80)!r}. Restate it from what the services return.")
     return problems

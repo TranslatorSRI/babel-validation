@@ -834,6 +834,12 @@ class TestTriageClone:
         assert "Claimed #7, #9 for one@laptop" in output
         assert "Same group, answered and waiting: #8" in output and path.is_file()
 
+    def test_next_takes_a_waiting_group_whole_when_asked_for_waiting_reports(self, clone, capsys):
+        rows = [{**row, "state": "waiting"} for row in self.group_rows()]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
+        assert feedback_triage.main(["--dir", str(clone), "next", "--state", "waiting", "--owner", "one@laptop"]) == 0
+        assert "Claimed #9, #7, #8 for one@laptop" in capsys.readouterr().out
+
     def test_claim_takes_one_report_and_says_who_has_the_rest_of_its_group(self, clone, capsys):
         (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
         assert feedback_triage.main(["--dir", str(clone), "claim", "9", "--owner", "one@laptop"]) == 0
@@ -1110,6 +1116,13 @@ class TestIssueDrafts:
         for title, body in ((draft, ISSUE_BODY), ("Identifiers should be merged", ISSUE_BODY + "\n" + draft)):
             problems = self.problems(body, title=title, report=an_issue)
             assert len(problems) == 1 and "quotes the report" in problems[0], problems
+
+    def test_the_maintainers_own_reply_may_say_what_an_issue_says(self):
+        # A reply restates the issue it links, so the next issue about the report would share its words.
+        an_issue = issue(7, comments=[comment(ME, "2026-01-02T00:00:00Z", self.QUOTED)])
+        assert self.problems(ISSUE_BODY + "\n" + self.QUOTED, report=an_issue) == []
+        an_issue["comments"].append(comment("colleague", "2026-01-03T00:00:00Z", self.QUOTED))
+        assert len(self.problems(ISSUE_BODY + "\n" + self.QUOTED, report=an_issue)) == 1
 
     def test_links_identifiers_and_names_in_common_with_the_report_are_not_a_quotation(self):
         shared = (

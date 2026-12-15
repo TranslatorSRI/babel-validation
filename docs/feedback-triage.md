@@ -145,11 +145,11 @@ fourth itself:
 1. **The observation**, restated from what the services return: CURIEs, names, types, per
    target. **None of the report's own text.** The component repositories are public and the
    tracker is not, so a draft is refused if its title or body gives the login of anyone who wrote
-   on the report or the reporter's real name, repeats the report's title, body or comments (a
-   sentence of six words or more, or any eight words in a row, links and CURIEs aside), or
-   matches a `forbidden_in_issues` pattern (a link to a UI result or a screenshot). **It cannot
-   see a commenter's real name**, which GitHub does not return, or a close paraphrase: check for
-   both yourself.
+   on the report or the reporter's real name, repeats the report's title, its body or anyone's
+   comments but the maintainer's (a sentence of six words or more, or any eight words in a row,
+   links and CURIEs aside), or matches a `forbidden_in_issues` pattern (a link to a UI result or a
+   screenshot). **It cannot see a commenter's real name**, which GitHub does not return, or a close
+   paraphrase: check for both yourself.
 2. **A link to the report** and a Babel Explorer link.
 3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
    there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
@@ -314,6 +314,37 @@ Two things do:
 - **`file-issue` runs under the lock** and compares the draft's CURIEs with every other queue
   entry before it files, then writes them into the entry, so the second of two sessions is
   told about the first whatever GitHub's search says.
+
+## Changing what counts as a quotation or an acknowledgement
+
+`quoted_from()` and `is_acknowledgement()` are guesses about how people write, so try a change on
+the real reports before trusting it. A rule that looked narrow (short, no question, link or CURIE)
+took about a third of real comments for acknowledgements, most of them substantive, which made-up
+examples did not show. This prints what each accepts or flags today. It only reads GitHub, and its
+output quotes private reports, so keep it out of this repository and out of issues.
+
+```bash
+uv run python - <<'EOF'
+from babel_validation.tools import feedback_triage as ft
+
+config = ft.parse_config((ft.find_triage_dir(None) / "config.yaml").read_text(encoding="utf8"))
+me = config["me"] or ft.gh_json("api", "user")["login"]
+comments, pairs = [], 0
+for report in ft.fetch_reports(config):
+    comments += [c["body"] for c in report["comments"] if c["author"]["login"].lower() != me.lower()]
+    text = "\n".join([report["body"] or "", *(c["body"] or "" for c in report["comments"])])
+    for ref in ft.component_refs(text, config["components"]):
+        repository, number = ref.split("#")
+        issue = ft.gh_json("api", f"repos/{repository}/issues/{number}")
+        pairs += 1
+        quoted = ft.quoted_from(report, f"{issue['title']}\n{issue['body'] or ''}", me)
+        if quoted:
+            print(f"{ref} quotes #{report['number']}: {quoted!r}")
+accepted = [c for c in comments if ft.is_acknowledgement(c)]
+print(*(repr(c[:200]) for c in accepted), sep="\n")
+print(f"{len(accepted)} of {len(comments)} comments are acknowledgements; {pairs} linked issues compared")
+EOF
+```
 
 ## When it goes wrong
 
