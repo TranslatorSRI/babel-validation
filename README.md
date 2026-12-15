@@ -9,12 +9,35 @@ underlying data used for the Translator
 ## PyTest
 
 The best tests in this repository are Python tests stored in the [`./tests`](./tests/) folder.
-This includes both unit tests as well as "Google Sheet"-based tests, which uses
-a [shared Google Sheet](https://docs.google.com/spreadsheets/d/11zebx8Qs1Tc3ShQR9nh4HRW8QSoo8k65w_xIaftN0no/edit?gid=0#gid=0) containing facts that we can use to test a NodeNorm instance.
+This includes both unit tests as well as "Google Sheet"-based tests, which use the shared
+Babel Validation Google Sheet containing facts that we can use to test a NodeNorm instance.
+The sheet's ID is deliberately not checked in: copy [`env.default`](./env.default) to `.env`
+and fill in `BABEL_VALIDATION_SHEET_ID` (ask a maintainer for the ID; in GitHub Actions it
+comes from a repository secret of the same name). `env.default` documents every variable
+this repository reads, and what each one turns on.
 
-To run these tests, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/).
+The offline subset needs no services at all and runs in a couple of seconds:
+
+```shell
+$ uv run pytest -m unit
+```
+
+These are the tests marked `unit`, wherever they are: most are in [`./tests/unit`](./tests/unit/),
+covering the library in `src/babel_validation/`, but others sit beside the code they test, such as
+[`./tests/github_issues/unit`](./tests/github_issues/unit/) and [`./tests/test_environment`](./tests/test_environment/).
+The marker, not the directory, is what decides whether a test is offline, so a new offline test needs
+`pytestmark = pytest.mark.unit` wherever you put it.
+They are what GitHub Actions runs on every pull request, alongside `ruff check` and `ruff format --check`.
+Everything else needs a live NodeNorm or NameRes, and is run on demand against a chosen target.
+
+To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) 0.4.27 or later
+(the first release that reads the `[dependency-groups]` table in `pyproject.toml`, where the test and formatting
+tools are listed; `uv self update` upgrades a standalone install).
 You can then use `uv` to run the tests. The file [`tests/targets.ini`](./tests/targets.ini) allows you to
 control which NodeNorm instance is tested. The `[DEFAULT]` section applies defaults for all the environments.
+Tests run in parallel by default, one worker per core up to 8 (`-n auto` in `pyproject.toml`). Pass
+`-n 16` for a fixed number of workers, or `-n 0` to run in one process; `--pdb` turns parallelism off by
+itself. To turn it off, use `-n 0` rather than `-p no:xdist`, which fails on the `-n auto` default.
 For example, to run all the tests on the `dev` instance, you can use `--target`:
 
 ```shell
@@ -61,27 +84,186 @@ ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
 ======================================================= 41 passed, 1965 skipped, 4 xfailed in 10.11s ========================================================
 ```
 
+### GitHub issue tests
+
+Assertions can also be embedded directly in GitHub issue descriptions (comments are not read) — see
+[`src/babel_validation/assertions/README.md`](./src/babel_validation/assertions/README.md)
+for the syntax and the available assertion types. The repositories scanned for them are
+listed under `Repositories` in the `[DEFAULT]` section of
+[`tests/targets.ini`](./tests/targets.ini).
+
+Issue bodies are untrusted input, so the harness caps what one issue may contain — 100
+assertions, 1,000 params lists, 1,000 parameters, 1,000 characters per parameter — and
+rejects YAML anchors, aliases and duplicate keys. An issue over a cap fails loudly rather
+than running part of itself; split it into several issues. The caps are listed in
+[`src/babel_validation/assertions/README.md`](./src/babel_validation/assertions/README.md).
+`--issue` resolves only within the configured `Repositories`, so a run can never be pointed
+at assertions from somewhere else.
+
+Beware when *discussing* the syntax in an issue: a complete `{{BabelTest|...}}` marker is
+picked up wherever it appears, backticks included, and an unrecognised assertion name fails
+the run rather than being ignored. Quote a partial marker instead — the pattern needs the
+closing `}}` to match.
+
+```shell
+$ pytest tests/github_issues --target dev                       # every issue carrying assertions
+$ pytest tests/github_issues --target dev --issue 'org/repo#42' # just one (also 'repo#42' or '42')
+```
+
+These tests need a `GITHUB_TOKEN`, in the environment or in a `.env` file. Without one they
+**skip rather than fail**, so a run can look green having tested nothing. Generate a
+[personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens);
+inside a GitHub Action, use the
+[automatic `GITHUB_TOKEN`](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication)
+instead.
+
+The token is not needed for authentication as such — every repository we scan is public, and
+both the single-issue and search endpoints answer unauthenticated requests. It is needed for
+the [rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
+
+| | Unauthenticated | With a token |
+| --- | --- | --- |
+| Core | 60 / hour, **per IP** | 5,000 / hour |
+| [Search](https://docs.github.com/en/rest/search/search) | 10 / minute | 30 / minute |
+
+Discovery is search-bound, not core-bound: two searches per configured repository (one per
+trigger keyword, plus a request per extra page of results), and then no core request at all,
+because a search result already carries the issue `body` and `html_url` the harness needs.
+Scanning the five configured repositories currently finds 96 issues for zero core requests.
+
+Core requests are spent re-hydrating issues one at a time, which happens whenever the cached
+ID list is reused instead of the search being repeated — notably in every `pytest-xdist`
+worker after the first. That path costs one request per issue per worker, so an
+unauthenticated run would exhaust the 60/hour core budget well before finishing.
+
+`GET /rate_limit` reports what is left without itself counting against the limit
+([docs](https://docs.github.com/en/rest/rate-limit/rate-limit)). Note that the search window
+resets every 60 seconds, so its counter is often back at zero by the time you look:
+
+```shell
+$ curl -s -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit
+```
+
+#### Who wrote each assertion
+
+An issue's author is whoever reported the problem; who turned the report into a test is in the
+issue's edit history. `assertion_authors` reads that history for every issue and pull request
+that carries an assertion, and writes one JSON record for each: who opened it, who first put an
+assertion in it and when, and, where the assertion was added later, the report as it stood
+before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
+reports would be measured against.
+
+```shell
+$ uv run python -m babel_validation.tools.assertion_authors \
+    --targets-ini tests/targets.ini --out data/assertion-authors/assertion-authors.json
+```
+
+It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
+is gitignored. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
+do and do not mean.
+
+## Use as a library
+
+Other repositories can install `babel_validation` to run the BabelTest assertions written in
+GitHub issues (the `{{BabelTest|...}}` and ```` ```yaml babel_tests: ```` syntax, described in
+[`assertions/README.md`](./src/babel_validation/assertions/README.md)). Reading issues needs a
+GitHub token.
+
+```shell
+$ uv add --dev "babel-validation @ git+https://github.com/TranslatorSRI/babel-validation"
+```
+
+**Run every issue's tests against a chosen NodeNorm/NameRes pair**, and see which issues look
+closeable, due to be reopened, or in need of a look:
+
+```python
+from babel_validation import CachedNameRes, CachedNodeNorm, GitHubIssuesTestCases, run_issue_tests
+
+cases = GitHubIssuesTestCases(github_token, ["NCATSTranslator/Babel"])
+reports = run_issue_tests(
+    cases,
+    nodenorm=CachedNodeNorm.from_url("https://nodenorm.transltr.io/"),
+    nameres=CachedNameRes.from_url("https://name-lookup.transltr.io/"),
+)
+for r in reports:
+    if r.closeable:
+        print(f"{r.issue_id} now passes; consider closing it ({r.url})")
+    elif r.reopened:
+        print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
+        for failure in r.failed_results:
+            print(f"    {failure.assertion}: {failure.message!r}")
+    if r.needs_attention:
+        print(
+            f"{r.issue_id} needs a look ({r.url}): error={r.error!r}, "
+            f"unknown assertions={r.unknown_assertions!r}, tested nothing={r.tested_nothing}"
+        )
+```
+
+**Check a draft before posting it**, with the same parser and limits an issue body gets:
+
+```python
+from babel_validation import parse_babel_tests
+
+for assertion in parse_babel_tests(open("draft.md").read(), source_id="draft.md"):
+    ...  # assertion.run(nodenorm, nameres) yields TestResults
+```
+
+**Run the assertions against your own data** (a pipeline checking its output before it reaches
+NodeNorm, say): each `Assertion` has the assertion's name, its param sets and the issue's state.
+
+```python
+for issue in cases.get_issues_with_tests():
+    for assertion in cases.get_test_issues_from_issue(issue):
+        # assertion.assertion: "Resolves", "HasLabel", ...; assertion.issue_state: "open" or "closed"
+        for param_set in assertion.param_sets:
+            ...  # check param_set against your local data
+```
+
+Messages in the results come from issue bodies and service responses, which nobody reviews, so
+format them with `!r` before they reach a terminal or a web page.
+
 ## Log Analysis
 
 The Jupyter Notebook in `log-analysis/` contains some basic analysis of the
 logs from NodeNorm (and, someday, NameRes) instances.
 
-## The Babel Validator Vue Application
+## The dashboard website
 
-The easiest way to validate Babel results on NodeNorm is by running the
-Vue app.
+The Astro site in `website/` is deployed to https://translatorsri.github.io/babel-validation/.
+It shows the results of running this test suite against every environment in
+`tests/targets.ini`, alongside each environment's `/status` information (Babel version,
+database sizes, NameRes latency). Because test expectations are pinned to the environment
+where a new Babel version lands first, environments are not expected to all be green — the
+dashboard's purpose is to show *which* issues are visible in *which* environment.
+
+The `.github/workflows/dashboard.yaml` workflow regenerates and deploys it daily (or on
+manual dispatch): it runs pytest per target with `--report-jsonl`, turns the raw outcomes
+and `/status` responses into `report.json` and `history.jsonl` with
+`babel_validation.tools.generate_report`, and publishes the built site to the
+`gh-pages` branch.
+
+The Vue components' client-side logic (URL round-tripping, filtering, pagination, the
+odd-one-out shading, the drift grouping, and the withholding of blocklist detail) has vitest
+tests in `website/test/`, run by `npm test` and by the Tests workflow.
+
+To work on the site against the data the live dashboard is showing, download the published
+`report.json` and `history.jsonl` instead of generating them (both land in
+`website/public/data/`, which is gitignored):
 
 ```shell
-$ cd website-vue3-vite
-$ npm install
-$ npm run dev
+$ cd website && npm install && npm run fetch-data && npm run dev
 ```
 
-This will start a local web application and report the URL for accessing it. This website
-retrieves tests from [a Google Sheet document](https://docs.google.com/spreadsheets/d/11zebx8Qs1Tc3ShQR9nh4HRW8QSoo8k65w_xIaftN0no/edit?usp=sharing)
-and displays their results across multiple NodeNorm (and, someday, NameRes) endpoints.
+To regenerate it locally against a couple of environments:
 
-A new website is in development at `website/` and is currently deployed to https://translatorsri.github.io/babel-validation/.
+```shell
+$ uv run pytest tests/nodenorm/test_nodenorm_from_gsheet.py tests/nameres/test_nameres_from_gsheet.py \
+      --target dev --target prod -n 8 --report-jsonl raw/local.jsonl
+$ uv run python -m babel_validation.tools.generate_report --raw-dir raw \
+      --targets-ini tests/targets.ini --out-dir website/public/data
+$ cd website && npm install && npm run dev
+```
 
 ## The Babel Validator in Scala
 

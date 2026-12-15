@@ -18,9 +18,10 @@
 import pytest
 import requests
 
+
 @pytest.fixture
 def nodenorm_url(target_info):
-    return target_info['NodeNormURL']
+    return target_info["NodeNormURL"]
 
 
 def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate, allowed_individual_types):
@@ -31,12 +32,15 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
     bad clique doesn't hide the others. `allowed_individual_types` is called with the types actually
     returned for the clique and should return the set of types each equivalent identifier may have.
     """
-    response = requests.post(nodenorm_url + "get_normalized_nodes", json={
-        "curies": list(expected.keys()),
-        "conflate": conflate,
-        "drug_chemical_conflate": drug_chemical_conflate,
-        "individual_types": True,
-    })
+    response = requests.post(
+        nodenorm_url + "get_normalized_nodes",
+        json={
+            "curies": list(expected.keys()),
+            "conflate": conflate,
+            "drug_chemical_conflate": drug_chemical_conflate,
+            "individual_types": True,
+        },
+    )
     response.raise_for_status()
     results = response.json()
 
@@ -47,7 +51,7 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
             errors.append(f"{curie}: no result returned")
             continue
 
-        actual_types = result['type']
+        actual_types = result["type"]
         if actual_types != expected_types:
             missing = [t for t in expected_types if t not in actual_types]
             extra = [t for t in actual_types if t not in expected_types]
@@ -61,8 +65,8 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
             )
 
         allowed = allowed_individual_types(actual_types)
-        for eq in result['equivalent_identifiers']:
-            if eq['type'] not in allowed:
+        for eq in result["equivalent_identifiers"]:
+            if eq["type"] not in allowed:
                 errors.append(
                     f"{curie}: equivalent identifier {eq['identifier']} has type {eq['type']}, "
                     f"expected one of {sorted(allowed)}"
@@ -86,7 +90,7 @@ def test_unconflated_biolink_types(nodenorm_url):
             "biolink:ChemicalEntityOrGeneOrGeneProduct",
             "biolink:ChemicalEntityOrProteinOrPolypeptide",
             "biolink:NamedThing",
-            "biolink:PhysicalEssenceOrOccurrent"
+            "biolink:PhysicalEssenceOrOccurrent",
         ],
         "NCIT:C34373": [
             "biolink:Disease",
@@ -94,53 +98,53 @@ def test_unconflated_biolink_types(nodenorm_url):
             "biolink:OntologyClass",
             "biolink:BiologicalEntity",
             "biolink:ThingWithTaxon",
-            "biolink:NamedThing"
+            "biolink:NamedThing",
         ],
         "NCBIGene:22059": [
-            'biolink:Gene',
-            'biolink:GeneOrGeneProduct',
-            'biolink:GeneOrGeneProductOrGeneFamily',
-            'biolink:GenomicEntity',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:PhysicalEssence',
-            'biolink:OntologyClass',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:MacromolecularMachineMixin'
+            "biolink:Gene",
+            "biolink:GeneOrGeneProduct",
+            "biolink:GeneOrGeneProductOrGeneFamily",
+            "biolink:GenomicEntity",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:PhysicalEssence",
+            "biolink:OntologyClass",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:MacromolecularMachineMixin",
         ],
         "UNII:K16AIQ8CTM": [
-            'biolink:ChemicalEntity',
-            'biolink:PhysicalEssence',
-            'biolink:ChemicalOrDrugOrTreatment',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent'
+            "biolink:ChemicalEntity",
+            "biolink:PhysicalEssence",
+            "biolink:ChemicalOrDrugOrTreatment",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
         ],
         "PR:Q9Y6J0": [
-            'biolink:Protein',
-            'biolink:GeneProductMixin',
-            'biolink:Polypeptide',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:GeneOrGeneProduct',
-            'biolink:MacromolecularMachineMixin'
+            "biolink:Protein",
+            "biolink:GeneProductMixin",
+            "biolink:Polypeptide",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:GeneOrGeneProduct",
+            "biolink:MacromolecularMachineMixin",
         ],
         "GO:0003990": [
-            'biolink:MolecularActivity',
-            'biolink:Occurrent',
-            'biolink:OntologyClass',
-            'biolink:BiologicalProcessOrActivity',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent'
-        ]
+            "biolink:MolecularActivity",
+            "biolink:Occurrent",
+            "biolink:OntologyClass",
+            "biolink:BiologicalProcessOrActivity",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+        ],
     }
 
     # Without conflation, every individual type should be identical to the first Biolink type.
@@ -159,41 +163,41 @@ def test_geneprotein_conflated_biolink_types(nodenorm_url):
     """
     curies_and_expected_results = {
         "NCBIGene:22059": [
-            'biolink:Gene',
-            'biolink:GeneOrGeneProduct',
-            'biolink:GeneOrGeneProductOrGeneFamily',
-            'biolink:GenomicEntity',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:PhysicalEssence',
-            'biolink:OntologyClass',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:MacromolecularMachineMixin',
-            'biolink:Protein',
-            'biolink:GeneProductMixin',
-            'biolink:Polypeptide',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide'
+            "biolink:Gene",
+            "biolink:GeneOrGeneProduct",
+            "biolink:GeneOrGeneProductOrGeneFamily",
+            "biolink:GenomicEntity",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:PhysicalEssence",
+            "biolink:OntologyClass",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:MacromolecularMachineMixin",
+            "biolink:Protein",
+            "biolink:GeneProductMixin",
+            "biolink:Polypeptide",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
         ],
         "PR:Q9Y6J0": [
-            'biolink:Gene',
-            'biolink:GeneOrGeneProduct',
-            'biolink:GeneOrGeneProductOrGeneFamily',
-            'biolink:GenomicEntity',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:PhysicalEssence',
-            'biolink:OntologyClass',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:MacromolecularMachineMixin',
-            'biolink:Protein',
-            'biolink:GeneProductMixin',
-            'biolink:Polypeptide',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
-        ]
+            "biolink:Gene",
+            "biolink:GeneOrGeneProduct",
+            "biolink:GeneOrGeneProductOrGeneFamily",
+            "biolink:GenomicEntity",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:PhysicalEssence",
+            "biolink:OntologyClass",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:MacromolecularMachineMixin",
+            "biolink:Protein",
+            "biolink:GeneProductMixin",
+            "biolink:Polypeptide",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
+        ],
     }
 
     # With GeneProtein conflation, every individual type should be either 'biolink:Gene' or 'biolink:Protein'.
@@ -202,7 +206,7 @@ def test_geneprotein_conflated_biolink_types(nodenorm_url):
         curies_and_expected_results,
         conflate=True,
         drug_chemical_conflate=False,
-        allowed_individual_types=lambda actual_types: {'biolink:Gene', 'biolink:Protein'},
+        allowed_individual_types=lambda actual_types: {"biolink:Gene", "biolink:Protein"},
     )
 
 
@@ -222,23 +226,23 @@ def test_drugchemical_conflated_biolink_types(nodenorm_url):
             "biolink:ChemicalEntityOrProteinOrPolypeptide",
             "biolink:NamedThing",
             "biolink:PhysicalEssenceOrOccurrent",
-            'biolink:Drug',
-            'biolink:MolecularMixture',
-            'biolink:ChemicalMixture',
+            "biolink:Drug",
+            "biolink:MolecularMixture",
+            "biolink:ChemicalMixture",
         ],
         "UNII:K16AIQ8CTM": [
-            'biolink:ChemicalEntity',
-            'biolink:PhysicalEssence',
-            'biolink:ChemicalOrDrugOrTreatment',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:Drug',
-            'biolink:OntologyClass',
-            'biolink:MolecularMixture',
-            'biolink:ChemicalMixture',
-        ]
+            "biolink:ChemicalEntity",
+            "biolink:PhysicalEssence",
+            "biolink:ChemicalOrDrugOrTreatment",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:Drug",
+            "biolink:OntologyClass",
+            "biolink:MolecularMixture",
+            "biolink:ChemicalMixture",
+        ],
     }
 
     # With DrugChemical conflation, every individual type should be one of the chemical types.
@@ -248,12 +252,11 @@ def test_drugchemical_conflated_biolink_types(nodenorm_url):
         conflate=False,
         drug_chemical_conflate=True,
         allowed_individual_types=lambda actual_types: {
-            'biolink:Drug',
-            'biolink:SmallMolecule',
-            'biolink:ChemicalEntity',
+            "biolink:Drug",
+            "biolink:SmallMolecule",
+            "biolink:ChemicalEntity",
         },
     )
-
 
 
 def test_fully_conflated_biolink_types(nodenorm_url):
@@ -272,9 +275,9 @@ def test_fully_conflated_biolink_types(nodenorm_url):
             "biolink:ChemicalEntityOrProteinOrPolypeptide",
             "biolink:NamedThing",
             "biolink:PhysicalEssenceOrOccurrent",
-            'biolink:Drug',
-            'biolink:MolecularMixture',
-            'biolink:ChemicalMixture',
+            "biolink:Drug",
+            "biolink:MolecularMixture",
+            "biolink:ChemicalMixture",
         ],
         "NCIT:C34373": [
             "biolink:Disease",
@@ -282,67 +285,67 @@ def test_fully_conflated_biolink_types(nodenorm_url):
             "biolink:OntologyClass",
             "biolink:BiologicalEntity",
             "biolink:ThingWithTaxon",
-            "biolink:NamedThing"
+            "biolink:NamedThing",
         ],
         "NCBIGene:22059": [
-            'biolink:Gene',
-            'biolink:GeneOrGeneProduct',
-            'biolink:GeneOrGeneProductOrGeneFamily',
-            'biolink:GenomicEntity',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:PhysicalEssence',
-            'biolink:OntologyClass',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:MacromolecularMachineMixin',
-            'biolink:Protein',
-            'biolink:GeneProductMixin',
-            'biolink:Polypeptide',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
+            "biolink:Gene",
+            "biolink:GeneOrGeneProduct",
+            "biolink:GeneOrGeneProductOrGeneFamily",
+            "biolink:GenomicEntity",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:PhysicalEssence",
+            "biolink:OntologyClass",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:MacromolecularMachineMixin",
+            "biolink:Protein",
+            "biolink:GeneProductMixin",
+            "biolink:Polypeptide",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
         ],
         "UNII:K16AIQ8CTM": [
-            'biolink:ChemicalEntity',
-            'biolink:PhysicalEssence',
-            'biolink:ChemicalOrDrugOrTreatment',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:Drug',
-            'biolink:OntologyClass',
-            'biolink:MolecularMixture',
-            'biolink:ChemicalMixture',
+            "biolink:ChemicalEntity",
+            "biolink:PhysicalEssence",
+            "biolink:ChemicalOrDrugOrTreatment",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:Drug",
+            "biolink:OntologyClass",
+            "biolink:MolecularMixture",
+            "biolink:ChemicalMixture",
         ],
         "PR:Q9Y6J0": [
-            'biolink:Gene',
-            'biolink:GeneOrGeneProduct',
-            'biolink:GeneOrGeneProductOrGeneFamily',
-            'biolink:GenomicEntity',
-            'biolink:ChemicalEntityOrGeneOrGeneProduct',
-            'biolink:PhysicalEssence',
-            'biolink:OntologyClass',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent',
-            'biolink:MacromolecularMachineMixin',
-            'biolink:Protein',
-            'biolink:GeneProductMixin',
-            'biolink:Polypeptide',
-            'biolink:ChemicalEntityOrProteinOrPolypeptide',
+            "biolink:Gene",
+            "biolink:GeneOrGeneProduct",
+            "biolink:GeneOrGeneProductOrGeneFamily",
+            "biolink:GenomicEntity",
+            "biolink:ChemicalEntityOrGeneOrGeneProduct",
+            "biolink:PhysicalEssence",
+            "biolink:OntologyClass",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+            "biolink:MacromolecularMachineMixin",
+            "biolink:Protein",
+            "biolink:GeneProductMixin",
+            "biolink:Polypeptide",
+            "biolink:ChemicalEntityOrProteinOrPolypeptide",
         ],
         "GO:0003990": [
-            'biolink:MolecularActivity',
-            'biolink:Occurrent',
-            'biolink:OntologyClass',
-            'biolink:BiologicalProcessOrActivity',
-            'biolink:BiologicalEntity',
-            'biolink:ThingWithTaxon',
-            'biolink:NamedThing',
-            'biolink:PhysicalEssenceOrOccurrent'
-        ]
+            "biolink:MolecularActivity",
+            "biolink:Occurrent",
+            "biolink:OntologyClass",
+            "biolink:BiologicalProcessOrActivity",
+            "biolink:BiologicalEntity",
+            "biolink:ThingWithTaxon",
+            "biolink:NamedThing",
+            "biolink:PhysicalEssenceOrOccurrent",
+        ],
     }
 
     # With full conflation, every individual type should be one of the Biolink types for the overall clique.
