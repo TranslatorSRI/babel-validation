@@ -210,7 +210,7 @@ check:                             # what the maintainer should look at before p
 waiting_for: fix                   # optional: what the report waits for once answered (see below)
 actions:                           # optional: what was done for the report besides the reply
   - date: 2026-01-06
-    did: Commented on the Biolink Model issue that Babel's next release changes the type.
+    did: The maintainer commented on the Biolink Model issue that Babel's next release changes the type.
     links: [https://github.com/biolink/biolink-model/issues/1#issuecomment-2]
 next: Once Babel#9999 merges, redraft the reply to say so.   # optional: what is left, and on what
 ```
@@ -220,12 +220,12 @@ the other way, and what the reply commits the maintainer to.
 
 `actions` logs everything done for the report besides the reply and the issues under
 `babel_issues`: a pull request opened, an issue edited, a stopgap pushed, or something the
-maintainer did and told the session about, such as a comment on another project's tracker, which a
-session drafts but never posts. Add each one when it is taken, with the day and at least one link, and `sync`; `sync` refuses an action without both.
-`next` says what is left and what it waits on. Kept this way, the log lets whoever picks the
-report up later carry on from it, the queue's history dates each step, and the retrospective
-(#226) can count what triage led to. Both fields stay with the entry when it is released, moved
-to `queue/waiting/`, and claimed again.
+maintainer did and told the session about, such as a comment on another project's tracker, which
+a session drafts but never posts. Add each one when it is taken, with the day and at least one
+link, and `sync`; `sync` refuses an action without both. `next` says what is left and what it
+waits on. Kept this way, the log lets whoever picks the report up later carry on from it, the
+queue's history dates each step, and the retrospective (#226) can count what triage led to. Both
+fields stay with the entry when it is released, moved to `queue/waiting/`, and claimed again.
 
 **The reply is written in the maintainer's voice, because they post it.** It confirms whose
 problem it is, links Babel Explorer and the issue, and promises nothing the maintainer has not
@@ -254,6 +254,15 @@ issues marked "filed by an agent" and delete their notice once checked, read `ch
 `queue/<N>.reply.md` if needed and paste it on the report. An entry marked **stale** means the
 report changed after the entry was written: read the report again first. Nothing else is
 needed; the next `survey` moves entries whose reply is up to `queue/waiting/`.
+
+The maintainer may instead tell the session to post particular replies, having read them. The
+session then posts exactly the reviewed file, and only if the report has not changed since the
+entry's `seen`, and runs `survey` afterwards (#224 would have the tool do this):
+
+```bash
+gh issue view N --repo <tracker> --json state,updatedAt      # still OPEN, and updatedAt equals `seen`
+gh issue comment N --repo <tracker> --body-file data/babel-triage/queue/N.reply.md
+```
 
 When a comment on an answered report needs no answer, run `T wait N` (several numbers at once
 are fine). It also takes in a report answered before the queue existed, with a minimal entry.
@@ -284,7 +293,9 @@ An entry waits for one of two things, `waiting_for`:
   has been told. From then on no fix is pending, so any comment from someone else brings it back.
   If nothing on the report links a component issue, those under `babel_issues` count instead, and
   all of them must close. Otherwise they don't count, because they include broad parent issues that
-  stay open long after the report's own problem is fixed.
+  stay open long after the report's own problem is fixed. **Nothing brings a report back when a
+  graph built on the fixed Babel release is deployed**, so if that is what it waits for, say so under
+  `next`, with the release (#243).
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.
@@ -314,7 +325,9 @@ Several sessions can triage at once. The rules that make that safe:
   `next` and `claim` are the only way to start on a report.
 - **Sessions never run `git` in the triage clone.** The tool does, under one file lock, and
   everything goes to `main`. Claims are committed and pushed at once, so another computer sees
-  them.
+  them. Two computers that push at the same moment both succeed unless they changed the same entry:
+  the second pulls and pushes again, and the files the tool generates (`README.md`, the survey) are
+  rebuilt or taken from the remote, never merged.
 - **Only the session that claimed a report writes its files.**
 - A worktree is needed per code change (a Babel fix, a change to this tool), not per triage
   session.
@@ -371,7 +384,7 @@ EOF
 - **`git commit` fails in the triage clone** (a signing agent that is locked, say). The files
   are written; run `sync` again. Never bypass signing. If `file-issue` had already printed
   "Filed", the issue exists: run `sync`, not `file-issue`, again.
-- **"another clone pushed changes … that conflict"**: two clones changed the same file, usually
+- **"another clone pushed changes … that conflict"**: two clones changed the same entry, usually
   by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
   with its own commits unpushed, and every command fails the same way until a maintainer fixes it.
   Sessions stop and say so. The maintainer reads `git -C <clone> log -p origin/main..HEAD`. If it
