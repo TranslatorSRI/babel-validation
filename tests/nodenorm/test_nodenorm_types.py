@@ -6,9 +6,11 @@
 #
 # Babel gives each clique one Biolink type; NodeNorm adds that type's ancestors at query time, from
 # the Biolink Model release the deployment loads (bmt's get_ancestors(), in both the Redis and the
-# Elasticsearch NodeNorm). So the lists below follow the Biolink Model, not the Babel release: Babel
-# 2025sep1 served by a NodeNorm on Biolink v4.4.3 returns them too. They are what every target
-# returned on Biolink v4.4.3 (checked 2026-12-15), and differ from what earlier releases gave in three ways:
+# Elasticsearch NodeNorm). So the lists below follow the Biolink Model, not the Babel release: the
+# Elasticsearch NodeNorm, asked for the Babel 2025sep1 index it still holds (with `babel_version` in
+# the request), returns them too: same Biolink v4.4.3, older Babel data, same types. They are what
+# every target returned on Biolink v4.4.3 (checked 2026-12-15), and differ from what earlier releases
+# gave in three ways:
 #   1. Biolink v4.3.1 made `biolink:OntologyClass` a mixin of `biolink:MolecularEntity` and
 #      `biolink:DiseaseOrPhenotypicFeature`, so it follows the second type for MESH:D014867 and
 #      NCIT:C34373. `biolink:ChemicalEntity` has no such mixin, so UNII:K16AIQ8CTM lacks it unless
