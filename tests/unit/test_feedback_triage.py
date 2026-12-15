@@ -279,6 +279,9 @@ class TestWaiting:
             ({"posted": "https://github.com/example/reports/issues/7"}, "posted"),
             ({"seen_through": "later"}, "seen_through"),
             ({"verdict": "babel"}, "seen"),
+            # An entry `wait` made has no verdict, but the index and the overlap check read these.
+            ({"babel_issues": ["example/widgets#1"]}, r"queue/waiting/7\.yaml: each babel_issues item"),
+            ({"curies": "EXAMPLE:1"}, r"queue/waiting/7\.yaml: curies"),
         ],
     )
     def test_rejects_a_waiting_entry_that_cannot_be_trusted(self, tmp_path, changes, message):

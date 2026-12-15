@@ -651,10 +651,10 @@ def _check_waiting(entry: dict, where: str) -> dict:
     _check_answer(entry, where, entry["url"])
     if "claimed_at" in entry:
         entry["claimed_at"] = _timestamp(entry["claimed_at"], f"{where}: claimed_at")
-    if "verdict" not in entry:
-        return entry
-    entry["seen"] = _timestamp(entry.get("seen"), f"{where}: seen")
-    # Work released half-finished and then answered waits as it is: it need not be complete.
+    if "verdict" in entry:
+        entry["seen"] = _timestamp(entry.get("seen"), f"{where}: seen")
+    # Work released half-finished and then answered waits as it is: it need not be complete. An
+    # entry `wait` made has no verdict, but what else it has must be right, as every command reads it.
     return _check_work(entry, where, complete=False)
 
 
