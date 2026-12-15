@@ -28,7 +28,7 @@ in scope, finds the component issues it links, and sorts it into one of five sta
 | State | Meaning | What it usually needs |
 |---|---|---|
 | `unanswered` | the maintainer has never commented | replicate, file or find an issue, answer |
-| `all-linked-closed` | every component issue it links is closed | check the fix is deployed, say so, ask for confirmation |
+| `all-linked-closed` | every component issue it links is closed, and the reporter has not been told since | check the fix is deployed, say so, ask for confirmation |
 | `follow-up` | somebody wrote after the maintainer's last comment (or after the comments marked read) | read it; often a question about when |
 | `answered-no-link` | answered, but no component issue is linked | decide whether one is owed |
 | `waiting` | answered, and a linked issue is still open, or a `queue/waiting/` entry says what it waits for | nothing, until that changes |
@@ -250,27 +250,33 @@ answer as posted, when it was posted and `seen_through`, the time up to which co
 have been read. The drafted reply moves with it, unchanged: beside the answer as posted, it shows
 what the maintainer changed, which is what a retrospective after a batch learns from (#226). The
 verdict, evidence and issues stay too, so whoever picks the report up again starts from them: a
-claim restores a waiting entry as it does a released one, but without the answer's link and time,
-without `seen`, which the new draft sets, and without the old reply, which would otherwise pass for
-the new draft unchanged. That reply stays in the triage repository's history.
+claim restores a waiting entry as it does a released one, but without `seen`, which the new draft
+sets, and without the old reply, which would otherwise pass for the new draft unchanged. That reply
+stays in the triage repository's history. The answer's link and time and `seen_through` move under
+`answered`, which the tool writes and reads: if the claim is given back with a plain `release`, the
+entry returns to `queue/waiting/` with them.
 
 An entry waits for one of two things, `waiting_for`:
 
 - **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
-  when I can retest". A comment that is short and has no question mark, link, picture, code or
-  identifier in it is taken for one (`is_acknowledgement()`). It does not make the report a
-  `follow-up`, and `survey.md` lists it beside the report as "not counted". Anything longer, or
-  every linked issue closing, brings the report back.
+  when I can retest". A comment is taken for one (`is_acknowledgement()`) if it is short, thanks or
+  agrees, has no question mark, link, picture, code or identifier in it, and has none of the words
+  a retest result or an objection would use ("still", "not", "but", "wrong"). It does not make the
+  report a `follow-up`, and `survey.md` lists it beside the report as "not counted". Anything else,
+  or every linked issue closing, brings the report back. A closure from before `seen_through` does
+  not: the answer, or the maintainer's `wait`, came after it.
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
-  another team's answer). Any comment from someone else brings it back.
+  another team's answer). Any comment from someone else brings it back, and nothing else does, an
+  issue closing included.
 
 The entry says which; without it, `survey` picks `fix` if the entry or the report links a component
 issue, and `detail` otherwise. The heuristic is deliberately narrow, because a comment it wrongly
 takes for an acknowledgement goes unanswered; it applies only while a report waits for a fix.
 
 When a report is back (`follow-up` or `all-linked-closed`), `survey` says so, the README marks it,
-and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs
-`T wait N`: every comment so far counts as read, and the entry stays. An agent never runs `wait`
+and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs `T wait
+N`: every comment so far counts as read, and the entry stays. If it is back because its issues
+closed since the last comment, `T wait N --for detail` keeps it waiting. An agent never runs `wait`
 unless the maintainer has said so for that report, for the same reason it never posts: it decides
 what a reporter does not hear back about. `wait` also takes in a report answered before the queue
 existed, with an entry that has no verdict, and moves a drafted entry whose reply turned out to be
@@ -298,6 +304,8 @@ Two things do:
 
 - **`survey` groups reports** that mention the same CURIE or link the same component issue,
   and `next` claims a group whole. `claim N` takes one report and says who has the others.
+  A report that is answered and `waiting` needs nothing, so `next` names it as part of the group
+  and leaves it where it is, and hands one out only for `next --state waiting`.
 - **`file-issue` runs under the lock** and compares the draft's CURIEs with every other queue
   entry before it files, then writes them into the entry, so the second of two sessions is
   told about the first whatever GitHub's search says.
@@ -313,14 +321,15 @@ Two things do:
   is only a claim that lost the race, drop it with `git -C <clone> reset --keep origin/main`, and
   the session takes other work. Otherwise rebase by hand.
 - **A claim nobody is working on**: `release N` gives it back. `status` shows how old each is.
-- **Work to hand to another session**, a drafted entry included (to redo it from a Babel
-  checkout, say): `release --keep N...` moves the entry and its reply to `queue/released/`, so
-  `next` hands the report out again, before any new report, and the session that claims it gets
-  that work back in its claim, filed issues and all. A plain `release` refuses an entry with work
-  in it, since it deletes the entry. The work need not be finished, but `release --keep` refuses
-  a field that is filled in wrongly (an issue without its `url`, a `TODO` summary), because every
-  later command reads the entry. Released entries still count when `file-issue` looks for
-  overlaps, and move to `queue/waiting/` when a reply is posted.
+  If the report was answered before, its entry goes back to `queue/waiting/`.
+- **Work to hand to another session**, a drafted entry included (to redo it from a Babel checkout,
+  say): `release --keep N...` moves the entry and its reply to `queue/released/`, so `next` hands
+  the report out again, before any new report, and the session that claims it gets that work back in
+  its claim, filed issues and all. A plain `release` refuses an entry with anything in it beyond the
+  claim, since it deletes the entry. The work need not be finished, but `release --keep` refuses a
+  field that is filled in wrongly (an issue without its `url`, a `TODO` summary), because every
+  later command reads the entry. Released entries still count when `file-issue` looks for overlaps,
+  and move to `queue/waiting/` when a reply is posted.
 - **A command rejects an entry**: every command checks the whole queue, so one wrong field in
   anyone's entry, a claimed one's `curies` and `babel_issues` included, stops them all. The
   message names the file and the field. Fix the entry; do not delete it.

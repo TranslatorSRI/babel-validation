@@ -66,6 +66,7 @@ to hold in mind while doing so.
 ## When several sessions are working
 
 Ask the tool, not the maintainer, what is free: `next` never hands out a claimed report, and
-it hands out a group of related reports whole. When `claim` says a report in the same group is
+it hands out a group of related reports whole, except those that are answered and waiting: it
+names them, for you to read before filing anything. When `claim` says a report in the same group is
 held by another session, tell the maintainer before filing anything for it. If `next` says the
 review cap is reached, stop and say so instead of working around it.

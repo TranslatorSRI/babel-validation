@@ -27,7 +27,8 @@ Commands (``uv run python -m babel_validation.tools.feedback_triage <command>``)
 
     survey      read the tracker, recompute every state, move entries whose answer was posted
                 to queue/waiting/
-    next        claim the next report nobody has claimed, with the rest of its group
+    next        claim the next report nobody has claimed, with the rest of its group, leaving
+                alone those that are answered and waiting
     claim N     claim one report
     file-issue  file a component issue for a claimed report, after checking the draft
     release N   give a claim back
@@ -86,7 +87,14 @@ WAITING_FOR = ("fix", "detail")
 _CLAIM_KEYS = {"feedback", "url", "title", "state", "owner", "claimed_at"}
 _DRAFT_KEYS = _CLAIM_KEYS | {"seen", "verdict", "summary"}
 _WAITING_KEYS = {"waiting_for", "posted", "posted_at", "seen_through"}
-_ENTRY_KEYS = _DRAFT_KEYS | _WAITING_KEYS | {"curies", "evidence", "babel_issues", "check", "notes", "actions", "next"}
+# In a claim on an answered report, under 'answered': its waiting entry's answer, so that giving the
+# claim back can put the entry back (release()).
+_ANSWER_KEYS = {"posted", "posted_at", "seen_through"}
+_ENTRY_KEYS = (
+    _DRAFT_KEYS
+    | _WAITING_KEYS
+    | {"answered", "curies", "evidence", "babel_issues", "check", "notes", "actions", "next"}
+)
 # 'date', not 'on': YAML 1.1, which PyYAML reads, takes a bare `on:` key for the boolean true.
 _ACTION_KEYS = {"date", "did", "links"}
 _CONFIG_KEYS = {
@@ -209,21 +217,34 @@ def _login(comment: dict) -> str:
     return ((comment.get("author") or {}).get("login") or "").lower()
 
 
+# What an acknowledgement says, and what a comment with more to it says as well or instead.
+_THANKS_RE = re.compile(
+    r"\b(?:thanks|thank you|thx|ok|okay|sounds good|great|perfect|got it|will do|noted|appreciated?)\b|\U0001f44d"
+)
+_MORE_THAN_THANKS_RE = re.compile(
+    r"n't\b|\b(?:not|cannot|no|still|same|again|also|but|however|instead|wrong|incorrect|broken|missing|reopen|"
+    r"problems?|bugs?|errors?|fail(?:s|ed|ing|ures?)?)\b"
+)
+
+
 def is_acknowledgement(body: str | None) -> bool:
     """Whether a comment looks like nothing more than an acknowledgement ("thanks, let me know
-    when I can retest"): short, and with no question, link, picture, code or identifier in it.
+    when I can retest"): short, thanking or agreeing, with no question, link, picture, code or
+    identifier in it, and no word that a retest result or an objection would use.
 
-    Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, so
-    anything that might carry a new example or ask for something is not one. A retest result
-    ("still broken in this release") nearly always links the result or names an identifier.
+    Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, while one
+    it wrongly refuses only brings the report back to be read, so "thanks, no rush" is not one.
     """
     text = (body or "").strip()
     if not text or len(text) > 400:
         return False
-    lowered = text.lower()
-    if "?" in text or "http" in lowered or "![" in text or "<img" in lowered or "```" in text:
+    lowered = text.lower().replace("\u2019", "'")
+    if "?" in text or "http" in lowered or "![" in text or "<img" in lowered or "`" in text:
         return False
-    return not report_curies(text)
+    # In any case, unlike report_curies(), which leaves out what only might be an identifier.
+    if any(re.search(r"\d", match.group(2)) for match in _CURIE_RE.finditer(text)):
+        return False
+    return bool(_THANKS_RE.search(lowered)) and not _MORE_THAN_THANKS_RE.search(lowered)
 
 
 def classify(
@@ -238,8 +259,8 @@ def classify(
 ) -> dict:
     """Say what one report needs, from its comments and the state of the issues it links.
 
-    :param linked: {'owner/repo#N': {'state': 'open' | 'closed', ...}} for the linked issues
-        whose state is known. One that is missing counts as not closed.
+    :param linked: {'owner/repo#N': {'state': 'open' | 'closed', 'closed_at': ..., ...}} for the
+        linked issues whose state is known. One that is missing counts as not closed.
     :param seen_through: from the report's waiting entry, if it has one: comments up to this time
         have been read, so only later ones can make it a follow-up.
     :param waiting_for: from the same entry (WAITING_FOR). While it waits for a ``fix``, a
@@ -250,7 +271,9 @@ def classify(
 
     - ``unanswered``: *me* has never commented.
     - ``all-linked-closed``: every component issue it links is closed, so it may be time to
-      say it is fixed.
+      say it is fixed. Not if that has been said: a waiting entry that waits for a ``detail``,
+      or whose ``seen_through`` is later than every closure, is past this, or `next` would hand
+      the report out again after every answer.
     - ``follow-up``: somebody else has written since *me* last did (or since *seen_through*).
     - ``waiting``: answered, and at least one linked issue is still open, or a waiting entry says
       what it waits for.
@@ -277,9 +300,13 @@ def classify(
         acknowledgements = [c for c in others_since if is_acknowledgement(c.get("body"))]
         others_since = [c for c in others_since if not is_acknowledgement(c.get("body"))]
 
+    all_closed = bool(refs) and all(linked.get(ref, {}).get("state") == "closed" for ref in refs)
+    closures = [linked.get(ref, {}).get("closed_at") for ref in refs]
+    closures_seen = bool(seen_through) and all(closed_at and closed_at <= seen_through for closed_at in closures)
+
     if not mine:
         state = "unanswered"
-    elif refs and all(linked.get(ref, {}).get("state") == "closed" for ref in refs):
+    elif all_closed and waiting_for != "detail" and not closures_seen:
         state = "all-linked-closed"
     elif others_since:
         state = "follow-up"
@@ -571,7 +598,7 @@ def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
     if folder == Path(WAITING).name:
         if entry.get("state") != "waiting":
             raise ValueError(f"{where}: state must be 'waiting', not {entry.get('state')!r}")
-        return _check_waiting(entry, where, upstream or _upstream_of(entry["url"]), path.stem)
+        return _check_waiting(entry, where)
     if entry.get("state") not in ("claimed", "drafted"):
         raise ValueError(f"{where}: state must be 'claimed' or 'drafted', not {entry.get('state')!r}")
     for key in ("title", "owner"):
@@ -581,28 +608,32 @@ def check_entry(entry, path: Path, upstream: str | None = None) -> dict:
         raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry['waiting_for']!r}")
     if set(entry) & (_WAITING_KEYS - {"waiting_for"}):
         raise ValueError(f"{where}: only an entry in {WAITING}/ has {sorted(_WAITING_KEYS - {'waiting_for'})!r}")
+    if "answered" in entry:
+        answered = entry["answered"]
+        if not isinstance(answered, dict) or set(answered) != _ANSWER_KEYS:
+            raise ValueError(f"{where}: answered must have {sorted(_ANSWER_KEYS)!r}, as `claim` wrote it")
+        _check_answer(answered, f"{where}: answered", entry["url"])
     if entry["state"] == "drafted":
         return _check_draft(entry, where, path)
     _check_issues(entry, where)
     return _check_work(entry, where, complete=False) if folder == Path(RELEASED).name else entry
 
 
-def _upstream_of(url: str) -> str:
-    return url.removeprefix("https://github.com/").split("/issues/")[0]
+def _check_answer(answer: dict, where: str, report_url: str) -> None:
+    """A link to the answer that was posted, and the times it and the comments read go up to."""
+    # For whoever picks the report up again. Checked, like 'url', because a link to another
+    # report's comment would be read as this one's answer.
+    if not re.fullmatch(rf"{re.escape(report_url)}#issuecomment-\d+", str(answer.get("posted"))):
+        raise ValueError(f"{where}: posted must link the answer on the report, like {report_url}#issuecomment-123")
+    for key in ("posted_at", "seen_through"):
+        answer[key] = _timestamp(answer.get(key), f"{where}: {key}")
 
 
-def _check_waiting(entry: dict, where: str, upstream: str, number: str) -> dict:
+def _check_waiting(entry: dict, where: str) -> dict:
     _text(entry, "title", where)
     if entry.get("waiting_for") not in WAITING_FOR:
         raise ValueError(f"{where}: waiting_for must be one of {list(WAITING_FOR)!r}, not {entry.get('waiting_for')!r}")
-    # The answer that put it here, for whoever picks the report up again. Checked, like 'url',
-    # because a link to another report's comment would be read as this one's answer.
-    if not re.fullmatch(
-        rf"https://github\.com/{re.escape(upstream)}/issues/{number}#issuecomment-\d+", str(entry.get("posted"))
-    ):
-        raise ValueError(f"{where}: posted must link the answer on the report, like {entry['url']}#issuecomment-123")
-    entry["posted_at"] = _timestamp(entry.get("posted_at"), f"{where}: posted_at")
-    entry["seen_through"] = _timestamp(entry.get("seen_through"), f"{where}: seen_through")
+    _check_answer(entry, where, entry["url"])
     if "claimed_at" in entry:
         entry["claimed_at"] = _timestamp(entry["claimed_at"], f"{where}: claimed_at")
     if "verdict" not in entry:
@@ -727,7 +758,7 @@ def to_waiting(triage_dir: Path, path: Path, entry: dict, answer: dict, *, seen_
     The drafted reply moves with it, unchanged. Set beside the answer as posted, it shows what the
     maintainer changed, which is what a retrospective learns from (#226).
     """
-    waiting = {key: value for key, value in entry.items() if key not in _WAITING_KEYS}
+    waiting = {key: value for key, value in entry.items() if key not in _WAITING_KEYS | {"answered"}}
     waiting.update(
         {
             "state": "waiting",
@@ -782,26 +813,30 @@ def waiting_replies(triage_dir: Path) -> set[int]:
 
 def release_problem(triage_dir: Path, number: int, keep: bool) -> str | None:
     """Why *number* cannot be released, or None. Without *keep*, an entry with work in it is
-    refused, because deleting it would lose that work."""
+    refused, because deleting it would lose that work: anything but what `claim` wrote is work.
+    A claim on an answered report is not deleted but put back, so only a new draft is refused."""
     queue = Path(triage_dir) / "queue"
     path = queue / f"{int(number)}.yaml"
     if not path.is_file():
         return f"#{number} is not in the queue"
     try:
         entry = load_entry(path)
-        if keep:
+        if keep or "answered" in entry:
             _check_work(entry, f"queue/{path.name}", complete=entry["state"] == "drafted")
     except ValueError as e:
         return f"{e}. Correct it, or take it out, before releasing the entry"
-    has_work = entry["state"] != "claimed" or entry.get("babel_issues") or (queue / f"{number}.reply.md").is_file()
+    has_work = entry["state"] != "claimed" or (queue / f"{number}.reply.md").is_file()
+    if "answered" not in entry:
+        has_work = has_work or bool(set(entry) - _CLAIM_KEYS)
     if has_work and not keep:
         return f"#{number} has drafted work or filed issues: 'release --keep' sets them aside for the next claim"
     return None
 
 
-def release(triage_dir: Path, number: int, keep: bool) -> None:
-    """Give a claim back. With *keep*, set the entry and its reply aside in RELEASED instead of
-    deleting them."""
+def release(triage_dir: Path, number: int, keep: bool) -> str:
+    """Give a claim back, and say where its entry went. With *keep*, set the entry and its reply
+    aside in RELEASED. Otherwise delete it, or, if the report was answered before, put it back in
+    WAITING as it stood: which comments have been read is recorded only there."""
     problem = release_problem(triage_dir, number, keep)
     if problem:
         raise ValueError(problem)
@@ -814,8 +849,15 @@ def release(triage_dir: Path, number: int, keep: bool) -> None:
         if reply.is_file():
             reply.replace(released / reply.name)
         path.replace(released / path.name)
-    else:
-        path.unlink()
+        return f"work kept in {RELEASED}/"
+    entry = load_entry(path)
+    if "answered" in entry:
+        answered = entry["answered"]
+        answer = {"url": answered["posted"], "createdAt": answered["posted_at"]}
+        to_waiting(triage_dir, path, entry, answer, seen_through=answered["seen_through"], refs=[])
+        return f"answered before, so put back in {WAITING}/"
+    path.unlink()
+    return "claim dropped"
 
 
 def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: str) -> str | None:
@@ -848,13 +890,13 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
     )
     if earlier:
         kept = yaml.load(earlier.read_text(encoding="utf8"), Loader=_NoAliasSafeLoader) or {}
-        # What the entry waited for stays, as the new draft's default; where and when it was
-        # answered is on the report. 'seen' goes too: left in, the answer already posted would
-        # count as the new draft's (posted_answer()), and the entry would leave the queue at once.
+        # What the entry waited for stays, as the new draft's default; its last answer is set
+        # aside under 'answered', for release(). 'seen' goes: left in, the answer already posted
+        # would count as the new draft's (posted_answer()), and the entry would leave the queue at once.
         if earlier.parent.name == Path(WAITING).name:
-            kept = {
-                key: value for key, value in kept.items() if key not in (_WAITING_KEYS - {"waiting_for"}) | {"seen"}
-            }
+            answered = {key: kept[key] for key in ("posted", "posted_at", "seen_through") if key in kept}
+            kept = {key: value for key, value in kept.items() if key not in _ANSWER_KEYS | {"seen"}}
+            kept["answered"] = answered
         kept.update({key: entry[key] for key in ("url", "title", "state", "owner", "claimed_at")})
         path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=110), encoding="utf8")
         reply = earlier.with_name(f"{int(number)}.reply.md")
@@ -868,18 +910,28 @@ def claim(triage_dir, number: int, title: str, owner: str, now: str, upstream: s
     return None
 
 
+def needs_nothing(row: dict, triage_dir) -> bool:
+    """Whether a report is answered and waiting, and nobody released work on it for another session.
+    `next` leaves it alone, because a claim would take its entry out of WAITING and drop its reply."""
+    return row["state"] == "waiting" and not (Path(triage_dir) / RELEASED / f"{row['number']}.yaml").exists()
+
+
 def next_unclaimed(rows: list[dict], triage_dir, state: str | None = None) -> dict | None:
     """The first surveyed report with no queue file: released ones first, because somebody handed
     them over on purpose and their earlier work is waiting, then by state as in STATES, then
-    newest first."""
+    newest first. One that needs nothing (needs_nothing()) only if *state* asks for it."""
     queue = Path(triage_dir) / "queue"
     released = Path(triage_dir) / RELEASED
-    wanted = [state] if state else STATES
-    candidates = [row for row in rows if row["state"] in wanted and not (queue / f"{row['number']}.yaml").exists()]
+    candidates = [
+        row
+        for row in rows
+        if (row["state"] == state if state else not needs_nothing(row, triage_dir))
+        and not (queue / f"{row['number']}.yaml").exists()
+    ]
     candidates.sort(
         key=lambda row: (
             not (released / f"{row['number']}.yaml").exists(),
-            wanted.index(row["state"]),
+            STATES.index(row["state"]),
             -row["number"],
         )
     )
@@ -1190,6 +1242,7 @@ def fetch_linked(refs: list[str], upstream: str) -> dict:
         body = issue.get("body") or ""
         linked[ref] = {
             "state": issue["state"],
+            "closed_at": issue.get("closed_at"),
             "title": issue["title"],
             "is_pr": "pull_request" in issue,
             "has_tests": body_has_tests(body),
@@ -1347,10 +1400,12 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
     for folder, what in (("queue", "entry"), (RELEASED, "released entry")):
         for entry in read_queue(triage_dir, folder):
             report = by_number.get(entry["feedback"])
-            status = entry_status(entry, report, me)
-            if folder == RELEASED and status != "posted":
-                pairs.append((entry, "released"))
-                continue
+            if folder == RELEASED:
+                # Answered, it waits like any other, even if it was released before it was drafted
+                # (state 'claimed'): left here, `next` would hand it out before any new report.
+                status = "posted" if report and posted_answer(entry, report, me) else "released"
+            else:
+                status = entry_status(entry, report, me)
             if status == "posted":
                 answer = posted_answer(entry, report, me)
                 to_waiting(
@@ -1721,7 +1776,7 @@ def main(argv=None):
             if problems:
                 sys.exit("\n".join(problems))
             for number in args.number:
-                release(triage_dir, number, args.keep)
+                print(f"#{number}: {release(triage_dir, number, args.keep)}")
             rebuild_index(triage_dir, config)
             numbers = ", ".join(f"#{n}" for n in args.number)
             print(commit_and_push(triage_dir, f"Release {numbers}" + (", keeping their work" if args.keep else "")))
@@ -1785,10 +1840,12 @@ def main(argv=None):
             if holder:
                 sys.exit(f"#{row['number']} is already claimed by {holder}")
             # `next` hands out a group whole, because its reports probably share a cause; `claim N`
-            # takes the one report asked for and says who has the rest.
+            # takes the one report asked for and says who has the rest. A mate that is waiting needs
+            # nothing, so it is named and left where it is.
             claimed, elsewhere = [row], []
             for mate, mate_holder in group_mates(rows, row, triage_dir):
-                if mate_holder is None and args.command == "next":
+                idle = needs_nothing(mate, triage_dir) and args.command == "next" and args.state != "waiting"
+                if mate_holder is None and args.command == "next" and not idle:
                     claim(triage_dir, mate["number"], mate["title"], owner, now_utc(), config["upstream"])
                     claimed.append(mate)
                 else:
@@ -1806,7 +1863,8 @@ def main(argv=None):
                         "start from it, and check it before trusting it."
                     )
             for mate, mate_holder in elsewhere:
-                who = f"claimed by {mate_holder}" if mate_holder else "unclaimed"
+                unclaimed = "answered and waiting" if needs_nothing(mate, triage_dir) else "unclaimed"
+                who = f"claimed by {mate_holder}" if mate_holder else unclaimed
                 print(f"Same group, {who}: #{mate['number']} {mate['title']!r}. Check it before filing anything.")
     return 0
 
