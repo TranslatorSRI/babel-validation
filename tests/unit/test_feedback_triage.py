@@ -691,21 +691,26 @@ class TestExplorerLinks:
 
 
 class TestTriageDirectory:
-    def test_found_from_a_worktree_through_the_shared_git_directory(self, tmp_path, monkeypatch):
+    def test_found_from_the_tools_own_checkout_wherever_it_runs(self, tmp_path, monkeypatch):
+        """The tool runs from a worktree here, in a session whose working directory is another
+        repository: it must find this repository's main checkout, not the other repository's."""
         main = tmp_path / "main"
         main.mkdir()
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
         subprocess.run([*git, "init", "-q", str(main)], check=True)
         subprocess.run([*git, "-C", str(main), "commit", "-q", "--allow-empty", "-m", "x"], check=True)
         subprocess.run([*git, "-C", str(main), "worktree", "add", "-q", str(tmp_path / "wt")], check=True)
+        subprocess.run([*git, "init", "-q", str(tmp_path / "other")], check=True)
         monkeypatch.delenv("BABEL_TRIAGE_DIR", raising=False)
-        found = feedback_triage.find_triage_dir(None, cwd=tmp_path / "wt")
+        monkeypatch.setattr(feedback_triage, "__file__", str(tmp_path / "wt" / "feedback_triage.py"))
+        monkeypatch.chdir(tmp_path / "other")
+        found = feedback_triage.find_triage_dir(None)
         assert found.resolve() == (main / "data" / "babel-triage").resolve()
 
     def test_an_argument_or_the_environment_wins(self, tmp_path, monkeypatch):
         monkeypatch.setenv("BABEL_TRIAGE_DIR", str(tmp_path / "env"))
-        assert feedback_triage.find_triage_dir(None, cwd=tmp_path) == tmp_path / "env"
-        assert feedback_triage.find_triage_dir(str(tmp_path / "arg"), cwd=tmp_path) == tmp_path / "arg"
+        assert feedback_triage.find_triage_dir(None) == tmp_path / "env"
+        assert feedback_triage.find_triage_dir(str(tmp_path / "arg")) == tmp_path / "arg"
 
 
 class TestFetching:

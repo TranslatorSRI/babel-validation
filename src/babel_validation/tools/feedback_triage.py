@@ -6,7 +6,7 @@ Babel issue with BabelTests for each, tell the reporter where it went, and come 
 fixed. docs/feedback-triage.md describes that process; this module is the deterministic part.
 
 It works on a **triage repository**: a private Git repository, cloned to data/babel-triage/ in
-the main checkout, that holds
+this repository's main checkout, that holds
 
     config.yaml           which tracker to read, which reports are ours, which repositories
                           count as components
@@ -1171,15 +1171,19 @@ def _run(command: list[str], cwd=None) -> str:
     return result.stdout
 
 
-def find_triage_dir(argument: str | None, cwd=None) -> Path:
+def find_triage_dir(argument: str | None) -> Path:
     """Where the triage repository is cloned: ``--dir``, then ``BABEL_TRIAGE_DIR``, then
-    data/babel-triage/ in the main checkout, found through the Git directory every worktree of
-    this repository shares, so that a session in any worktree reaches the same clone."""
+    data/babel-triage/ in the main checkout of the repository this file is in, found through the
+    Git directory its worktrees share.
+
+    It starts from this file and not from the working directory, so that a session in another
+    repository (Babel, say) or in any worktree reaches the same clone. The lock is a file in the
+    clone, so two clones on one computer would let two sessions claim the same report."""
     if argument:
         return Path(argument)
     if os.environ.get("BABEL_TRIAGE_DIR"):
         return Path(os.environ["BABEL_TRIAGE_DIR"])
-    common = _run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd).strip()
+    common = _run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=Path(__file__).parent).strip()
     return Path(common).parent / "data" / "babel-triage"
 
 

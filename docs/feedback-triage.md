@@ -60,9 +60,9 @@ so nothing that quotes a report is committed here. The triage repository holds:
 ## Setting up a computer
 
 Clone the triage repository to `data/babel-triage/` in the main checkout (`data/` is
-gitignored). The tool finds it from any worktree of this repository, through the Git directory
-all worktrees share. From another repository, set `BABEL_TRIAGE_DIR`. The tool reads GitHub
-through `gh`, so `gh auth status` must show an account that can read the tracker.
+gitignored). The tool looks there whichever directory or repository it is run from, and whichever
+worktree of this repository it is run out of; `BABEL_TRIAGE_DIR` or `--dir` overrides that. The
+tool reads GitHub through `gh`, so `gh auth status` must show an account that can read the tracker.
 
 Keep **one clone per computer**, and point every session at it. The lock that makes a claim
 exclusive lives in the clone's `.git`, so two clones on one computer race each other just as two
@@ -71,8 +71,8 @@ computers do (see "When it goes wrong").
 To triage from a Babel checkout, where the code and the build data are to find a report's cause,
 read Babel's `docs/FeedbackTriage.md`
 ([NCATSTranslator/Babel#1336](https://github.com/NCATSTranslator/Babel/pull/1336) while it is
-open). The short version: run the tool with `uv run --project <this checkout>` and set
-`BABEL_TRIAGE_DIR`. `check` and `file-issue` find this checkout's `tests/targets.ini` themselves.
+open). The short version: run the tool with `uv run --project <this checkout>`. It finds this
+checkout's clone of the triage repository and its `tests/targets.ini` itself.
 
 ```bash
 gh repo clone <owner>/<triage repository> data/babel-triage
@@ -214,9 +214,9 @@ next: Once Babel#9999 merges, redraft the reply to say so.   # optional: what is
 the other way, and what the reply commits the maintainer to.
 
 `actions` logs everything done for the report besides the reply and the issues under
-`babel_issues`: a pull request opened, an issue edited, a comment on another tracker, a stopgap
-pushed, or something the maintainer did and told the session about. Add each one when it is
-taken, with the day and at least one link, and `sync`; `sync` refuses an action without both.
+`babel_issues`: a pull request opened, an issue edited, a stopgap pushed, or something the
+maintainer did and told the session about, such as a comment on another project's tracker, which a
+session drafts but never posts. Add each one when it is taken, with the day and at least one link, and `sync`; `sync` refuses an action without both.
 `next` says what is left and what it waits on. Kept this way, the log lets whoever picks the
 report up later carry on from it, the queue's history dates each step, and the retrospective
 (#226) can count what triage led to. Both fields stay with the entry when it is released, moved
