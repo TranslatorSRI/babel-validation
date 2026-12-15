@@ -15,30 +15,32 @@
 #   3. Because of (1), `biolink:OntologyClass` now appears in the main clique's types for
 #      MESH:D014867 rather than being appended by DrugChemical conflation, so its position moves.
 # The order is asserted as well as the membership; check_biolink_types() says which of the two differs.
+# Since none of this holds before 2026jul22, every test skips a target serving an older release.
 #
 
-import pytest
+import urllib.parse
+
 import requests
 
-from babel_validation.services.service_checks import truncated_repr
+from babel_validation.services.service_checks import require_babel_release, truncated_repr
+
+# The first Babel release whose Biolink types the expectations below describe.
+MINIMUM_BABEL_RELEASE = "2026jul22"
 
 
-@pytest.fixture
-def nodenorm_url(target_info):
-    return target_info["NodeNormURL"]
-
-
-def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate, allowed_individual_types):
+def check_biolink_types(target_info, expected, conflate, drug_chemical_conflate, allowed_individual_types):
     """
     Query get_normalized_nodes for every CURIE in `expected` and compare the returned Biolink types.
 
-    Every mismatch across every CURIE is collected and reported in a single assertion, so that one
-    bad clique doesn't hide the others. `allowed_individual_types` is called with the types actually
-    returned for the clique and should return the set of types each equivalent identifier may have.
-    Everything NodeNorm returned goes into the message through truncated_repr(), because it is
-    untrusted text.
+    Skips a target serving a Babel release older than MINIMUM_BABEL_RELEASE. Every mismatch across
+    every CURIE is collected and reported in a single assertion, so that one bad clique doesn't hide
+    the others. `allowed_individual_types` is called with the types actually returned for the clique
+    and should return the set of types each equivalent identifier may have. Everything NodeNorm
+    returned goes into the message through truncated_repr(), because it is untrusted text.
     """
-    url = nodenorm_url + "get_normalized_nodes"
+    require_babel_release(target_info, MINIMUM_BABEL_RELEASE)
+
+    url = urllib.parse.urljoin(target_info["NodeNormURL"], "get_normalized_nodes")
     response = requests.post(
         url,
         json={
@@ -83,7 +85,7 @@ def check_biolink_types(nodenorm_url, expected, conflate, drug_chemical_conflate
     assert not errors, f"{len(errors)} difference(s) found:\n\n" + "\n\n".join(errors)
 
 
-def test_unconflated_biolink_types(nodenorm_url):
+def test_unconflated_biolink_types(target_info):
     """
     Check a few Biolink types without conflation turned on.
     """
@@ -157,7 +159,7 @@ def test_unconflated_biolink_types(nodenorm_url):
 
     # Without conflation, every individual type should be identical to the first Biolink type.
     check_biolink_types(
-        nodenorm_url,
+        target_info,
         curies_and_expected_results,
         conflate=False,
         drug_chemical_conflate=False,
@@ -165,7 +167,7 @@ def test_unconflated_biolink_types(nodenorm_url):
     )
 
 
-def test_geneprotein_conflated_biolink_types(nodenorm_url):
+def test_geneprotein_conflated_biolink_types(target_info):
     """
     Check a few Biolink types with GeneProtein conflation turned on.
     """
@@ -210,7 +212,7 @@ def test_geneprotein_conflated_biolink_types(nodenorm_url):
 
     # With GeneProtein conflation, every individual type should be either 'biolink:Gene' or 'biolink:Protein'.
     check_biolink_types(
-        nodenorm_url,
+        target_info,
         curies_and_expected_results,
         conflate=True,
         drug_chemical_conflate=False,
@@ -218,7 +220,7 @@ def test_geneprotein_conflated_biolink_types(nodenorm_url):
     )
 
 
-def test_drugchemical_conflated_biolink_types(nodenorm_url):
+def test_drugchemical_conflated_biolink_types(target_info):
     """
     Check a few Biolink types with DrugChemical conflation turned on.
     """
@@ -255,7 +257,7 @@ def test_drugchemical_conflated_biolink_types(nodenorm_url):
 
     # With DrugChemical conflation, every individual type should be one of the chemical types.
     check_biolink_types(
-        nodenorm_url,
+        target_info,
         curies_and_expected_results,
         conflate=False,
         drug_chemical_conflate=True,
@@ -267,7 +269,7 @@ def test_drugchemical_conflated_biolink_types(nodenorm_url):
     )
 
 
-def test_fully_conflated_biolink_types(nodenorm_url):
+def test_fully_conflated_biolink_types(target_info):
     """
     Check a few Biolink types with conflation fully turned on.
     """
@@ -358,7 +360,7 @@ def test_fully_conflated_biolink_types(nodenorm_url):
 
     # With full conflation, every individual type should be one of the Biolink types for the overall clique.
     check_biolink_types(
-        nodenorm_url,
+        target_info,
         curies_and_expected_results,
         conflate=True,
         drug_chemical_conflate=True,
