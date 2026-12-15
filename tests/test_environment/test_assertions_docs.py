@@ -1,0 +1,14 @@
+import pytest
+
+from babel_validation.assertions.gen_docs import README_PATH, generate_readme
+
+
+@pytest.mark.unit
+def test_assertions_readme_is_up_to_date():
+    expected = generate_readme()
+    actual = README_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert actual == expected, (
+        "assertions/README.md is out of date.\n"
+        "Regenerate it with:\n"
+        "    uv run python -m babel_validation.assertions.gen_docs"
+    )

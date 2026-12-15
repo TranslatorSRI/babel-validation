@@ -1,48 +1,69 @@
-# website
+# Babel Validation dashboard
 
-This template should help get you started developing with Vue 3 in Vite.
+The site published at <https://translatorsri.github.io/babel-validation/>. It shows the result of
+running this repository's validation suite against every NodeNorm and NameRes deployment, once a
+day, so that a failure can be read against where it sits in the promotion pipeline: a test that
+fails in prod but passes everywhere else is a different problem from one that fails everywhere.
 
-## Recommended IDE Setup
+Astro for the pages and the build, Vue islands for the parts that filter and sort, Bootstrap 5.3
+with a small theme layer in `src/styles/theme.css`.
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur) + [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin).
+## Pages
 
-## Customize configuration
+| Page | What it answers |
+| --- | --- |
+| `/` | Is anything wrong right now? Run banner, per-environment cards, promotion-drift patterns, and the environment detail matrix. |
+| `/results/` | Which tests, exactly? The full matrix behind a sticky filter bar, filterable by outcome, category, source and environment, with the filter state in the URL so a view can be shared. |
+| `/history/` | What changed since yesterday? A diff against the previous run, then one row per run. |
 
-See [Vite Configuration Reference](https://vitejs.dev/config/).
+## Where the data comes from
 
-## Project Setup
+Nothing here queries NodeNorm or NameRes. The site renders two files that
+`.github/workflows/dashboard.yaml` regenerates daily and publishes to `gh-pages` alongside it:
 
-```sh
-npm install
-```
+- **`data/report.json`** — one entry per test, with an outcome per environment, plus each
+  deployment's `/status`. Written by `src/babel_validation/tools/generate_report.py` from the JSONL
+  that `pytest --report-jsonl` emits.
+- **`data/history.jsonl`** — one summary line per run, appended to the previously published file.
 
-### Compile and Hot-Reload for Development
+To work against real data locally, `npm run fetch-data` downloads the published copies into
+`public/data/`, which is gitignored. Or generate your own from a test run — see
+`generate_report.py`'s header for the invocation.
 
-```sh
-npm run dev
-```
-
-### Compile and Minify for Production
-
-```sh
-npm run build
-```
-
-### Run Unit Tests with [Vitest](https://vitest.dev/)
-
-```sh
-npm run test:unit
-```
-
-### Run End-to-End Tests with [Cypress](https://www.cypress.io/)
+## Commands
 
 ```sh
-npm run build
-npm run test:e2e # or `npm run test:e2e:ci` for headless testing
+npm install       # or `npm ci` against the lockfile, which is what CI uses
+npm run dev       # dev server at localhost:4321
+npm run build     # production build into dist/
+npm test          # vitest
 ```
 
-### Lint with [ESLint](https://eslint.org/)
+CI runs `npm ci` and `npm test` on Node 24, matching the lockfile's npm version.
 
-```sh
-npm run lint
-```
+## Working on it
+
+**Everything in the report is untrusted input.** It is built from GitHub issue bodies, Google Sheet
+cells and service responses, none of which anyone reviewed. The generator validates and escapes it
+server-side, but this site must also:
+
+- render report values as text through `{{ }}` only — there is no `v-html` anywhere, and adding one
+  is how this site would start executing what an issue author wrote;
+- build links from validated parts, as `reportData.js` does, never from report text verbatim;
+- keep blocklist rows withholding their detail, in the expanded-row markup as well as the label;
+- never show a Google Sheet ID or a link to one of the sheets. They are repository secrets.
+
+`src/reportData.js` holds everything about `report.json` that isn't rendering — fetching, labels,
+the "interesting" predicate, the link builders — and is the right place for logic that would
+otherwise be duplicated across two components. It is deliberately not in a `lib/` directory: the
+root `.gitignore`'s Python-template `lib/` pattern silently swallows any directory of that name.
+
+**The site is served under `<base href="/babel-validation/">`, and vitest is not.** A relative URL
+passed to `history.pushState`/`replaceState` resolves against the *document base*, not the current
+path, so `replaceState(null, '', '?q=1')` on `/results/` silently rewrites the address bar to the
+site root — a different page, which ignores the parameters. Always build these from
+`window.location.pathname`. No test can catch it: the suite mounts components at `/` with no
+`<base>` element, so the relative form works there and fails only in production.
+
+`src/deploymentOrder.js` fixes the left-to-right order of every table. Environments read in
+promotion order, so a value that differs from its left neighbour is a change on its way through.

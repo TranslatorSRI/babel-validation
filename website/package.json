@@ -1,39 +1,28 @@
 {
-  "name": "website",
-  "version": "0.0.0",
+  "name": "babel-validation-website",
+  "type": "module",
+  "version": "0.0.1",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview --port 4173",
-    "test:unit": "vitest --environment jsdom",
-    "test:e2e": "start-server-and-test preview http://localhost:4173/ 'cypress open --e2e'",
-    "test:e2e:ci": "start-server-and-test preview http://localhost:4173/ 'cypress run --e2e'",
-    "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix --ignore-path .gitignore"
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro check && astro build",
+    "test": "vitest run",
+    "preview": "astro preview",
+    "astro": "astro",
+    "fetch-data": "mkdir -p public/data && curl -fsSL -o public/data/report.json https://translatorsri.github.io/babel-validation/data/report.json -o public/data/history.jsonl https://translatorsri.github.io/babel-validation/data/history.jsonl"
   },
   "dependencies": {
-    "@popperjs/core": "^2.11.6",
-    "bootstrap": "^5.2.1",
-    "bootstrap-vue-3": "^0.3.2",
-    "bottleneck": "^2.19.5",
-    "csv-stringify": "^6.4.4",
-    "file-saver": "^2.0.5",
-    "papaparse": "^5.3.2",
-    "vue": "^3.2.38",
-    "vue-router": "^4.1.5"
+    "@astrojs/check": "^0.4.1",
+    "@astrojs/vue": "^4.0.8",
+    "astro": "^4.1.1",
+    "bootstrap": "^5.3.8",
+    "typescript": "^5.3.3",
+    "vue": "^3.4.8"
   },
   "devDependencies": {
-    "@rushstack/eslint-patch": "^1.1.4",
-    "@vitejs/plugin-vue": "^3.0.3",
-    "@vue/eslint-config-prettier": "^7.0.0",
-    "@vue/test-utils": "^2.0.2",
-    "cypress": "^10.7.0",
-    "eslint": "^8.22.0",
-    "eslint-plugin-cypress": "^2.12.1",
-    "eslint-plugin-vue": "^9.3.0",
-    "jsdom": "^20.0.0",
-    "prettier": "^2.7.1",
-    "start-server-and-test": "^1.14.0",
-    "vite": "^3.0.9",
-    "vitest": "^0.23.0"
+    "@vitejs/plugin-vue": "^6.0.8",
+    "@vue/test-utils": "^2.5.0",
+    "happy-dom": "^20.11.12",
+    "vitest": "^4.1.11"
   }
 }
