@@ -915,6 +915,78 @@ class TestCheck:
         assert statuses["Needed"] == "fail"
         assert statuses["NoSuchAssertion('EXAMPLE:1')"] == "unknown assertion"
 
+    @pytest.mark.parametrize(
+        "name, params",
+        [
+            ("ResolvesWith", "['EXAMPLE:1']"),
+            ("Resolves", "'EXAMPLE 1'"),
+            ("Resolves", "''"),
+            ("Resolves", "[]"),
+            ("HasLabel", "['EXAMPLE:1']"),
+        ],
+        ids=["too-few", "not-a-curie", "empty", "no-parameters", "no-label"],
+    )
+    def test_a_test_that_could_never_pass_is_rejected_not_failed(self, name, params):
+        # A failure says that the problem still happens; a mistyped test fails whatever is true.
+        draft = f"```yaml\nbabel_tests:\n  {name}:\n    - {params}\n```\n"
+        rows = feedback_triage.check_tests(draft, self.services())
+        assert [(target, status) for target, _test, status, _message in rows] == [
+            ("ci", "rejected"),
+            ("dev", "rejected"),
+        ]
+        assert all(message for *_rest, message in rows)
+
+    def test_an_assertion_with_no_parameters_at_all_is_rejected(self):
+        for draft in ("{{BabelTest|" + "Resolves}}", "```yaml\nbabel_tests:\n  Resolves: []\n```\n"):
+            rows = feedback_triage.check_tests(draft, {"ci": (FakeNodeNorm({}), None)})
+            assert [status for _target, _test, status, _message in rows] == ["rejected"]
+
+
+class TestExistingIssues:
+    @pytest.fixture
+    def searches(self, monkeypatch):
+        """The queries made, with GitHub answering from {number: body}."""
+        made, issues = [], {}
+
+        def gh_json(*arguments):
+            query = next(a for a in arguments if a.startswith("q="))
+            made.append(query)
+            terms = re.findall(r'"([^"]+)"', query)
+            items = [
+                {"number": n, "title": f"Issue {n}", "body": body}
+                for n, body in issues.items()
+                if any(term in body for term in terms)
+            ]
+            return {"items": items}
+
+        monkeypatch.setattr(feedback_triage, "gh_json", gh_json)
+        return made, issues
+
+    def test_every_identifier_is_searched_for(self, searches):
+        made, issues = searches
+        curies = [f"EXAMPLE:{n}" for n in range(10, 40)]
+        issues.update({3: "About EXAMPLE:39.", 2: "About EXAMPLE:10 and EXAMPLE:11.", 4: "About OTHER:1."})
+        assert feedback_triage.existing_issues("example/widgets", curies) == [
+            "example/widgets#2 Issue 2 (mentions EXAMPLE:10, EXAMPLE:11)",
+            "example/widgets#3 Issue 3 (mentions EXAMPLE:39)",
+        ]
+        # GitHub refuses a query with more than five operators, and allows 30 searches a minute.
+        assert len(made) == 5 and all(query.count(" OR ") <= 5 for query in made)
+        assert all("is:issue" in query and "repo:example/widgets" in query for query in made)
+
+    def test_long_identifiers_are_split_over_more_queries(self, searches):
+        made, _issues = searches
+        feedback_triage.existing_issues("example/widgets", [f"EXAMPLE:{n}{'x' * 90}" for n in range(6)])
+        # GitHub refuses a query whose terms come to more than 256 characters.
+        assert len(made) == 3
+
+    def test_a_match_in_a_comment_is_listed_without_saying_which(self, monkeypatch):
+        item = {"number": 5, "title": "Issue 5", "body": None}
+        monkeypatch.setattr(feedback_triage, "gh_json", lambda *arguments: {"items": [item]})
+        assert feedback_triage.existing_issues("example/widgets", ["EXAMPLE:1", "EXAMPLE:2"]) == [
+            "example/widgets#5 Issue 5 (found by searching for EXAMPLE:1, EXAMPLE:2)"
+        ]
+
 
 class TestGroups:
     def test_finds_curies_and_obo_purls_in_a_report_and_little_else(self):
@@ -1063,6 +1135,21 @@ class TestIssueDrafts:
     def test_the_curies_a_draft_tests(self):
         assert feedback_triage.draft_curies(ISSUE_BODY) == ["EXAMPLE:1", "EXAMPLE:2"]
 
+    def test_spaces_around_a_parameter_do_not_hide_its_curie(self):
+        # The assertion handlers strip them before running the test.
+        assert feedback_triage.draft_curies("{{BabelTest|" + "Resolves | CHEBI:1 |CHEBI:2\t}}") == [
+            "CHEBI:1",
+            "CHEBI:2",
+        ]
+
+    def test_a_placeholder_is_about_the_curies_in_the_drafts_text(self):
+        needed = "{{BabelTest|" + "Needed}}"
+        assert feedback_triage.draft_curies(f"Which type should CHEBI:15365 be?\n{needed}") == ["CHEBI:15365"]
+        both = f"Which type should CHEBI:15365 be?\n{needed}\n" + "{{BabelTest|" + "Resolves|CHEBI:1}}"
+        assert feedback_triage.draft_curies(both) == ["CHEBI:1", "CHEBI:15365"]
+        # With a test for each, the text may mention others only for comparison.
+        assert feedback_triage.draft_curies("Unlike CHEBI:2. {{BabelTest|" + "Resolves|CHEBI:1}}") == ["CHEBI:1"]
+
     def test_another_entry_about_the_same_identifier_is_an_overlap(self):
         mine = {"feedback": 7, "curies": ["EXAMPLE:1"]}
         other = {"feedback": 9, "curies": ["EXAMPLE:2", "OTHER:5"], "babel_issues": [{"issue": "example/widgets#3"}]}
@@ -1139,6 +1226,15 @@ class TestFileIssue(TestTriageClone):
                 "pass on ci",
             ),
             ({"services": {"dev": (FakeNodeNorm({}), None)}}, "were not run on ci"),
+            ({"body": ISSUE_BODY.replace("'biolink:Drug', 'EXAMPLE:1', 'EXAMPLE:2'", "'biolink:Drug'")}, "rejected"),
+            (
+                {
+                    "body": ISSUE_BODY.split("```")[0].replace("EXAMPLE:1 and EXAMPLE:2", "Two")
+                    + "{{BabelTest|"
+                    + "Needed}}"
+                },
+                "names no CURIE",
+            ),
         ],
     )
     def test_refuses_and_files_nothing(self, filing, changes, message):
@@ -1146,6 +1242,34 @@ class TestFileIssue(TestTriageClone):
         with pytest.raises(ValueError, match=message):
             self.file(clone, **changes)
         assert created == []
+
+    def test_the_same_report_filing_twice_for_one_identifier_is_refused(self, filing):
+        # A rerun after a failed push, say: GitHub's search does not show the first issue for a minute.
+        clone, created = filing
+        self.file(clone)
+        with pytest.raises(ValueError, match=r"queue/7\.yaml already records example/widgets#41"):
+            self.file(clone)
+        assert len(created) == 1
+        other = ISSUE_BODY.replace("EXAMPLE:", "OTHER:")
+        assert self.file(clone, body=other, table={}) == "example/widgets#42"
+        assert self.file(clone, allow_overlap=True) == "example/widgets#43"
+
+    def test_an_issue_is_announced_even_if_the_push_then_fails(self, filing, monkeypatch, capsys, tmp_path):
+        clone, created = filing
+        (clone / "config.yaml").write_text(self.CONFIG)
+        draft = tmp_path / "draft.md"
+        draft.write_text(ISSUE_BODY)
+        services = {"ci": (FakeNodeNorm(self.TABLE), None)}
+        monkeypatch.setattr(feedback_triage, "target_services", lambda targets, targets_ini: services)
+
+        def fail(triage_dir, message):
+            raise RuntimeError("git commit failed")
+
+        monkeypatch.setattr(feedback_triage, "commit_and_push", fail)
+        arguments = ["--repo", "example/widgets", "--title", "T", "--body-file", str(draft), "--agent", "a"]
+        with pytest.raises(RuntimeError, match="git commit failed"):
+            feedback_triage.main(["--dir", str(clone), "file-issue", "7", *arguments])
+        assert "Filed https://github.com/example/widgets/issues/41" in capsys.readouterr().out and len(created) == 1
 
     def drafted_with_work(self, clone):
         rows = [

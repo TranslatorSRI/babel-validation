@@ -209,6 +209,16 @@ class AssertionHandler:
             )
         return None
 
+    def why_rejected(self, params: ParamsList, label: str = "") -> str | None:
+        """Why *params* can never be evaluated (too few, malformed, empty), or None if they can.
+
+        A run reports such a params_list as an ordinary failure. This is for a caller that must
+        tell a mistyped test from one that shows a problem, such as a tool about to file an
+        issue because its test fails. It asks no service.
+        """
+        failure = self._rejection(0, [param.strip() for param in params], label)
+        return failure.message if failure else None
+
     def test_with_nodenorm(
         self, params_lists: list[ParamsList], nodenorm: NodeNormService, label: str = ""
     ) -> Iterator[TestResult]:

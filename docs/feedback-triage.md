@@ -155,7 +155,9 @@ fourth itself:
    there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
    issue whose tests pass shows up as an unexpected pass. When the expected value is a decision
    nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
-   what is undecided. Tests go in the issue body: the harness does not read comments.
+   what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
+   `CHEBI 15365`) would fail whatever is true, so it is `rejected` and the draft refused. Tests go
+   in the issue body: the harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
    maintainer has checked it. `--agent` says who. Most issues in these trackers are written by
    coding agents and carry no such notice, because only developers and their agents read them.
@@ -164,8 +166,10 @@ fourth itself:
    take them as the maintainers' word. That is why `file-issue` adds it, and only to these.
 
 It also refuses when another queue entry, or an open issue in that repository, involves any
-CURIE the draft tests. Read what it lists; if this really is a separate issue, file again with
-`--allow-overlap`. Then it records the issue and its CURIEs in the report's entry.
+CURIE the draft tests (or, with the `Needed` placeholder, any CURIE it mentions), or when the
+report's own entry already records an issue filed for one. Read what it lists; if this really is a
+separate issue, file again with `--allow-overlap`. Then it records the issue and its CURIEs in the
+report's entry.
 
 Follow the repository's issue form for the title and label. Leave the milestone and Project
 fields alone: that triage is the maintainer's. Say what was *not* checked. Then confirm the
@@ -274,13 +278,14 @@ issue, and `detail` otherwise. The heuristic is deliberately narrow, because a c
 takes for an acknowledgement goes unanswered; it applies only while a report waits for a fix.
 
 When a report is back (`follow-up` or `all-linked-closed`), `survey` says so, the README marks it,
-and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs `T wait
-N`: every comment so far counts as read, and the entry stays. If it is back because its issues
-closed since the last comment, `T wait N --for detail` keeps it waiting. An agent never runs `wait`
-unless the maintainer has said so for that report, for the same reason it never posts: it decides
-what a reporter does not hear back about. `wait` also takes in a report answered before the queue
-existed, with an entry that has no verdict, and moves a drafted entry whose reply turned out to be
-unnecessary, keeping its work. It refuses a report somebody has claimed, or one nobody has answered.
+and `next` hands it out in its turn. If the new comments need no answer, the maintainer runs
+`T wait N`: every comment so far counts as read, and the entry stays. If it is back because its
+issues closed since the last comment, `T wait N --for detail` keeps it waiting. An agent never
+runs `wait` unless the maintainer has said so for that report, for the same reason it never posts:
+it decides what a reporter does not hear back about. `wait` also takes in a report answered before
+the queue existed, with an entry that has no verdict, and moves a drafted entry whose reply turned
+out to be unnecessary, keeping its work. It refuses a report somebody has claimed, or one nobody
+has answered.
 
 ## Working in parallel
 
@@ -313,7 +318,8 @@ Two things do:
 ## When it goes wrong
 
 - **`git commit` fails in the triage clone** (a signing agent that is locked, say). The files
-  are written; run `sync` again. Never bypass signing.
+  are written; run `sync` again. Never bypass signing. If `file-issue` had already printed
+  "Filed", the issue exists: run `sync`, not `file-issue`, again.
 - **"another clone pushed changes … that conflict"**: two clones changed the same file, usually
   by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
   with its own commits unpushed, and every command fails the same way until a maintainer fixes it.

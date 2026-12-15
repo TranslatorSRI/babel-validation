@@ -15,6 +15,9 @@ class NeededHandler(AssertionHandler):
     WIKI_EXAMPLES = ["{{BabelTest|Needed}}"]
     YAML_PARAMS = "    - placeholder"
 
+    def why_rejected(self, params: ParamsList, label: str = "") -> str | None:
+        return None  # its params are ignored, so none can be wrong
+
     # Applies to both services, and ignores its params entirely: the assertion
     # records that a test is missing, so there is nothing to evaluate.
     def test_with_nodenorm(

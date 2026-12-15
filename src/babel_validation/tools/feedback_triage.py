@@ -395,13 +395,21 @@ def group_mates(rows: list[dict], row: dict, triage_dir) -> list[tuple[dict, str
 
 
 def draft_curies(text: str) -> list[str]:
-    """The CURIEs the BabelTests in a draft are about: what a duplicate would also be about."""
+    """The CURIEs the BabelTests in a draft are about: what a duplicate would also be about.
+
+    The Needed placeholder names none, so a draft with one is about every CURIE in its text.
+    """
     from babel_validation import parse_babel_tests
 
-    found = set()
+    found, placeholder = set(), False
     for assertion in parse_babel_tests(text, source_id="draft"):
+        placeholder = placeholder or assertion.assertion.lower() == "needed"
         for param_set in assertion.param_sets:
-            found.update(p for p in param_set if _TEST_CURIE_RE.fullmatch(p) and not p.lower().startswith("biolink:"))
+            # Stripped, as the assertion handlers do before they run the test.
+            params = [param.strip() for param in param_set]
+            found.update(p for p in params if _TEST_CURIE_RE.fullmatch(p) and not p.lower().startswith("biolink:"))
+    if placeholder or not found:
+        found.update(report_curies(text))
     return sorted(found)
 
 
@@ -1257,14 +1265,38 @@ def fetch_report(upstream: str, number: int) -> dict:
     return gh_json("issue", "view", str(number), "--repo", upstream, "--json", fields)
 
 
+# GitHub refuses a search with more than five operators, or whose terms pass 256 characters, and
+# allows 30 searches a minute, so CURIEs are searched for several at a time.
+SEARCH_TERMS = 6
+SEARCH_CHARS = 240
+
+
 def existing_issues(repository: str, curies: list[str]) -> list[str]:
-    """Open issues in *repository* that mention any of the first few *curies*, as 'repo#N title'."""
+    """Open issues in *repository* that mention any of *curies*, as 'repo#N title (mentions ...)'."""
+    batches: list[list[str]] = []
+    for curie in curies:
+        # Two more characters each, for the quotation marks.
+        if (
+            not batches
+            or len(batches[-1]) >= SEARCH_TERMS
+            or sum(len(c) + 2 for c in [*batches[-1], curie]) > SEARCH_CHARS
+        ):
+            batches.append([])
+        batches[-1].append(curie)
     found = {}
-    for curie in curies[:8]:
-        query = f'repo:{repository} is:issue is:open "{curie}"'
-        for item in gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=10")["items"]:
-            found[item["number"]] = f"{repository}#{item['number']} {sanitize(item['title'], 80)} (mentions {curie})"
-    return [found[number] for number in sorted(found)]
+    for batch in batches:
+        query = f"repo:{repository} is:issue is:open " + " OR ".join(f'"{curie}"' for curie in batch)
+        for item in gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=100")["items"]:
+            text = f"{item['title']}\n{item.get('body') or ''}"
+            title, mentions, searched = found.setdefault(item["number"], (item["title"], [], []))
+            searched += batch
+            mentions += [c for c in batch if re.search(re.escape(c) + r"(?!\w)", text, re.IGNORECASE)]
+    return [
+        f"{repository}#{number} {sanitize(title, 80)} "
+        # GitHub searches comments too, and its answer does not say where it found a term.
+        + (f"(mentions {', '.join(mentions)})" if mentions else f"(found by searching for {', '.join(searched)})")
+        for number, (title, mentions, searched) in sorted(found.items())
+    ]
 
 
 def create_issue(repository: str, title: str, body: str, labels: list[str]) -> dict:
@@ -1312,7 +1344,9 @@ def file_issue(
     - no other queue entry (released and waiting ones included), and no open issue in
       *repository*, involves the same CURIEs, unless
       *allow_overlap* says that was looked at. This is the check that stops two sessions
-      filing for one cause, and it works only because the caller holds the lock.
+      filing for one cause, and it works only because the caller holds the lock. Nor may this
+      report's own entry already record an issue filed for them, so that a rerun after a failed
+      push does not file a second one. A draft with no CURIE to compare is refused in the same way.
 
     The notice that an agent filed it without review is appended here. Returns 'owner/repo#N'.
     """
@@ -1337,6 +1371,7 @@ def file_issue(
     counts = check_summary(check_tests(body, services)).get(reference)
     if not counts:
         raise ValueError(f"The draft's BabelTests were not run on {reference}, the reference target")
+    # A mistyped test ("rejected") fails whatever is true, so it must not pass for the problem.
     if set(counts) - {"pass", "fail"}:
         raise ValueError(f"The draft's BabelTests did not run cleanly on {reference}: {counts}. Run 'check' on it.")
     if not counts.get("fail"):
@@ -1346,7 +1381,20 @@ def file_issue(
         )
 
     curies = draft_curies(body)
+    if not curies and not allow_overlap:
+        raise ValueError(
+            "The draft names no CURIE, so nothing could be compared with it. Name the identifiers it is about or, "
+            "if there are none, search by name and then file with --allow-overlap"
+        )
+    own = load_entry(path)
+    filed_before = [i["issue"] for i in own.get("babel_issues", []) if i["filed_by"] == "agent"]
+    shared = sorted(set(curies) & set(own.get("curies", [])))
     overlaps = (
+        [f"queue/{path.name} already records {', '.join(filed_before)}, filed for this report ({', '.join(shared)})"]
+        if filed_before and shared
+        else []
+    )
+    overlaps += (
         overlapping_entries(curies, read_queue(triage_dir), number)
         + overlapping_entries(curies, read_released(triage_dir), number, RELEASED)
         + overlapping_entries(curies, read_waiting(triage_dir), number, WAITING)
@@ -1628,8 +1676,11 @@ def check_tests(text: str, services: dict) -> list[tuple[str, str, str, str]]:
     Each params list is run on its own, so that a row can name the test it came from, as
     ``ResolvesWith('CHEBI:1', 'UMLS:C1')``: one assertion with ten params lists is otherwise ten
     indistinguishable rows. A params list that checks several CURIEs still gives a row for each.
+    One that is mistyped (too few parameters, not a CURIE) is ``rejected``, not a ``fail``: it
+    would fail whether or not the problem is there.
     """
     from babel_validation import Assertion, parse_babel_tests, run_assertions
+    from babel_validation.assertions import ASSERTION_HANDLERS
 
     rows = []
     for target, (nodenorm, nameres) in services.items():
@@ -1641,6 +1692,13 @@ def check_tests(text: str, services: dict) -> list[tuple[str, str, str, str]]:
                     one = Assertion(assertion.assertion, [param_set], issue_id="draft")
                 if param_set:
                     label += "(" + ", ".join(sanitize(repr(param), 80) for param in param_set) + ")"
+                if assertion.is_known:
+                    rejected = ASSERTION_HANDLERS[assertion.assertion.lower()].why_rejected(
+                        param_set or [], "the draft"
+                    )
+                    if rejected:
+                        rows.append((target, label, "rejected", sanitize(rejected, 300)))
+                        continue
                 report = run_assertions("draft", "", "open", [one], nodenorm=nodenorm, nameres=nameres)
                 rows += [(target, label, "unknown assertion", "") for _name in report.unknown_assertions]
                 rows += [(target, label, r.status.value, sanitize(r.message, 300)) for r in report.results]
@@ -1808,10 +1866,10 @@ def main(argv=None):
                 note=args.note,
                 allow_overlap=args.allow_overlap,
             )
+            # Said before anything else can fail: a failed push must not read as a failed filing.
+            print(f"Filed {issue_url(issue_id)}", flush=True)
             rebuild_index(triage_dir, config)
-            pushed = commit_and_push(triage_dir, f"File {issue_id} for #{args.number}")
-            repository, issue_number = issue_id.split("#")
-            print(f"Filed https://github.com/{repository}/issues/{issue_number} ({pushed})")
+            print(commit_and_push(triage_dir, f"File {issue_id} for #{args.number}"))
             print("Nobody has reviewed it. Tell the maintainer, and check the harness sees it:")
             print(f"  uv run pytest tests/github_issues/test_github_issues.py --target ci --issue {issue_id}")
         else:  # next, claim
