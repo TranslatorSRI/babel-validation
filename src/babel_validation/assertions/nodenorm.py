@@ -210,6 +210,19 @@ class ResolvesWithTypeHandler(NodeNormTest):
     def curie_params(self, params: ParamsList) -> ParamsList:
         return params[1:]
 
+    def _rejection(self, index: int, params: ParamsList, label: str) -> TestResult | None:
+        """Also reject a type that is not first or has no prefix. A Biolink type looks like a CURIE,
+        so the base class's checks accept it anywhere, and the test then fails whatever is true."""
+        rejection = super()._rejection(index, params, label)
+        if rejection:
+            return rejection
+        if not params[0].startswith("biolink:") or any(param.startswith("biolink:") for param in params[1:]):
+            return self.failed(
+                f"{self.display_name()} requires a Biolink type like 'biolink:Gene' and then only CURIEs "
+                f"in {label}, but params_list {index} is {params}"
+            )
+        return None
+
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         expected_biolink_type = params[0]
         curies = params[1:]

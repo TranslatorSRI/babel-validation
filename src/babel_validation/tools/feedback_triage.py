@@ -1301,7 +1301,11 @@ def existing_issues(repository: str, curies: list[str]) -> list[str]:
     found = {}
     for batch in batches:
         query = f"repo:{repository} is:issue is:open " + " OR ".join(f'"{curie}"' for curie in batch)
-        for item in gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=100")["items"]:
+        answer = gh_json("api", "-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=100")
+        if answer.get("incomplete_results"):
+            # A search that timed out is answered with a 200 and whatever it had found, often nothing.
+            raise RuntimeError(f"GitHub did not finish searching {repository} for duplicates: try again")
+        for item in answer["items"]:
             text = f"{item['title']}\n{item.get('body') or ''}"
             title, mentions, searched = found.setdefault(item["number"], (item["title"], [], []))
             searched += batch
@@ -1359,7 +1363,9 @@ def file_issue(
     - no other queue entry (released and waiting ones included), and no open issue in
       *repository*, involves the same CURIEs, unless
       *allow_overlap* says that was looked at. This is the check that stops two sessions
-      filing for one cause, and it works only because the caller holds the lock. Nor may this
+      filing for one cause, and it works only because the caller holds the lock. The lock covers
+      one clone, so the queue is pulled again just before this check, after the slow ones: an
+      entry another computer pushed meanwhile counts. Nor may this
       report's own entry already record an issue filed for them, so that a rerun after a failed
       push does not file a second one. A draft with no CURIE to compare is refused in the same way.
 
@@ -1401,6 +1407,11 @@ def file_issue(
             "The draft names no CURIE, so nothing could be compared with it. Name the identifiers it is about or, "
             "if there are none, search by name and then file with --allow-overlap"
         )
+    found = existing_issues(repository, curies)
+    # Nothing slow comes after this, so that little time is left for another computer to file in.
+    pull(triage_dir)
+    if not path.is_file():
+        raise ValueError(f"#{number} no longer has a queue entry, released from another computer: claim it first")
     own = load_entry(path)
     filed_before = [i["issue"] for i in own.get("babel_issues", []) if i["filed_by"] == "agent"]
     shared = sorted(set(curies) & set(own.get("curies", [])))
@@ -1413,7 +1424,7 @@ def file_issue(
         overlapping_entries(curies, read_queue(triage_dir), number)
         + overlapping_entries(curies, read_released(triage_dir), number, RELEASED)
         + overlapping_entries(curies, read_waiting(triage_dir), number, WAITING)
-        + existing_issues(repository, curies)
+        + found
     )
     if overlaps and not allow_overlap:
         raise ValueError(

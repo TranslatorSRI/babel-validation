@@ -157,8 +157,9 @@ fourth itself:
    issue whose tests pass shows up as an unexpected pass. When the expected value is a decision
    nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
    what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
-   `CHEBI 15365`) would fail whatever is true, so it is `rejected` and the draft refused. Tests go
-   in the issue body: the harness does not read comments.
+   `CHEBI 15365`, a `ResolvesWithType` whose type is not first or lacks `biolink:`) would fail
+   whatever is true, so it is `rejected` and the draft refused. Tests go in the issue body: the
+   harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
    maintainer has checked it. `--agent` says who. Most issues in these trackers are written by
    coding agents and carry no such notice, because only developers and their agents read them.
@@ -316,7 +317,9 @@ Two things do:
   and leaves it where it is, and hands one out only for `next --state waiting`.
 - **`file-issue` runs under the lock** and compares the draft's CURIEs with every other queue
   entry before it files, then writes them into the entry, so the second of two sessions is
-  told about the first whatever GitHub's search says.
+  told about the first whatever GitHub's search says. The lock covers one clone, so for a session
+  on another computer it pulls the queue again just before comparing. That leaves the few seconds
+  between one computer filing an issue and pushing its entry, when the other can still file too.
 
 ## Changing what counts as a quotation or an acknowledgement
 

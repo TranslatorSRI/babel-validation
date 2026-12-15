@@ -932,8 +932,20 @@ class TestCheck:
             ("Resolves", "''"),
             ("Resolves", "[]"),
             ("HasLabel", "['EXAMPLE:1']"),
+            ("ResolvesWithType", "['EXAMPLE:1', 'biolink:Disease']"),
+            ("ResolvesWithType", "['Disease', 'EXAMPLE:1']"),
+            ("ResolvesWithType", "['biolink:Disease', 'EXAMPLE:1', 'biolink:Gene']"),
         ],
-        ids=["too-few", "not-a-curie", "empty", "no-parameters", "no-label"],
+        ids=[
+            "too-few",
+            "not-a-curie",
+            "empty",
+            "no-parameters",
+            "no-label",
+            "type-last",
+            "type-without-prefix",
+            "two-types",
+        ],
     )
     def test_a_test_that_could_never_pass_is_rejected_not_failed(self, name, params):
         # A failure says that the problem still happens; a mistyped test fails whatever is true.
@@ -995,6 +1007,12 @@ class TestExistingIssues:
         assert feedback_triage.existing_issues("example/widgets", ["EXAMPLE:1", "EXAMPLE:2"]) == [
             "example/widgets#5 Issue 5 (found by searching for EXAMPLE:1, EXAMPLE:2)"
         ]
+
+    def test_a_search_that_github_did_not_finish_is_an_error_not_an_empty_answer(self, monkeypatch):
+        answer = {"incomplete_results": True, "total_count": 0, "items": []}
+        monkeypatch.setattr(feedback_triage, "gh_json", lambda *arguments: answer)
+        with pytest.raises(RuntimeError, match="did not finish"):
+            feedback_triage.existing_issues("example/widgets", ["EXAMPLE:1"])
 
 
 class TestGroups:
@@ -1552,6 +1570,37 @@ class TestFileIssue(TestTriageClone):
             },
         )
         with pytest.raises(ValueError, match="queue/waiting/9.yaml"):
+            self.file(clone)
+        assert created == []
+
+    def test_an_entry_another_computer_pushed_during_the_checks_is_an_overlap(self, filing, monkeypatch, tmp_path):
+        clone, created = filing
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+
+        def existing_issues(repository, curies):
+            # GitHub's search does not show the issue the other computer has just filed.
+            TestEntries().write(other, TestEntries().drafted(feedback=9, curies=["EXAMPLE:1"]), number=9)
+            feedback_triage.commit_and_push(other, "File example/widgets#40 for #9")
+            return []
+
+        monkeypatch.setattr(feedback_triage, "existing_issues", existing_issues)
+        with pytest.raises(ValueError, match=r"queue/9\.yaml also involves EXAMPLE:1"):
+            self.file(clone)
+        assert created == []
+
+    def test_a_claim_released_elsewhere_during_the_checks_files_nothing(self, filing, monkeypatch, tmp_path):
+        clone, created = filing
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+
+        def existing_issues(repository, curies):
+            feedback_triage.release(other, 7, keep=False)
+            feedback_triage.commit_and_push(other, "Release #7")
+            return []
+
+        monkeypatch.setattr(feedback_triage, "existing_issues", existing_issues)
+        with pytest.raises(ValueError, match="claim it first"):
             self.file(clone)
         assert created == []
 
