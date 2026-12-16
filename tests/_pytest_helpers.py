@@ -152,7 +152,11 @@ def _sheet_cell(value, limit=200):
 # Services, with the targets.ini key holding each one's URL. They come first in the summary,
 # each under its own heading; every other directory under tests/ (or file directly in it) is
 # listed under "Other".
-SUMMARY_SERVICES = {"nodenorm": ("NodeNorm", "NodeNormURL"), "nameres": ("NameRes", "NameResURL")}
+SUMMARY_SERVICES = {
+    "nodenorm": ("NodeNorm", "NodeNormURL"),
+    "nameres": ("NameRes", "NameResURL"),
+    "retriever": ("Retriever", "RetrieverURL"),
+}
 SUMMARY_DEFAULT_MAX_LISTED = 50
 SUMMARY_MAX_PER_GROUP = 10
 SUMMARY_MAX_FILES = 5
