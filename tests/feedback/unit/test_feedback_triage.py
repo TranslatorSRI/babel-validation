@@ -12,8 +12,8 @@ import subprocess
 import pytest
 import yaml
 
-from babel_validation.tools import feedback_triage
-from babel_validation.tools.feedback_triage import (
+import feedback_triage
+from feedback_triage import (
     claim,
     classify,
     component_refs,
