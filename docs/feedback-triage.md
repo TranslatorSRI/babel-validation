@@ -176,8 +176,10 @@ fourth itself:
 It also refuses when another queue entry, or an open issue in that repository, involves any
 CURIE the draft tests (or, with the `Needed` placeholder, any CURIE it mentions), or when the
 report's own entry already records an issue filed for one. Read what it lists; if this really is a
-separate issue, file again with `--allow-overlap`. Then it records the issue and its CURIEs in the
-report's entry.
+separate issue, file again with `--allow-overlap`. The issue given as `--parent` is listed too when
+it names the CURIE, as a broad issue that collects examples often does. It is not exempt, because
+reading it is how you find that it already covers the example in full. Then `file-issue` records the
+issue and its CURIEs in the report's entry.
 
 Follow the repository's issue form for the title and label. Leave the milestone and Project
 fields alone: that triage is the maintainer's. Say what was *not* checked. Then confirm the
@@ -399,6 +401,9 @@ EOF
   are written; run `sync` again. Never bypass signing. A pull signs the commits it rebases, so it
   can fail in the same way, with "No files conflict": unlock the agent and run `sync` again. If `file-issue` had already printed
   "Filed", the issue exists: run `sync`, not `file-issue`, again.
+- **The issue was filed but is not a sub-issue of its `--parent`**: `file-issue` still succeeds, and
+  the issue's `note` in the entry says "Could not be made a sub-issue" and why, instead of "Sub-issue
+  of". Do not file it again. Add it under the parent on GitHub, then correct the note and `sync`.
 - **"another clone pushed changes … that conflict"**: two clones changed the same entry, usually
   by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
   with its own commits unpushed, and every command fails the same way until a maintainer fixes it.
