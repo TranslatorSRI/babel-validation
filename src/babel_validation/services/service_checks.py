@@ -49,6 +49,12 @@ OPENAPI_TIMEOUT_SECONDS = 30
 # NodeNorm ES is a Python project). A fourth number ('1.2.3.4') is not a suffix: rejected.
 NODENORM_VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?!\d|\.\d)")
 
+# A NameRes /status nameres_version: a release number with an optional 'v', ignoring anything
+# after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as nodenorm_version() does: a pre-release of
+# the version that added a feature normally has it. A fourth number ('1.2.3.4') is not a
+# suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
+NAMERES_VERSION = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
+
 
 @functools.cache
 def _fetch_json(url, timeout):
@@ -252,6 +258,32 @@ def nodenorm_version(target_info):
     return tuple(int(part or 0) for part in match.groups())
 
 
+def parse_nameres_version(nameres_version):
+    """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
+    match = NAMERES_VERSION.match(nameres_version) if isinstance(nameres_version, str) else None
+    return tuple(map(int, match.groups())) if match else None
+
+
+def nameres_version(target_info):
+    """
+    Return the NameRes release a target's /status reports, as a tuple of three ints.
+
+    Only the Solr-backed NameRes reports one: the Elasticsearch-backed NameRes has no
+    nameres_version, so check ``NameResBackend`` before gating a test on this. A target that
+    reports no version we can read fails rather than guessing which side of a gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info, "NameResURL")
+    reported = status_json.get("nameres_version")
+    version = parse_nameres_version(reported)
+    assert version is not None, (
+        f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(reported)}"
+    )
+    return version
+
+
 def require_babel_release(target_info, minimum_version):
     """
     Skip the calling test unless the target serves Babel ``minimum_version`` or later.
@@ -272,6 +304,56 @@ def require_babel_release(target_info, minimum_version):
     babel_version = parse_babel_version(status_url, status_json)
     if babel_release_date(babel_version) < minimum_date:
         pytest.skip(f"{status_url} serves Babel {babel_version}; this test needs {minimum_version} or later")
+
+
+def biolink_model_version(target_info):
+    """
+    Return the Biolink Model release a target's NodeNorm /status says it loaded, as three ints.
+
+    The Redis NodeNorm reports it as ``biolink_model.tag`` and the Elasticsearch one as
+    ``biolink_model_toolkit_version``, both a tag such as 'v4.4.3'. Parsed as nodenorm_version()
+    parses its version, so 'v4.4.0-rc1' compares as 4.4.0. A target that reports no tag we can
+    read fails, and that includes a branch name such as 'master', which the Redis NodeNorm
+    loads when its deployment does not set BIOLINK_MODEL_TAG: we cannot tell which side of a
+    gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info)
+    redis_shape = status_json.get("biolink_model")
+    if isinstance(redis_shape, dict) and "tag" in redis_shape:
+        version = redis_shape["tag"]
+    else:
+        version = status_json.get("biolink_model_toolkit_version")
+    match = NODENORM_VERSION.match(version) if isinstance(version, str) else None
+    assert match, f"{status_url} reports no Biolink Model release such as 'v4.4.3': {truncated_repr(version)}"
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def require_biolink_model(target_info, minimum_version):
+    """
+    Skip the calling test unless the target's NodeNorm loaded Biolink Model ``minimum_version`` or later.
+
+    For a test of something NodeNorm computes from the Biolink Model rather than reads from
+    Babel's data, such as the ancestors in a node's ``type`` list: those follow the model the
+    deployment loads, whatever Babel release it serves. A target that reports no Biolink
+    Model release we can read fails rather than skips, as in require_babel_release().
+
+    :param target_info: The target information for this set of tests.
+    :param minimum_version: The earliest Biolink Model release the test is valid for, such as '4.4.0'.
+    """
+    minimum_match = NODENORM_VERSION.fullmatch(minimum_version)
+    assert minimum_match, f"{minimum_version!r} is not a Biolink Model release such as '4.4.0'"
+    minimum = tuple(int(part or 0) for part in minimum_match.groups())
+
+    version = biolink_model_version(target_info)
+    if version < minimum:
+        status_url, _ = get_status(target_info)  # Cached: no second request.
+        pytest.skip(
+            f"{status_url} loads Biolink Model {'.'.join(map(str, version))}; "
+            f"this test needs {minimum_version} or later"
+        )
 
 
 class NotNormalizable(AssertionError):

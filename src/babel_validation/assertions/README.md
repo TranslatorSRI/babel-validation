@@ -26,6 +26,13 @@ babel_tests:
 
 Assertion names are case-insensitive, as is the `{{BabelTest|...}}` marker itself.
 
+Only an issue's description is read: an assertion in a comment never runs
+([#229](https://github.com/TranslatorSRI/babel-validation/issues/229) asks whether it should),
+so add or correct one by editing the description. An open issue's assertions are expected to
+fail and a closed issue's to pass, whatever the reason it was closed
+([#228](https://github.com/TranslatorSRI/babel-validation/issues/228)), so move or delete an
+issue's assertions before closing it as a duplicate or as not planned.
+
 ## Params Lists
 
 Each assertion can be invoked with one or more **params lists** — independent groups of

@@ -10,12 +10,11 @@
 # once UMLS:C0011847, until a Babel release merged that CURIE into another clique. Nor do they name a concept
 # with no taxa, since which concepts have taxa changes between Babel releases too
 # (https://github.com/NCATSTranslator/Babel/issues/1168).
-import re
-
 import pytest
 import requests
 
-from babel_validation.services.service_checks import get_status, truncated_repr
+from babel_validation.services import service_checks
+from babel_validation.services.service_checks import nameres_version, truncated_repr
 
 DIABETES_MELLITUS = "MONDO:0005015"
 HUMAN = "NCBITaxon:9606"
@@ -29,10 +28,6 @@ LOOKUP_TIMEOUT_SECONDS = 30
 # does not have the flag, was released after v1.6.x. And check the NameRes version rather than the Babel release:
 # this is NameRes behaviour, and CI has served Babel 2026jul22 through NameRes v1.5.2.
 FIRST_TAXON_SPECIFIC_VERSION = (1, 6, 0)
-# A release number with an optional 'v', ignoring anything after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as
-# nodenorm_version() does: a pre-release of the version that added a feature normally has it. A fourth number
-# ('1.2.3.4') is not a suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
-NAMERES_VERSION_RE = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
 
 
 class OnlyTaxaDropsConceptsWithNoTaxa(AssertionError):
@@ -55,12 +50,6 @@ class DiabetesTaggedWithOtherTaxa(AssertionError):
     that is down, an only_taxa that drops every concept with no taxa, or a MONDO:0005015 dropped for any other reason
     fails the test as it would anywhere else, instead of reading as the bug we expected.
     """
-
-
-def parse_nameres_version(nameres_version):
-    """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
-    match = NAMERES_VERSION_RE.match(nameres_version) if isinstance(nameres_version, str) else None
-    return tuple(map(int, match.groups())) if match else None
 
 
 def is_elasticsearch(target_info):
@@ -109,16 +98,11 @@ def require_taxon_specific(target_info):
     """
     if is_elasticsearch(target_info):
         return
-    status_url, status_json = get_status(target_info, "NameResURL")
-    nameres_version = status_json.get("nameres_version")
-    version = parse_nameres_version(nameres_version)
-    assert version is not None, (
-        f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(nameres_version)}"
-    )
+    version = nameres_version(target_info)
     if version < FIRST_TAXON_SPECIFIC_VERSION:
         pytest.skip(
-            f"NameRes reports nameres_version {truncated_repr(nameres_version)}; "
-            f"only_taxa needs v{'.'.join(map(str, FIRST_TAXON_SPECIFIC_VERSION))} or later to keep concepts with no taxa"
+            f"NameRes is v{'.'.join(map(str, version))}; only_taxa needs "
+            f"v{'.'.join(map(str, FIRST_TAXON_SPECIFIC_VERSION))} or later to keep concepts with no taxa"
         )
 
 
@@ -170,31 +154,6 @@ def lookup_diabetes_with_only_taxa(target_info, taxon):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    "nameres_version,expected",
-    [
-        ("v1.6.0", (1, 6, 0)),
-        ("1.6.0", (1, 6, 0)),
-        ("v1.10.0", (1, 10, 0)),
-        ("v1.5.2", (1, 5, 2)),
-        ("v1.7.0-rc1", (1, 7, 0)),
-        ("1.8.0.dev3", (1, 8, 0)),
-        ("v1.7.0+abc123", (1, 7, 0)),
-        ("1.2.3.4", None),
-        ("1.6", None),
-        ("latest", None),
-        ("", None),
-        # An explicit id, or pytest would put all 5000 digits in the test's node ID.
-        pytest.param("1" * 5000 + ".0.0", None, id="overlong-number"),
-        (None, None),
-        (1.7, None),
-    ],
-)
-def test_parse_nameres_version(nameres_version, expected):
-    assert parse_nameres_version(nameres_version) == expected
-
-
-@pytest.mark.unit
 class TestRequireTaxonSpecific:
     """A Solr NameRes below v1.6.0 skips, one with no readable version fails, and the ES NameRes always runs."""
 
@@ -208,8 +167,8 @@ class TestRequireTaxonSpecific:
             calls.append(url_key)
             return "https://example.org/status", status_json
 
-        # require_taxon_specific() looks get_status up in this module's globals when it runs.
-        monkeypatch.setitem(globals(), "get_status", fake_get_status)
+        # nameres_version() looks get_status up in service_checks's globals when it runs.
+        monkeypatch.setattr(service_checks, "get_status", fake_get_status)
         return calls
 
     @pytest.mark.parametrize("nameres_version", ["v1.6.0", "v1.7.1", "v1.8.0-rc1"])
@@ -234,12 +193,13 @@ class TestRequireTaxonSpecific:
         require_taxon_specific(self.ES)
         assert calls == []
 
-    def test_a_long_version_is_truncated_in_the_skip_message(self, monkeypatch):
-        # The pattern anchors only at the start, so this still parses as v1.5.2 and skips.
+    def test_a_long_version_is_left_out_of_the_skip_message(self, monkeypatch):
+        # The pattern anchors only at the start, so this still parses as v1.5.2 and skips, and
+        # the message gives the parsed release rather than what /status sent.
         self._status(monkeypatch, {"nameres_version": "v1.5.2" + "x" * 100_000})
         with pytest.raises(pytest.skip.Exception) as skipped:
             require_taxon_specific(self.SOLR)
-        assert "truncated" in skipped.value.msg
+        assert "NameRes is v1.5.2;" in skipped.value.msg
         assert len(skipped.value.msg) < 1000
 
 
@@ -303,8 +263,9 @@ class TestBabel1168IsExpectedOnlyWhereItApplies:
 
     def _run(self, monkeypatch, diabetes_taxa, kept_by_only_taxa):
         """Run the mouse test against a fake Solr NameRes v1.7.0, and return what it raised and its xfail's raises=."""
-        monkeypatch.setitem(
-            globals(),
+        # nameres_version() looks get_status up in service_checks's globals when it runs.
+        monkeypatch.setattr(
+            service_checks,
             "get_status",
             lambda target_info, url_key="NodeNormURL": ("https://example.org/status", {"nameres_version": "v1.7.0"}),
         )

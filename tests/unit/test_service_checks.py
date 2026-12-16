@@ -18,12 +18,16 @@ from babel_validation.services.service_checks import (
     MAX_REPR_LENGTH,
     assert_backend,
     assert_x_translator,
+    biolink_model_version,
     get_openapi,
     get_status,
+    nameres_version,
     nodenorm_version,
     openapi_url,
     parse_babel_version,
+    parse_nameres_version,
     require_babel_release,
+    require_biolink_model,
     truncated_keys_repr,
     truncated_repr,
 )
@@ -269,6 +273,71 @@ class TestRequireBabelRelease:
             require_babel_release(self.TARGET, "latest")
 
 
+class TestBiolinkModelVersion:
+    """Both NodeNorm backends report the Biolink Model they load, each in its own shape."""
+
+    TARGET = {"NodeNormURL": "https://example.org/"}
+
+    def _status(self, monkeypatch, status_json):
+        monkeypatch.setattr(service_checks, "get_status", lambda target_info: (STATUS_URL, status_json))
+
+    @pytest.mark.parametrize(
+        "status_json, expected",
+        [
+            # The Redis NodeNorm, as nodenormalization-sri.renci.org reported it in 2026-12.
+            ({"biolink_model": {"tag": "v4.4.3", "url": "https://example.org/"}}, (4, 4, 3)),
+            # The Elasticsearch NodeNorm, as nodenorm-es.transltr.io reported it in 2026-12.
+            ({"biolink_model_toolkit_version": "v4.4.3"}, (4, 4, 3)),
+            ({"biolink_model_toolkit_version": "4.3.1"}, (4, 3, 1)),
+            ({"biolink_model": {"tag": "v4.4.0-rc1"}}, (4, 4, 0)),
+        ],
+    )
+    def test_a_release_is_read_from_either_shape(self, monkeypatch, status_json, expected):
+        self._status(monkeypatch, status_json)
+        assert biolink_model_version(self.TARGET) == expected
+
+    @pytest.mark.parametrize(
+        "status_json",
+        [
+            {"status": "running"},
+            # The Redis NodeNorm's default when its deployment sets no BIOLINK_MODEL_TAG.
+            {"biolink_model": {"tag": "master"}},
+            {"biolink_model": "v4.4.3"},
+            {"biolink_model_toolkit_version": None},
+        ],
+    )
+    def test_anything_else_fails(self, monkeypatch, status_json):
+        self._status(monkeypatch, status_json)
+        with pytest.raises(AssertionError, match="no Biolink Model release"):
+            biolink_model_version(self.TARGET)
+
+    def test_the_failure_escapes_what_the_service_said(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model_toolkit_version": "\x1b[2Jnope"})
+        with pytest.raises(AssertionError) as excinfo:
+            biolink_model_version(self.TARGET)
+        assert "\x1b" not in str(excinfo.value)
+
+    @pytest.mark.parametrize("tag", ["v4.4.0", "v4.4.3", "v5.0.0"])
+    def test_the_minimum_release_or_a_later_one_runs(self, monkeypatch, tag):
+        self._status(monkeypatch, {"biolink_model": {"tag": tag}})
+        require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_an_older_release_skips(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model_toolkit_version": "v4.3.3"})
+        with pytest.raises(pytest.skip.Exception, match="loads Biolink Model 4.3.3"):
+            require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_an_unreadable_release_fails_rather_than_skips(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model": {"tag": "master"}})
+        with pytest.raises(AssertionError, match="no Biolink Model release"):
+            require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_a_malformed_minimum_is_a_test_bug(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model": {"tag": "v4.4.3"}})
+        with pytest.raises(AssertionError, match="not a Biolink Model release"):
+            require_biolink_model(self.TARGET, "latest")
+
+
 class FakeResponse:
     def __init__(self, status_code, json_body):
         self.status_code = status_code
@@ -427,3 +496,59 @@ class TestNodeNormVersion(FetchesJSON):
     def test_anything_else_fails(self, monkeypatch, version):
         with pytest.raises(AssertionError, match="no NodeNorm release number"):
             self._version(monkeypatch, version)
+
+
+@pytest.mark.parametrize(
+    "nameres_version,expected",
+    [
+        ("v1.6.0", (1, 6, 0)),
+        ("1.6.0", (1, 6, 0)),
+        ("v1.10.0", (1, 10, 0)),
+        ("v1.5.2", (1, 5, 2)),
+        ("v1.7.0-rc1", (1, 7, 0)),
+        ("1.8.0.dev3", (1, 8, 0)),
+        ("v1.7.0+abc123", (1, 7, 0)),
+        ("1.2.3.4", None),
+        ("1.6", None),
+        ("latest", None),
+        ("", None),
+        # An explicit id, or pytest would put all 5000 digits in the test's node ID.
+        pytest.param("1" * 5000 + ".0.0", None, id="overlong-number"),
+        (None, None),
+        (1.7, None),
+    ],
+)
+def test_parse_nameres_version(nameres_version, expected):
+    assert parse_nameres_version(nameres_version) == expected
+
+
+class TestNameResVersion(FetchesJSON):
+    """The Solr-backed NameRes reports its release as nameres_version; a gate needs to read it or fail."""
+
+    def _version(self, monkeypatch, status_json):
+        urls = []
+
+        def fake_get(url, timeout=None):
+            urls.append(url)
+            return FakeResponse(200, status_json)
+
+        monkeypatch.setattr(service_checks.requests, "get", fake_get)
+        version = nameres_version(
+            {"NodeNormURL": "https://nodenorm.example.org/", "NameResURL": "https://example.org/"}
+        )
+        assert urls == ["https://example.org/status"]
+        return version
+
+    def test_a_release_number_is_read_from_the_nameres_status(self, monkeypatch):
+        assert self._version(monkeypatch, {"nameres_version": "v1.7.1"}) == (1, 7, 1)
+
+    @pytest.mark.parametrize("status_json", [{}, {"nameres_version": None}, {"nameres_version": "latest"}])
+    def test_anything_else_fails(self, monkeypatch, status_json):
+        with pytest.raises(AssertionError, match="reports no NameRes release number"):
+            self._version(monkeypatch, status_json)
+
+    def test_the_failure_is_bounded_and_escaped(self, monkeypatch):
+        with pytest.raises(AssertionError) as failure:
+            self._version(monkeypatch, {"nameres_version": "\x1b[31m" + "x" * 100_000})
+        assert "\x1b" not in str(failure.value)
+        assert len(str(failure.value)) < 1000
