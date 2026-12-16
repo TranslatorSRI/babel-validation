@@ -36,6 +36,12 @@ come out then, but only a release that still has duplicate leaders, loaded with 
 tests the fix, and a deployment that goes back to the August index gets the `null`s back.
 `test_issue_40.py` has no such catch: its CURIEs resolve only if their compendia were loaded.
 
+**Nor does an XPASS in `test_issue_65.py` show that #65 is fixed.** #65 is about the API, which
+answers `null` for a whole conflated group because of one document it refuses. Either a new load of
+2026jul22 or the next Babel release takes those documents away, and the `null`s with them, whatever
+the API does. Before recommending that #65 be closed, check that `_lookup_curie_metadata()` no
+longer gives up on the group.
+
 **Give each xfail here the bug's own exception, never a bare strict xfail.** A fix can
 replace one wrong answer with another, and a bare xfail absorbs both: after #41 was closed,
 NodeNorm ES stopped merging a duplicate leader's types and started answering it with `null`
@@ -80,7 +86,11 @@ The ES service exposes only `/status`, `/get_normalized_nodes`, `/get_setid`,
 `/get_semantic_types` and `/get_allowed_conflations`: there is no raw-document or query
 endpoint, so what the index holds has to be inferred from API output. Two signatures:
 
-- **`null` on ES, a clique on Redis** for the same Babel release, one of two things. The
+- **`null` on ES, a clique on Redis** for the same Babel release, one of three things. First ask
+  again with `conflate=false&drug_chemical_conflate=false`. If the CURIE then resolves, another
+  clique in its conflated group is a duplicate leader, and the API refuses the whole group because
+  of it (#65): look the group's other members, which Redis lists, up in
+  `duplicate_clique_leaders.tsv`, below. If it is still `null`, the CURIE's own clique is at fault. The
   compendium the clique lives in was not loaded (#40): confirm by finding which
   `compendia/*.txt` file holds the CURIE. Or the index holds a merged document for it, because
   it leads a clique in two compendia, and the API refuses its list-valued `type` (#62): look it
