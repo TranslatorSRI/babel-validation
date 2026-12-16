@@ -903,6 +903,25 @@ class TestTriageClone:
         assert json.loads((other / "survey.json").read_text())["read"] == "2026-01-02"
         assert "Read 2026-01-02." in (other / "survey.md").read_text()
 
+    def test_a_commit_that_cannot_be_signed_during_a_pull_is_not_called_a_conflict(self, clone, tmp_path):
+        # A rebase signs the commits it moves, so a locked signing agent stops it with no file in conflict.
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        (clone / "one.txt").write_text("1")
+        feedback_triage.commit_and_push(clone, "One")
+        (other / "two.txt").write_text("2")
+        feedback_triage._commit(other, "Two")
+        for key, value in [("commit.gpgsign", "true"), ("gpg.format", "openpgp"), ("gpg.program", "false")]:
+            subprocess.run(["git", "-C", str(other), "config", key, value], check=True)
+        with pytest.raises(RuntimeError, match="gpg failed to sign") as error:
+            feedback_triage.pull(other)
+        assert "Run 'sync' again" in str(error.value) and "another clone pushed" not in str(error.value)
+        assert not (other / ".git" / "rebase-merge").exists() and (other / "two.txt").is_file()
+        # Once the agent answers, the same clone carries on.
+        subprocess.run(["git", "-C", str(other), "config", "commit.gpgsign", "false"], check=True)
+        assert "pushed" in feedback_triage.commit_and_push(other, "Again")
+        assert (other / "one.txt").is_file()
+
     def test_a_pull_that_fails_without_a_rebase_keeps_its_own_message(self, clone):
         feedback_triage.commit_and_push(clone, "First")
         subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)

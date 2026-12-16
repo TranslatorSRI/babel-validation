@@ -385,7 +385,8 @@ EOF
 ## When it goes wrong
 
 - **`git commit` fails in the triage clone** (a signing agent that is locked, say). The files
-  are written; run `sync` again. Never bypass signing. If `file-issue` had already printed
+  are written; run `sync` again. Never bypass signing. A pull signs the commits it rebases, so it
+  can fail in the same way, with "No files conflict": unlock the agent and run `sync` again. If `file-issue` had already printed
   "Filed", the issue exists: run `sync`, not `file-issue`, again.
 - **"another clone pushed changes … that conflict"**: two clones changed the same entry, usually
   by claiming the same report at once. The tool aborted the rebase, so the clone is as it was,
