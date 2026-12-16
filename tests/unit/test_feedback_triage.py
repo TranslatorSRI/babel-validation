@@ -856,6 +856,23 @@ class TestTriageClone:
         index = (other / "README.md").read_text()
         assert "one@laptop" in index and "two@desktop" in index
 
+    def test_two_clones_surveying_at_once_keep_one_whole_survey(self, clone, tmp_path):
+        # Both surveys rewrite survey.json and survey.md. Merging them line by line could leave a
+        # file that is neither, so the one that was pushed first is kept whole.
+        def write_survey(where, read):
+            (where / "survey.json").write_text(json.dumps({"read": read, "reports": []}, indent=1))
+            (where / "survey.md").write_text(f"# Survey\n\nRead {read}.\n")
+
+        write_survey(clone, "2026-01-01")
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        write_survey(clone, "2026-01-02")
+        write_survey(other, "2026-01-03")
+        feedback_triage.commit_and_push(clone, "Survey")
+        assert "pushed" in feedback_triage.commit_and_push(other, "Survey")
+        assert json.loads((other / "survey.json").read_text())["read"] == "2026-01-02"
+        assert "Read 2026-01-02." in (other / "survey.md").read_text()
+
     def test_a_pull_that_fails_without_a_rebase_keeps_its_own_message(self, clone):
         feedback_triage.commit_and_push(clone, "First")
         subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", str(clone / "nowhere.git")], check=True)
