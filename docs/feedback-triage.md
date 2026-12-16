@@ -285,9 +285,9 @@ waits for what that draft says, not for what the last one did.
 An entry waits for one of two things, `waiting_for`:
 
 - **`fix`**: a component issue to be fixed. While it waits, most comments are "thanks, let me know
-  when I can retest". A comment is taken for one (`is_acknowledgement()`) if it is short, starts by
-  thanking or agreeing, has no question mark, link, picture, code or digit in it, and has none
-  of the words a retest result or an objection would use ("still", "not", "but", "wrong"). It does
+  when I can retest". A comment is taken for one (`is_acknowledgement()`) only if it says nothing
+  else: every clause is thanks, agreement, "I'll retest when it's out" or "let me know when it's
+  out", in one of the wordings the tool lists. Anything else in it brings the report back. It does
   not make the report a `follow-up`, and `survey.md` lists it beside the report as "not counted".
   Anything else, or every linked issue closing, brings the report back. A closure from before
   `seen_through`, or from before the maintainer's last comment on the report, does not: the reporter
@@ -352,9 +352,11 @@ Two things do:
 ## Changing what counts as a quotation or an acknowledgement
 
 `quoted_from()` and `is_acknowledgement()` are guesses about how people write, so try a change on
-the real reports before trusting it. A rule that looked narrow (short, no question, link or CURIE)
-took about a third of real comments for acknowledgements, most of them substantive, which made-up
-examples did not show. This prints what each accepts or flags today. It only reads GitHub, and its
+the real reports before trusting it. `is_acknowledgement()` lists what an acknowledgement may say,
+because ruling out what an objection would say does not work: "short, with no question, link or
+CURIE" took about a third of real comments for acknowledgements, most of them substantive, and
+refusing objecting words as well ("not", "still", "wrong") still let through "Thanks, unfortunately
+it never returns the gene". To accept another wording, add it to `_ACKNOWLEDGEMENTS_RE`. This prints what each accepts or flags today. It only reads GitHub, and its
 output quotes private reports, so keep it out of this repository and out of issues.
 
 ```bash

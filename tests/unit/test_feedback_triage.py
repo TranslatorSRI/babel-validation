@@ -130,6 +130,10 @@ class TestWaiting:
             "\U0001f44d",
             "Great, I'll wait for the release.",
             "@maintainer Thank you!",
+            "Thank you so much @maintainer !",
+            "Thanks for bringing this up @some-one",
+            "Sounds good! Please let me know when/if you need a retest",
+            "Thanks for the quick reply, I\u2019ll retest once it\u2019s deployed \U0001f44d\U0001f3fd",
         ],
     )
     def test_an_acknowledgement(self, body):
@@ -158,6 +162,15 @@ class TestWaiting:
             "Thanks, please reopen",
             "The second result is the gene.",
             "Quick note that the second result comes from the other source. Thanks!",
+            # No list of objecting words is complete, so what counts is that nothing else is said.
+            "Thanks, unfortunately it never returns the gene.",
+            "Okay, the results are different from what I expected",
+            "Thanks. Please use the MONDO term rather than the UMLS one.",
+            "OK, so please close this report.",
+            "Thanks, please fix this",
+            "Got it working",
+            "@maintainer",
+            "...",
         ],
         ids=[
             "empty",
@@ -180,10 +193,21 @@ class TestWaiting:
             "reopen",
             "no-thanks-in-it",
             "thanks-last",
+            "never",
+            "different",
+            "use-another-term",
+            "close-it",
+            "a-request",
+            "a-result",
+            "only-a-mention",
+            "only-punctuation",
         ],
     )
     def test_not_an_acknowledgement(self, body):
         assert not feedback_triage.is_acknowledgement(body)
+
+    def test_a_long_comment_of_near_misses_is_fast(self):
+        assert not feedback_triage.is_acknowledgement("thanks for the " * 20_000)
 
     def classify(self, comments, **waiting):
         an_issue = issue(comments=[comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12"), *comments])

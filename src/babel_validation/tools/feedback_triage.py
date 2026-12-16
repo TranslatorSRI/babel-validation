@@ -243,36 +243,41 @@ def _by_agent(comment: dict, agent_markers: list[str]) -> bool:
     return any(marker.lower() in body for marker in agent_markers)
 
 
-# How an acknowledgement starts, after a mention perhaps (a finding often ends with thanks), and
-# what a comment with more to it says as well or instead.
-_THANKS_RE = re.compile(
-    r"\s*(?:@[\w-]+\W+)?"
-    r"(?:(?:thanks|thank you|thx|ok|okay|sounds good|great|perfect|got it|will do|noted|appreciated?)\b|\U0001f44d)"
+# Everything an acknowledgement may say, one pattern per clause: thanks, agreement, "I'll retest when
+# it's out" and "let me know when it's out". In lower case, with straight apostrophes.
+_WHEN = (
+    r"(?:(?:after|for|until) the (?:next )?(?:fix|release)"
+    r"|(?:when|once|if|when/if|if/when|after|until|as soon as) (?:"
+    r"(?:it|this|that|the (?:next )?(?:fix|release))(?: is|'s| has been) "
+    r"(?:out|ready|available|deployed|released|fixed|live|done)(?: to (?:re)?test)?"
+    r"|(?:i|we) can (?:re)?test(?: it| this)?"
+    r"|you need (?:a retest|me to retest|anything)(?: on (?:it|this|that))?))"
 )
-_MORE_THAN_THANKS_RE = re.compile(
-    r"n't\b|\b(?:not|cannot|no|still|same|again|also|but|however|instead|wrong|incorrect|broken|missing|reopen|"
-    r"problems?|bugs?|errors?|fail(?:s|ed|ing|ures?)?)\b"
+_ACKNOWLEDGEMENTS_RE = re.compile(
+    r"(?:many )?(?:thanks|thank you|thx)(?: so much| very much| a lot| again)?"
+    r"(?: for (?:(?:the|your) (?:quick |prompt )?(?:update|reply|response|help|explanation)"
+    r"|bringing this up|looking into (?:it|this)|letting (?:me|us) know))?"
+    r"|ok|okay|sounds (?:good|great)|great|perfect|got it|will do|noted|understood|(?:much )?appreciated"
+    rf"|(?:(?:i|we)(?:'ll| will)|will) (?:wait|(?:re)?test)(?: it| this)?(?: {_WHEN})?"
+    rf"|(?:please )?(?:keep (?:me|us) (?:posted|updated)|let (?:me|us) know)(?: {_WHEN})?"
 )
+_THUMBS_UP_RE = re.compile("\U0001f44d[\U0001f3fb-\U0001f3ff]?")
 
 
 def is_acknowledgement(body: str | None) -> bool:
-    """Whether a comment looks like nothing more than an acknowledgement ("thanks, let me know
-    when I can retest"): short, starting with thanks or agreement, with no question, link,
-    picture, code or digit in it, and no word that a retest result or an objection would use.
+    """Whether a comment says nothing more than an acknowledgement ("thanks, let me know when I
+    can retest"): every clause of it is one of _ACKNOWLEDGEMENTS_RE or a thumbs up, mentions aside.
 
-    Deliberately narrow. A comment it wrongly calls an acknowledgement goes unanswered, while one
-    it wrongly refuses only brings the report back to be read, so "thanks, no rush" is not one.
+    It lists what an acknowledgement may say and not what an objection would, because no list of
+    objections is complete: "Thanks, unfortunately it never returns the gene" has no word that is
+    obviously one. A comment it wrongly calls an acknowledgement goes unanswered, while one it
+    wrongly refuses only brings the report back to be read, so "thanks, no rush" is not one.
     """
-    text = (body or "").strip()
-    if not text or len(text) > 400:
-        return False
-    lowered = text.lower().replace("\u2019", "'")
-    if "?" in text or "http" in lowered or "![" in text or "<img" in lowered or "`" in text:
-        return False
-    # Any digit, not only a CURIE's: reporters also write C0011849, MONDO 0005148 and #123.
-    if re.search(r"\d", text):
-        return False
-    return bool(_THANKS_RE.match(lowered)) and not _MORE_THAN_THANKS_RE.search(lowered)
+    text = re.sub(r"(?<![\w@])@[\w/-]+", " ", (body or "").lower().replace("\u2019", "'"))
+    text, thumbs = _THUMBS_UP_RE.subn(".", text)
+    clauses = [" ".join(clause.split()) for clause in re.split(r"[.,;!\n]", text)]
+    clauses = [clause for clause in clauses if clause]
+    return bool(clauses or thumbs) and all(_ACKNOWLEDGEMENTS_RE.fullmatch(clause) for clause in clauses)
 
 
 def classify(
