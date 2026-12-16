@@ -352,15 +352,18 @@ Two things do:
   on another computer it pulls the queue again just before comparing. That leaves the few seconds
   between one computer filing an issue and pushing its entry, when the other can still file too.
 
-## Changing what counts as a quotation or an acknowledgement
+## Changing what counts as a quotation, a name or an acknowledgement
 
-`quoted_from()` and `is_acknowledgement()` are guesses about how people write, so try a change on
-the real reports before trusting it. `is_acknowledgement()` lists what an acknowledgement may say,
-because ruling out what an objection would say does not work: "short, with no question, link or
-CURIE" took about a third of real comments for acknowledgements, most of them substantive, and
-refusing objecting words as well ("not", "still", "wrong") still let through "Thanks, unfortunately
-it never returns the gene". To accept another wording, add it to `_ACKNOWLEDGEMENTS_RE`. This prints what each accepts or flags today. It only reads GitHub, and its
-output quotes private reports, so keep it out of this repository and out of issues.
+`quoted_from()`, `name_parts_in()` and `is_acknowledgement()` are guesses about how people write, so
+try a change on the real reports before trusting it. `is_acknowledgement()` lists what an
+acknowledgement may say, because ruling out what an objection would say does not work: "short, with
+no question, link or CURIE" took about a third of real comments for acknowledgements, most of them
+substantive, and refusing objecting words as well ("not", "still", "wrong") still let through
+"Thanks, unfortunately it never returns the gene". To accept another wording, add it to
+`_ACKNOWLEDGEMENTS_RE`.
+
+This prints what each accepts or flags today. It only reads GitHub, and its output quotes private
+reports and names reporters, so keep it out of this repository and out of issues.
 
 ```bash
 uv run python - <<'EOF'
@@ -376,9 +379,14 @@ for report in ft.fetch_reports(config):
         repository, number = ref.split("#")
         issue = ft.gh_json("api", f"repos/{repository}/issues/{number}")
         pairs += 1
-        quoted = ft.quoted_from(report, f"{issue['title']}\n{issue['body'] or ''}", me)
+        filed = f"{issue['title']}\n{issue['body'] or ''}"
+        quoted = ft.quoted_from(report, filed, me)
         if quoted:
             print(f"{ref} quotes #{report['number']}: {quoted!r}")
+        author = report["author"]
+        names = author["login"].lower() != me.lower() and ft.name_parts_in(author.get("name") or "", filed)
+        if names:
+            print(f"{ref} has part of the name of #{report['number']}'s reporter: {names!r}")
 accepted = [c for c in comments if ft.is_acknowledgement(c)]
 print(*(repr(c[:200]) for c in accepted), sep="\n")
 print(f"{len(accepted)} of {len(comments)} comments are acknowledgements; {pairs} linked issues compared")
