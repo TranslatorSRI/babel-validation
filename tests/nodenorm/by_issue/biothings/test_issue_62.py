@@ -21,7 +21,9 @@ from babel_validation.services.service_checks import (
 )
 
 # The duplicate leaders below are 2026jul22's; each release rearranges them, and
-# Babel #1124 stops a CURIE leading two cliques from the release after it.
+# Babel #1124 stops a CURIE leading two cliques from the release after it. An
+# XPASS on that release does not show that NodeNorm ES handles a duplicate leader
+# (AGENTS.md, beside this file).
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> the compendia it leads a clique in, per

@@ -19,6 +19,10 @@
 # 2026jul22 is loaded again they XPASS if the types come back well-formed, and
 # the marker comes out; if merged types come back instead, they fail, which is
 # #41 again.
+#
+# An XPASS on a later Babel release does not show that the loader is fixed:
+# Babel #1124 stops a CURIE leading two cliques from the release after 2026jul22,
+# so there is nothing left to merge (AGENTS.md, beside this file).
 import pytest
 
 from babel_validation.services.service_checks import (

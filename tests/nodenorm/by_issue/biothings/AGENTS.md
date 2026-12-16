@@ -29,6 +29,13 @@ Only the API's was live, over an index that still held the merged documents, and
 load of 2026jul22 should clear all three. Reindexing the old MongoDB collection would not: the
 plugin's `README.md` says it needs a new dump and upload.
 
+**An XPASS on a later Babel release does not show that #41's loader fix works.** NCATSTranslator/Babel#1124
+stops Babel giving a CURIE two cliques from the release after 2026jul22, so on that release
+`test_issue_41.py` and `test_issue_62.py` should pass on ES whatever the loader does. The markers can
+come out then, but only a release that still has duplicate leaders, loaded with the fixed loader,
+tests the fix, and a deployment that goes back to the August index gets the `null`s back.
+`test_issue_40.py` has no such catch: its CURIEs resolve only if their compendia were loaded.
+
 **Give each xfail here the bug's own exception, never a bare strict xfail.** A fix can
 replace one wrong answer with another, and a bare xfail absorbs both: after #41 was closed,
 NodeNorm ES stopped merging a duplicate leader's types and started answering it with `null`
