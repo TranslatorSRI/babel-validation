@@ -18,7 +18,9 @@ from babel_validation.services.service_checks import (
 )
 
 # Food.txt first appeared in this release; CLO cell lines resolve on it too. Older
-# deployments are skipped.
+# deployments are skipped. Unlike the tests for #41, #62 and #65, these are not held
+# to 2026jul22 with babel_release_params(): a later release resolves these CURIEs only
+# if its compendia were loaded, so an XPASS there does show that the loader is fixed.
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> (label, Babel type). Food.txt cliques are DrugBank/UNII/CHEBI-led; the

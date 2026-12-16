@@ -29,18 +29,25 @@ Only the API's was live, over an index that still held the merged documents, and
 load of 2026jul22 should clear all three. Reindexing the old MongoDB collection would not: the
 plugin's `README.md` says it needs a new dump and upload.
 
-**An XPASS on a later Babel release does not show that #41's loader fix works.** NCATSTranslator/Babel#1124
-stops Babel giving a CURIE two cliques from the release after 2026jul22, so on that release
-`test_issue_41.py` and `test_issue_62.py` should pass on ES whatever the loader does. The markers can
-come out then, but only a release that still has duplicate leaders, loaded with the fixed loader,
-tests the fix, and a deployment that goes back to the August index gets the `null`s back.
-`test_issue_40.py` has no such catch: its CURIEs resolve only if their compendia were loaded.
+**`test_issue_41.py`, `test_issue_62.py` and `test_issue_65.py` ask NodeNorm ES for 2026jul22 by
+name**, with `babel_release_params()`, so they go on testing that data after a target's default moves
+to a later release. NCATSTranslator/Babel#1124 stops Babel giving a CURIE two cliques from the release
+after 2026jul22, so on a later release all three would pass on ES whatever the loader and the API do.
+`test_issue_40.py` has no such catch and follows the default: its CURIEs resolve only if their
+compendia were loaded.
 
-**Nor does an XPASS in `test_issue_65.py` show that #65 is fixed.** #65 is about the API, which
-answers `null` for a whole conflated group because of one document it refuses. Either a new load of
-2026jul22 or the next Babel release takes those documents away, and the `null`s with them, whatever
-the API does. Before recommending that #65 be closed, check that `_lookup_curie_metadata()` no
-longer gives up on the group.
+**An XPASS in those three has two possible causes, so look at `babel` in `/status` first.**
+
+- `available_versions` still lists 2026jul22: it was loaded again, and its index under `indices` has a
+  new date. For #41 and #62, the loader fix works and the markers can come out.
+- `available_versions` no longer lists it: the target has retired it, and the tests ran on its default,
+  which has no duplicate leaders. That says nothing about either fix. The markers can come out, but
+  only a release that still has duplicate leaders tests the fix.
+
+**Neither cause shows that #65 is fixed.** #65 is about the API, which answers `null` for a whole
+conflated group because of one document it refuses. Both causes take those documents away, and the
+`null`s with them, whatever the API does. Before recommending that #65 be closed, check that
+`_lookup_curie_metadata()` no longer gives up on the group.
 
 **Give each xfail here the bug's own exception, never a bare strict xfail.** A fix can
 replace one wrong answer with another, and a bare xfail absorbs both: after #41 was closed,

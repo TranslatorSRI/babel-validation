@@ -15,15 +15,16 @@ import pytest
 
 from babel_validation.services.service_checks import (
     NotNormalizable,
+    babel_release_params,
     get_normalized_node,
-    require_babel_release,
     truncated_repr,
 )
 
 # The duplicate leaders below are 2026jul22's; each release rearranges them, and
-# Babel #1124 stops a CURIE leading two cliques from the release after it. An
-# XPASS on that release does not show that NodeNorm ES handles a duplicate leader
-# (AGENTS.md, beside this file).
+# Babel #1124 stops a CURIE leading two cliques from the release after it. So
+# NodeNorm ES is asked for 2026jul22 by name: an XPASS on a later release, which
+# can still happen once a target retires 2026jul22, does not show that it handles
+# a duplicate leader (AGENTS.md, beside this file).
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> the compendia it leads a clique in, per
@@ -40,7 +41,7 @@ SINGLE_LEADER = "MESH:C088986"
 
 @pytest.mark.parametrize("curie", sorted(DUPLICATE_LEADERS))
 def test_duplicate_leader_normalizes(request, target_info, curie):
-    require_babel_release(target_info, BABEL_RELEASE)
+    release = babel_release_params(target_info, BABEL_RELEASE)
     if target_info["NodeNormBackend"] == "elasticsearch":
         # Only the null is expected: an outage, an HTTP error or a node of the wrong shape
         # fails the test as it would on Redis.
@@ -51,7 +52,7 @@ def test_duplicate_leader_normalizes(request, target_info, curie):
                 reason="biothings/NodeNormalizationAPI#62: NodeNorm ES returns null for a duplicate clique leader",
             )
         )
-    node = get_normalized_node(target_info, curie)
+    node = get_normalized_node(target_info, curie, **release)
     identifier = node.get("id", {}).get("identifier") if isinstance(node.get("id"), dict) else None
     assert isinstance(identifier, str) and identifier, (
         f"{curie} (a leader in {' and '.join(DUPLICATE_LEADERS[curie])}) normalized to a node with no "
@@ -61,6 +62,6 @@ def test_duplicate_leader_normalizes(request, target_info, curie):
 
 def test_single_leader_normalizes(target_info):
     """Positive control: a CURIE that leads one clique normalizes on every backend."""
-    require_babel_release(target_info, BABEL_RELEASE)
-    node = get_normalized_node(target_info, SINGLE_LEADER)
+    release = babel_release_params(target_info, BABEL_RELEASE)
+    node = get_normalized_node(target_info, SINGLE_LEADER, **release)
     assert node.get("id", {}).get("identifier") == SINGLE_LEADER, truncated_repr(node)

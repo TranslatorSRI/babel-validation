@@ -12,19 +12,20 @@
 # other CURIE in them: on 2026-12-16 ci answered 470 of 471 with null, and dev none.
 #
 # An XPASS does not by itself show that the API treats a refused clique
-# differently. Loading the data again with the fixed loader, or a Babel release
-# without duplicate leaders (Babel #1124), leaves these groups with no such clique,
-# and the null goes away whatever the API does (AGENTS.md, beside this file).
+# differently. Loading 2026jul22 again with the fixed loader leaves these groups with
+# no such clique, and the null goes away whatever the API does. So does a Babel
+# release without duplicate leaders (Babel #1124), which is why NodeNorm ES is asked
+# for 2026jul22 by name for as long as it offers it (AGENTS.md, beside this file).
 import pytest
 
 from babel_validation.services.service_checks import (
     NotNormalizable,
+    babel_release_params,
     get_normalized_node,
-    require_babel_release,
     truncated_repr,
 )
 
-# The groups below are 2026jul22's. Older deployments are skipped.
+# The groups below are 2026jul22's. Deployments that only have older releases are skipped.
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> (label, the duplicate leader in its DrugChemical group, the leader of
@@ -46,7 +47,7 @@ def _identifiers(curie, node):
 
 @pytest.mark.parametrize("curie", sorted(CONFLATED_WITH_DUPLICATE_LEADER))
 def test_normalizes_with_conflation(request, target_info, curie):
-    require_babel_release(target_info, BABEL_RELEASE)
+    release = babel_release_params(target_info, BABEL_RELEASE)
     label, duplicate_leader, other_member = CONFLATED_WITH_DUPLICATE_LEADER[curie]
     if target_info["NodeNormBackend"] == "elasticsearch":
         # Only the null is expected: an outage, an HTTP error or a node without the rest of
@@ -59,7 +60,7 @@ def test_normalizes_with_conflation(request, target_info, curie):
                 "duplicate clique leader",
             )
         )
-    identifiers = _identifiers(curie, get_normalized_node(target_info, curie, drug_chemical_conflate=True))
+    identifiers = _identifiers(curie, get_normalized_node(target_info, curie, drug_chemical_conflate=True, **release))
     # Without the second CURIE, a backend that ignored drug_chemical_conflate would pass. The
     # duplicate leader itself is not required: leaving it out of the node is what #65 suggests.
     for expected in (curie, other_member):
@@ -72,6 +73,6 @@ def test_normalizes_with_conflation(request, target_info, curie):
 @pytest.mark.parametrize("curie", sorted(CONFLATED_WITH_DUPLICATE_LEADER))
 def test_normalizes_without_conflation(target_info, curie):
     """Control: the same CURIEs normalize on every backend when they are not conflated."""
-    require_babel_release(target_info, BABEL_RELEASE)
-    identifiers = _identifiers(curie, get_normalized_node(target_info, curie, drug_chemical_conflate=False))
+    release = babel_release_params(target_info, BABEL_RELEASE)
+    identifiers = _identifiers(curie, get_normalized_node(target_info, curie, drug_chemical_conflate=False, **release))
     assert curie in identifiers, f"{curie} normalized to a node without itself: {truncated_repr(identifiers)}"
