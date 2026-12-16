@@ -6,9 +6,11 @@
 # for all 400 and Redis returned a clique for all 400 (2026-12-02).
 # sample_duplicate_leaders.py, beside this file, measures that again.
 #
-# Before the fix for #41, ES returned these CURIEs with both cliques' types
-# merged; test_issue_41.py tests that the types are well-formed. This file tests
-# only that the CURIE normalizes at all.
+# The null is NodeNorm ES refusing a document with both cliques' types merged
+# (biothings/NodeNormalizationAPI#46), which is how an index loaded before the
+# fix for #41 stores them. Loading Babel 2026jul22 again should end it. Before
+# 1.2.0, ES returned the merged types; test_issue_41.py tests that the types are
+# well-formed. This file tests only that the CURIE normalizes at all.
 import pytest
 
 from babel_validation.services.service_checks import (

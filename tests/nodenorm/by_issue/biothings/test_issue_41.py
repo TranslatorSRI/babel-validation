@@ -11,12 +11,14 @@
 # merged. Which of the two cliques NodeNorm serves is arbitrary on both
 # backends, so that is deliberately not pinned.
 #
-# #41 is closed, and NodeNorm ES 1.2.0 no longer returns merged types for these
-# CURIEs: it returns null for them (biothings/NodeNormalizationAPI#62, which
+# #41 is closed because the loader no longer merges them (biothings/annotation-hub#7),
+# but the ES targets serve an index loaded before that, and NodeNorm ES 1.2.0
+# answers a merged document with null (biothings/NodeNormalizationAPI#62, which
 # test_issue_62.py tests). A null has no `type` to check, so on the ES targets
-# these tests are a strict xfail for that null and nothing else. When #62 is
-# fixed they XPASS if the types come back well-formed, and the marker comes out;
-# if the merged types come back instead, they fail, which is #41 again.
+# these tests are a strict xfail for that null and nothing else. Once Babel
+# 2026jul22 is loaded again they XPASS if the types come back well-formed, and
+# the marker comes out; if merged types come back instead, they fail, which is
+# #41 again.
 import pytest
 
 from babel_validation.services.service_checks import (
@@ -27,7 +29,7 @@ from babel_validation.services.service_checks import (
 )
 
 # The duplicate leaders below are 2026jul22's; each release rearranges them. Older
-# deployments (prod and test, on 2025sep1) are skipped.
+# deployments are skipped.
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> (label, the two Babel types it leads a clique as, per

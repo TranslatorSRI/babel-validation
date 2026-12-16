@@ -11,10 +11,23 @@ issues #40 and #41) is the worked example.
 includes a strict-xfail test reporting XPASS on an ES target. Recommend to the operator that
 they close the issue, citing the passing run: the targets, their `/status` `version` and
 `babel_version`, and the commit tested. Don't close it yourself; the issue belongs to the
-biothings maintainers. Closing is not the same as deploying: #40 and #41 were closed while
-`ci` still served the old code, so their xfail markers stay until the XPASS shows the fix
-has reached every ES target. Then take the marker out and keep the test as a regression
-guard, as `test_issue_10.py` and `test_issue_14.py` are.
+biothings maintainers. Then take the marker out and keep the test as a regression guard, as
+`test_issue_10.py` and `test_issue_14.py` are.
+
+**Closing is not the same as deploying, so don't reopen a closed issue because its test still
+fails.** A fix to the loader changes nothing until the data is loaded again, which can be months
+after the issue closes. `/status` names the index each Babel release is served from, under
+`babel.indices`, and the name carries a date: `nodenorm_20260809_qvdpis31` is from 2026-08-09.
+Compare that with when the fix was merged. An xfail marker stays until its XPASS shows that the
+fix has reached every ES target.
+
+The worked example is #40, #41 and #62. On 2026-12-16 all three ES targets served 2026jul22 from
+that August index, although the loader fixes had merged in `biothings/annotation-hub` in October
+(#6 for #40, #7 for #41). Two fixes were made for #41: the loader now keeps one of the two cliques
+whole, and the API (NodeNormalizationAPI#46) answers `null` for a document whose `type` is a list.
+Only the API's was live, over an index that still held the merged documents, and that is #62. A new
+load of 2026jul22 should clear all three. Reindexing the old MongoDB collection would not: the
+plugin's `README.md` says it needs a new dump and upload.
 
 **Give each xfail here the bug's own exception, never a bare strict xfail.** A fix can
 replace one wrong answer with another, and a bare xfail absorbs both: after #41 was closed,
@@ -47,10 +60,12 @@ report `backend`; ES's also reports the ES cluster.
   `_populate_biolink_type_ancestors()` expands the document's `type` with BMT.
 - **Loader** (a BioThings data plugin): `plugins/nodenorm/{static,dumper,worker,uploader}.py`
   in *both* `biothings/pending.api` (last touched 2025-11) and `biothings/annotation-hub`
-  (actively developed, 2026-07/08, with a `MEMORY_INVESTIGATION.md`). `static.py` is the same
-  in both and hard-codes the compendium file list (#40). `worker.py` resolves a duplicate
-  `_id` with `biothings.utils.dataload.merge_struct`, which is what turns `type` into a list
-  (#41). The plugin `README.md` documents their duplicate-CURIE handling ("case 1/2/3").
+  (actively developed, with a `MEMORY_INVESTIGATION.md`). In `annotation-hub`, since October
+  2026, the list of compendia comes from the Babel release (#40), and of two cliques with one
+  leader `worker.py` keeps the one whose file name sorts first (#41), so `Gene.txt` wins over
+  `Protein.txt`. Before that, `static.py` hard-coded the list and `merge_struct` merged the two,
+  which is what turned `type` into a list. The plugin `README.md` documents their
+  duplicate-CURIE handling ("case 1/2/3").
 - Issues go to `biothings/NodeNormalizationAPI` even when the defect is in the plugin; the
   earlier pending.api ones (#338) were consolidated there.
 
@@ -60,9 +75,10 @@ endpoint, so what the index holds has to be inferred from API output. Two signat
 
 - **`null` on ES, a clique on Redis** for the same Babel release, one of two things. The
   compendium the clique lives in was not loaded (#40): confirm by finding which
-  `compendia/*.txt` file holds the CURIE. Or the CURIE leads a clique in two compendia
-  (#62): look it up in `duplicate_clique_leaders.tsv`, below. From ES 1.2.0 every duplicate
-  leader checked comes back `null`; `sample_duplicate_leaders.py` in this directory asks two
+  `compendia/*.txt` file holds the CURIE. Or the index holds a merged document for it, because
+  it leads a clique in two compendia, and the API refuses its list-valued `type` (#62): look it
+  up in `duplicate_clique_leaders.tsv`, below. From ES 1.2.0 every duplicate leader checked
+  comes back `null`; `sample_duplicate_leaders.py` in this directory asks two
   targets about a seeded sample of that report and prints how many each answered with `null`.
 - **`biolink:NamedThing` twice, or `biolink:Entity` anywhere, in `type`**: the document's
   `type` is a list, i.e. two compendia's documents were merged (#41, as ES answered a

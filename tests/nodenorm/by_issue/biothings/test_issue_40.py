@@ -1,9 +1,13 @@
 # Test for https://github.com/biothings/NodeNormalizationAPI/issues/40
-# The NodeNorm ES loader enumerates the Babel compendia by hand
-# (plugins/nodenorm/static.py), and its list has neither Food.txt (new in
+# The NodeNorm ES loader enumerated the Babel compendia by hand
+# (plugins/nodenorm/static.py), and its list had neither Food.txt (new in
 # Babel 2026jul22) nor CellLine.txt (present since at least 2025sep1). Any
 # identifier whose clique lives only in one of those files comes back null from
 # the Elasticsearch-backed NodeNorm while the Redis-backed one resolves it.
+#
+# #40 is closed because the loader is fixed (biothings/annotation-hub#6), but
+# the ES targets serve an index loaded before that, so these stay a strict xfail
+# until Babel 2026jul22 is loaded again (AGENTS.md, beside this file).
 import pytest
 
 from babel_validation.services.service_checks import (
@@ -14,7 +18,7 @@ from babel_validation.services.service_checks import (
 )
 
 # Food.txt first appeared in this release; CLO cell lines resolve on it too. Older
-# deployments (prod and test, on 2025sep1) are skipped.
+# deployments are skipped.
 BABEL_RELEASE = "2026jul22"
 
 # CURIE -> (label, Babel type). Food.txt cliques are DrugBank/UNII/CHEBI-led; the
