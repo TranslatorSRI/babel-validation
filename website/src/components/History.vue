@@ -23,6 +23,9 @@ const VERSION_FIELDS = [
   ['babel_version', 'NodeNorm Babel version'],
   ['nameres_babel_version', 'NameRes Babel version'],
   ['nameres_version', 'NameRes version'],
+  // What Translator's knowledge graphs were built on; a tier can be on several.
+  ['tier_0_babel_version', 'Tier 0 graph Babel version'],
+  ['tier_1_babel_version', 'Tier 1 graphs Babel version'],
 ];
 
 export default {

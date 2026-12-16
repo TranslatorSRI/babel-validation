@@ -11,8 +11,18 @@
 <script>
 import { sortBesideParents, sortByDeploymentOrder, unknownTargets } from '../deploymentOrder.js';
 import DriftPanel from './DriftPanel.vue';
+import GraphReleases from './GraphReleases.vue';
 import StatusMatrix from './StatusMatrix.vue';
-import { fetchReport, formatCount, isInteresting, runLink } from '../reportData.js';
+import {
+  GRAPH_TIERS,
+  fetchReport,
+  formatCount,
+  graphTier,
+  graphTierSummary,
+  graphTierTitle,
+  isInteresting,
+  runLink,
+} from '../reportData.js';
 
 // NodeNorm and NameRes are loaded separately, so they can be on different
 // Babel releases while one is promoted. Unlabelled when both report the
@@ -49,7 +59,7 @@ function babelVersion(section) {
 }
 
 export default {
-  components: { DriftPanel, StatusMatrix },
+  components: { DriftPanel, GraphReleases, StatusMatrix },
   props: {
     dataUrl: { type: String, required: true },
     resultsUrl: { type: String, required: true },
@@ -111,6 +121,14 @@ export default {
       } catch (e) {
         this.loadError = String(e);
       }
+    },
+    // The Babel releases behind Translator's results in this environment, a line
+    // per tier. Empty where there is no Retriever.
+    graphLines(target) {
+      return GRAPH_TIERS.map(({ key, label, short }) => {
+        const tier = graphTier(this.report.targets[target], key);
+        return { key, label, short, text: graphTierSummary(tier, true), title: graphTierTitle(tier) };
+      }).filter((line) => line.text);
     },
     counts(target) {
       return this.report.targets[target].counts;
@@ -222,6 +240,23 @@ export default {
                 {{ formatCount(counts(target).skipped) }} skipped
               </div>
             </template>
+            <!-- Apart from the Babel release at the top of the card, which is
+                 what the services answer with: the graphs are rebuilt later, so
+                 this is what has reached Translator's results. -->
+            <div
+              v-if="graphLines(target).length"
+              class="small text-body-secondary border-top mt-2 pt-1"
+              data-graphs
+            >
+              Knowledge graphs
+              <div
+                v-for="line in graphLines(target)"
+                :key="line.key"
+                :title="line.title ? `${line.label}: ${line.title}` : line.label"
+              >
+                {{ line.short }} {{ line.text }}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -244,6 +279,7 @@ export default {
            when a phone is narrower than six environments' columns. -->
       <div class="card-body overflow-x-auto">
         <StatusMatrix :report="report" :target-names="environmentColumns" />
+        <GraphReleases :targets="report.targets" :target-names="environmentColumns" />
         <p v-if="unattributed" class="small text-body-secondary mt-3 mb-0">
           {{ formatCount(unattributed) }} test result(s) could not be attributed to an environment,
           and are not counted above.
