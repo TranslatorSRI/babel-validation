@@ -516,6 +516,22 @@ def quoted_from(report: dict, text: str, me: str) -> str | None:
     return None
 
 
+def name_parts_in(name: str, text: str) -> list[str]:
+    """The parts of a person's *name* (a first name, a surname, half of a hyphenated one) that
+    *text* uses on their own, as it would write them.
+
+    Only with a capital, so that a reporter called Will does not forbid the word "will", and only
+    parts of three letters or more: "Li" and "Al" are also elements. A capitalised word that is
+    somebody's name by coincidence is refused too, because a name once filed in public stays there.
+    """
+    found = []
+    for part in re.findall(r"[^\W\d_]{3,}", name):
+        for written in dict.fromkeys((part[0].upper() + part[1:], part.capitalize())):
+            if written not in found and re.search(rf"(?<!\w){re.escape(written)}(?!\w)", text):
+                found.append(written)
+    return found
+
+
 def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: str, forbidden: list[str]) -> list[str]:
     """Why a draft may not be filed as it stands: an empty list means it may.
 
@@ -546,6 +562,11 @@ def issue_problems(title: str, body: str, *, report: dict, upstream: str, me: st
         pattern = r"(?<![\w-])" + r"\s+".join(re.escape(part) for part in name) + r"(?![\w-])"
         if re.search(pattern, text, re.IGNORECASE):
             problems.append(f"It names {' '.join(name)!r}, who reported it. Nobody from the report is named in public.")
+        elif parts := name_parts_in(" ".join(name), text):
+            problems.append(
+                f"It has {', '.join(map(repr, parts))}, part of the reporter's name. Nobody from the report is named "
+                "in public. If it means something else here, ask the maintainer how to write it."
+            )
     for pattern in forbidden:
         if re.search(pattern, text):
             problems.append(f"It matches {pattern}, which config.yaml forbids in a public issue.")

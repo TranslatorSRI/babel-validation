@@ -1252,7 +1252,31 @@ class TestIssueDrafts:
         for title, body in ((draft, ISSUE_BODY), ("Identifiers should be merged", ISSUE_BODY + "\n" + draft)):
             problems = self.problems(body, title=title, report=an_issue)
             assert len(problems) == 1 and "names 'Jane Doe'" in problems[0], problems
-        assert self.problems(ISSUE_BODY + "\nJane Doering is a gene label.", report=an_issue) == []
+        assert self.problems(ISSUE_BODY + "\nJanet Doering is a gene label.", report=an_issue) == []
+
+    @pytest.mark.parametrize(
+        "name, draft, named",
+        [
+            ("Jane Q. Doe", "Jane found two cliques.", "'Jane'"),
+            ("Jane Q. Doe", "Jane Doe reported it.", "'Jane', 'Doe'"),
+            ("Jane Q. Doe", "Dr. Doe's example", "'Doe'"),
+            ("jane doe", "Jane found two cliques.", "'Jane'"),
+            ("JANE DOE", "Jane found two cliques.", "'Jane'"),
+            ("Jane Roe-Doe", "Ms Doe found two cliques.", "'Doe'"),
+            ("Jane O'Doe", "Seen by O'Doe", "'Doe'"),
+        ],
+    )
+    def test_part_of_the_reporters_name_is_refused(self, name, draft, named):
+        an_issue = issue(7)
+        an_issue["author"] = {"login": "jdoe42", "name": name}
+        problems = self.problems(ISSUE_BODY + "\n" + draft, report=an_issue)
+        assert len(problems) == 1 and named in problems[0], problems
+
+    def test_an_ordinary_word_that_is_also_part_of_a_name_is_not_refused(self):
+        # Lower-case in the draft, or too short to tell from an abbreviation or an element.
+        an_issue = issue(7)
+        an_issue["author"] = {"login": "x42", "name": "Will van Li"}
+        assert self.problems(ISSUE_BODY + "\nIt will be merged by a van with Li in it.", report=an_issue) == []
 
     def test_the_maintainers_own_name_and_an_empty_one_are_not_refused(self):
         an_issue = issue(7)

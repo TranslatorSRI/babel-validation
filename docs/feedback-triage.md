@@ -151,7 +151,8 @@ fourth itself:
 1. **The observation**, restated from what the services return: CURIEs, names, types, per
    target. **None of the report's own text.** The component repositories are public and the
    tracker is not, so a draft is refused if its title or body gives the login of anyone who wrote
-   on the report or the reporter's real name, repeats the report's title, its body or anyone's
+   on the report, or the reporter's real name or part of it (a capitalised word of three letters or
+   more, so a name such as "Li" on its own is not caught), repeats the report's title, its body or anyone's
    comments but the maintainer's (a sentence of six words or more, or any eight words in a row,
    links and CURIEs aside), or matches a `forbidden_in_issues` pattern (a link to a UI result or a
    screenshot). **It cannot see a commenter's real name**, which GitHub does not return, or a close
