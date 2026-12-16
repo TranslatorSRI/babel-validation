@@ -306,6 +306,58 @@ def require_babel_release(target_info, minimum_version):
         pytest.skip(f"{status_url} serves Babel {babel_version}; this test needs {minimum_version} or later")
 
 
+def offered_babel_releases(target_info):
+    """
+    Return the Babel releases an Elasticsearch-backed NodeNorm can be asked for.
+
+    NodeNorm ES answers from any release it has loaded when a request names it with
+    ``babel_version`` (biothings/NodeNormalizationAPI#53), and lists them in /status. The
+    Redis-backed NodeNorm holds one release and ignores the parameter, so calling this for a
+    Redis target is a mistake in the test and fails it.
+
+    :param target_info: The target information for this set of tests.
+    :return: A tuple of the release used when a request names none, and the set of every
+        release on offer. Each is a well-formed release name.
+    """
+    assert target_info["NodeNormBackend"] == "elasticsearch", "Only NodeNorm ES can be asked for a Babel release"
+
+    status_url, status_json = get_status(target_info)
+    babel = status_json.get("babel")
+    available = babel.get("available_versions") if isinstance(babel, dict) else None
+    assert isinstance(available, dict) and available, (
+        f"{status_url} does not list the Babel releases it offers in babel.available_versions: {truncated_repr(babel)}"
+    )
+    releases = {parse_babel_version(status_url, {"babel_version": release}) for release in available}
+    default = parse_babel_version(status_url, {"babel_version": babel.get("default_version")})
+    assert default in releases, f"{status_url} does not offer its own default release {default!r}: {sorted(releases)}"
+    return default, releases
+
+
+def babel_release_params(target_info, release):
+    """
+    Return the get_normalized_nodes parameters that ask a target for Babel ``release``.
+
+    For a test of facts about one release, such as a CURIE that Babel gave two cliques only in
+    that release. NodeNorm ES is asked for the release by name for as long as it offers it, so
+    the test goes on testing the same data after the target's default moves on.
+
+    Any other target answers from the release it serves, so this calls require_babel_release()
+    and returns no parameters: NodeNorm Redis, which has only one, and an Elasticsearch target
+    that has retired ``release``. That last case runs against a later release rather than
+    skipping, so that a strict xfail XPASSes and somebody looks at the test, where a skip would
+    leave it testing nothing.
+
+    :param target_info: The target information for this set of tests.
+    :param release: The Babel release name the test's expectations describe.
+    :return: A dictionary to pass to get_normalized_node() as keyword arguments.
+    """
+    assert babel_release_date(release) is not None, f"{release!r} is not a Babel release name"
+    if target_info["NodeNormBackend"] == "elasticsearch" and release in offered_babel_releases(target_info)[1]:
+        return {"babel_version": release}
+    require_babel_release(target_info, release)
+    return {}
+
+
 def biolink_model_version(target_info):
     """
     Return the Biolink Model release a target's NodeNorm /status says it loaded, as three ints.
@@ -374,6 +426,9 @@ def get_normalized_node(target_info, curie, **params):
     an unexpected shape fails with a readable message rather than an AttributeError. A CURIE
     that NodeNorm answers with null raises NotNormalizable, an AssertionError of its own.
 
+    Given a ``babel_version``, also asserts that the X-Babel-Version header names that release,
+    because NodeNorm Redis ignores the parameter and answers from the release it has.
+
     :param target_info: The target information for this set of tests.
     :param curie: The CURIE to normalize.
     :param params: Further request parameters; conflate defaults to False.
@@ -382,6 +437,13 @@ def get_normalized_node(target_info, curie, **params):
     url = urllib.parse.urljoin(target_info["NodeNormURL"], "get_normalized_nodes")
     response = requests.post(url, json={"curies": [curie], "conflate": False, **params})
     assert response.ok, f"POST {url} returned HTTP {response.status_code}: {truncated_repr(response.text)}"
+    if "babel_version" in params:
+        # Before the node is looked at, so that another release's null is not NotNormalizable.
+        answered_from = response.headers.get("X-Babel-Version")
+        assert answered_from == params["babel_version"], (
+            f"POST {url} was asked for Babel {params['babel_version']!r}, but its X-Babel-Version header says "
+            f"{truncated_repr(answered_from)}"
+        )
     result = response.json()
     assert isinstance(result, dict), f"{url} did not return a JSON object: {truncated_repr(result)}"
     # Only an explicit null counts: a response that leaves the CURIE out altogether is a
