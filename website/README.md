@@ -18,11 +18,12 @@ with a small theme layer in `src/styles/theme.css`.
 
 ## Where the data comes from
 
-Nothing here queries NodeNorm or NameRes. The site renders two files that
+Nothing here queries NodeNorm, NameRes or Retriever. The site renders two files that
 `.github/workflows/dashboard.yaml` regenerates daily and publishes to `gh-pages` alongside it:
 
 - **`data/report.json`** — one entry per test, with an outcome per environment, plus each
-  deployment's `/status`. Written by `src/babel_validation/tools/generate_report.py` from the JSONL
+  deployment's `/status` and the Babel release of each knowledge graph its Retriever serves.
+  Written by `src/babel_validation/tools/generate_report.py` from the JSONL
   that `pytest --report-jsonl` emits.
 - **`data/history.jsonl`** — one summary line per run, appended to the previously published file.
 
