@@ -911,6 +911,17 @@ def read_waiting(triage_dir: Path) -> list[dict]:
     return read_queue(triage_dir, WAITING)
 
 
+def check_queue(triage_dir: Path) -> None:
+    """Raise ValueError if any entry, in any folder, cannot be read.
+
+    A command that changes the queue calls this before its first change. rebuild_index() reads every
+    entry too, but only afterwards, when a failure would leave the change made, unreported and not
+    pushed: a claim no other computer can see, and one more of them each time `next` is tried again.
+    """
+    for folder in ("queue", RELEASED, WAITING):
+        read_queue(triage_dir, folder)
+
+
 def waiting_replies(triage_dir: Path) -> set[int]:
     """The waiting entries that kept their drafted reply."""
     return {int(p.name.split(".")[0]) for p in (Path(triage_dir) / WAITING).glob("*.reply.md") if p.name[0].isdigit()}
@@ -1989,6 +2000,7 @@ def main(argv=None):
             problems = [p for p in (release_problem(triage_dir, n, args.keep) for n in args.number) if p]
             if problems:
                 sys.exit("\n".join(problems))
+            check_queue(triage_dir)
             for number in args.number:
                 print(f"#{number}: {release(triage_dir, number, args.keep)}")
             rebuild_index(triage_dir, config)
@@ -2001,6 +2013,7 @@ def main(argv=None):
             problems = [p for p in (wait_problem(triage_dir, r, config, me=me) for r in reports) if p]
             if problems:
                 sys.exit("\n".join(problems))
+            check_queue(triage_dir)
             for report in reports:
                 print(f"#{report['number']}: " + wait(triage_dir, report, config, me=me, waiting_for=args.waiting_for))
                 refresh_row(triage_dir, config, report, me)
@@ -2029,6 +2042,7 @@ def main(argv=None):
             print("Nobody has reviewed it. Tell the maintainer, and check the harness sees it:")
             print(f"  uv run pytest tests/github_issues/test_github_issues.py --target ci --issue {issue_id}")
         else:  # next, claim
+            check_queue(triage_dir)
             rows = json.loads((triage_dir / "survey.json").read_text())["reports"]
             if args.command == "next":
                 drafted = sum(entry["state"] == "drafted" for entry in read_queue(triage_dir))

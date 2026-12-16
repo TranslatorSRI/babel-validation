@@ -947,6 +947,24 @@ class TestTriageClone:
             for n, group in [(9, 7), (8, 7), (7, 7), (6, None)]
         ]
 
+    @pytest.mark.parametrize("folder", ["queue", "queue/released", "queue/waiting"])
+    @pytest.mark.parametrize("command", [["next"], ["claim", "9"], ["release", "5"], ["wait", "4"]])
+    def test_a_file_that_cannot_be_read_stops_a_command_before_it_changes_anything(
+        self, clone, monkeypatch, command, folder
+    ):
+        # Found only when the index is rebuilt, it left a claim that was neither reported nor pushed,
+        # and each retry of `next` took another report.
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        claim(clone, 5, "Report 5", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
+        answered = issue(4, comments=[comment(ME, "2026-01-02T00:00:00Z", number=4)])
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: answered)
+        (clone / folder).mkdir(parents=True, exist_ok=True)
+        (clone / folder / "99.yaml").write_text("feedback: 99\ntitle: a: b\n")
+        before = sorted(path for path in clone.glob("queue/**/*"))
+        with pytest.raises(ValueError, match=r"99\.yaml line 2 is not valid YAML"):
+            feedback_triage.main(["--dir", str(clone), *command])
+        assert sorted(path for path in clone.glob("queue/**/*")) == before
+
     def test_next_claims_a_whole_group_from_the_command_line(self, clone, capsys):
         (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
         claim(clone, 8, "Report 8", owner="other@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")

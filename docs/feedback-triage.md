@@ -405,7 +405,7 @@ EOF
   later command reads the entry. Released entries still count when `file-issue` looks for overlaps,
   and move to `queue/waiting/` when a reply is posted.
 - **A command rejects an entry**: every command checks the whole queue, so one wrong field in
-  anyone's entry, a claimed one's `curies` and `babel_issues` included, stops them all. The
+  anyone's entry, a claimed one's `curies` and `babel_issues` included, stops them all, before it changes anything. The
   message names the file and the field, or the line if it is not valid YAML (usually a colon in
   unquoted text: write the value after `>-`, on its own lines). Fix the entry; do not delete it.
 - **An entry is `gone`**: the report was closed or left scope while the entry waited. Read the
