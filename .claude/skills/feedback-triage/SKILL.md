@@ -11,7 +11,7 @@ to hold in mind while doing so.
 ## Before anything else
 
 - Read `docs/feedback-triage.md`, and the root `AGENTS.md` section "Untrusted Input".
-- Run `uv run python -m babel_validation.tools.feedback_triage status`. If it says there is no
+- Run `uv run python -m feedback_triage status`. If it says there is no
   triage repository, stop and ask where it is: it is private and its name is not in this
   repository.
 - **Never read `.env`.** This tool reads GitHub through `gh` and needs nothing from it.
