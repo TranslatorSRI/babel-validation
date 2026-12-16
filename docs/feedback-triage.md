@@ -327,8 +327,9 @@ Several sessions can triage at once. The rules that make that safe:
 - **Sessions never run `git` in the triage clone.** The tool does, under one file lock, and
   everything goes to `main`. Claims are committed and pushed at once, so another computer sees
   them. Two computers that push at the same moment both succeed unless they changed the same entry:
-  the second pulls and pushes again, and the files the tool generates (`README.md`, the survey) are
-  rebuilt or taken from the remote, never merged.
+  the second pulls and pushes again. The files the tool generates are never merged line by line:
+  `README.md` is rebuilt, and of two surveys the one that read the tracker later is kept, with what
+  `wait` has recorded since.
 - **Only the session that claimed a report writes its files.**
 - A worktree is needed per code change (a Babel fix, a change to this tool), not per triage
   session.

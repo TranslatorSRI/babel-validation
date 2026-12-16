@@ -886,22 +886,87 @@ class TestTriageClone:
         index = (other / "README.md").read_text()
         assert "one@laptop" in index and "two@desktop" in index
 
-    def test_two_clones_surveying_at_once_keep_one_whole_survey(self, clone, tmp_path):
-        # Both surveys rewrite survey.json and survey.md. Merging them line by line could leave a
-        # file that is neither, so the one that was pushed first is kept whole.
-        def write_survey(where, read):
-            (where / "survey.json").write_text(json.dumps({"read": read, "reports": []}, indent=1))
-            (where / "survey.md").write_text(f"# Survey\n\nRead {read}.\n")
+    def survey_row(self, number, **changes):
+        row = {"number": number, "title": f"Report {number}", "url": "u", "updatedAt": "2026-01-01T00:00:00Z"}
+        row |= {"state": "unanswered", "refs": [], "linked": {}, "agent_triaged": False, "others_since_me": 0}
+        return row | changes
 
-        write_survey(clone, "2026-01-01")
+    def write_survey(self, where, read, *rows):
+        (where / "survey.json").write_text(json.dumps({"read": read, "reports": rows}, indent=1))
+        (where / "survey.md").write_text(f"# Survey\n\nRead {read}.\n")
+
+    @pytest.mark.parametrize("pushed_first", ["2026-01-02T00:00:00Z", "2026-01-04T00:00:00Z"])
+    def test_two_clones_surveying_at_once_keep_the_later_survey_whole(self, clone, tmp_path, pushed_first):
+        # Both surveys rewrite survey.json and survey.md. Merging them line by line could leave a file
+        # that is neither, and keeping whichever was pushed first could bring back yesterday's states.
+        self.write_survey(clone, "2026-01-01T00:00:00Z")
         feedback_triage.commit_and_push(clone, "First")
         other = self.second_clone(clone, tmp_path)
-        write_survey(clone, "2026-01-02")
-        write_survey(other, "2026-01-03")
+        self.write_survey(clone, pushed_first, self.survey_row(1))
+        self.write_survey(other, "2026-01-03T00:00:00Z", self.survey_row(2))
         feedback_triage.commit_and_push(clone, "Survey")
         assert "pushed" in feedback_triage.commit_and_push(other, "Survey")
-        assert json.loads((other / "survey.json").read_text())["read"] == "2026-01-02"
-        assert "Read 2026-01-02." in (other / "survey.md").read_text()
+        later = max(pushed_first, "2026-01-03T00:00:00Z")
+        feedback_triage.pull(clone)
+        for each in (clone, other):
+            data = json.loads((each / "survey.json").read_text())
+            assert data["read"] == later
+            assert [row["number"] for row in data["reports"]] == [2 if later.startswith("2026-01-03") else 1]
+            assert later in (each / "survey.md").read_text()
+            assert not subprocess.run(["git", "-C", str(each), "status", "--porcelain"], capture_output=True).stdout
+
+    def test_a_survey_keeps_what_wait_did_on_another_computer_meanwhile(self, clone, tmp_path, monkeypatch):
+        # `wait` rewrites one row of the last survey and pushes it, while this computer's survey is
+        # still reading GitHub: neither may undo the other.
+        linked = {"example/widgets#12": {"state": "open"}}
+        follow_up = {"state": "follow-up", "refs": list(linked), "linked": linked, "others_since_me": 1}
+        rows = [self.survey_row(7, **follow_up, updatedAt="2026-01-03T00:00:00Z"), self.survey_row(8)]
+        self.write_survey(clone, "2026-01-04T00:00:00Z", *rows)
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+        times = iter(["2026-01-06T00:00:00Z"])
+        monkeypatch.setattr(feedback_triage, "now_utc", lambda: next(times))
+        comments = [
+            comment(ME, "2026-01-02T00:00:00Z", "Tracked in example/widgets#12"),
+            comment("reporter", "2026-01-03T00:00:00Z", "See https://x.org"),
+        ]
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: issue(7, comments=comments))
+        assert feedback_triage.main(["--dir", str(other), "wait", "7"]) == 0
+
+        surveyed = [rows[0], self.survey_row(8, state="waiting"), self.survey_row(9)]
+        self.write_survey(clone, "2026-01-05T00:00:00Z", *surveyed)
+        feedback_triage.commit_and_push(clone, "Survey")
+        data = json.loads((clone / "survey.json").read_text())
+        assert data["read"] == "2026-01-05T00:00:00Z"
+        assert {row["number"]: row["state"] for row in data["reports"]} == {7: "waiting", 8: "waiting", 9: "unanswered"}
+        assert next_unclaimed(data["reports"], clone)["number"] == 9
+
+    def test_a_survey_says_when_another_computers_later_one_was_kept(self, clone, tmp_path, monkeypatch, capsys):
+        self.write_survey(clone, "2026-01-01T00:00:00Z")
+        feedback_triage.commit_and_push(clone, "First")
+        other = self.second_clone(clone, tmp_path)
+
+        def fetch_reports(config):
+            self.write_survey(other, "2999-01-01T00:00:00Z", self.survey_row(1))
+            feedback_triage.commit_and_push(other, "Survey")
+            return []
+
+        monkeypatch.setattr(feedback_triage, "fetch_reports", fetch_reports)
+        assert feedback_triage.main(["--dir", str(clone), "survey"]) == 0
+        assert "later survey" in capsys.readouterr().out
+
+    def test_a_survey_is_dated_from_before_it_read_the_tracker(self, clone, monkeypatch):
+        # Dated from the end, it would pass for later than a `wait` that it did not see.
+        clock = ["2026-01-05T00:00:00Z"]
+
+        def fetch_reports(config):
+            clock[0] = "2026-01-05T00:05:00Z"
+            return []
+
+        monkeypatch.setattr(feedback_triage, "now_utc", lambda: clock[0])
+        monkeypatch.setattr(feedback_triage, "fetch_reports", fetch_reports)
+        feedback_triage.survey(clone, parse_config(self.CONFIG))
+        assert json.loads((clone / "survey.json").read_text())["read"] == "2026-01-05T00:00:00Z"
 
     def test_a_commit_that_cannot_be_signed_during_a_pull_is_not_called_a_conflict(self, clone, tmp_path):
         # A rebase signs the commits it moves, so a locked signing agent stops it with no file in conflict.

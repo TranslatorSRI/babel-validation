@@ -1266,11 +1266,44 @@ def lock(triage_dir: Path) -> FileLock:
 GENERATED = ("README.md", "survey.json", "survey.md")
 
 
+# What refresh_row() recomputes in a row of survey.json. ``read`` is when; a row without one was
+# read when the survey was.
+_REFRESHED_KEYS = ("state", "refs", "others_since_me", "acknowledgements", "last_answered", "linked", "queue", "read")
+
+
+def merge_surveys(ours: dict, theirs: dict) -> dict:
+    """The survey.json to keep of two clones': the one that read the tracker later, whole, with any
+    row that `wait` has recomputed since then in the other. *theirs* if both read it at once.
+
+    Taking one clone's copy whatever its age would bring back old states, and `next` would hand out
+    a report answered since, dropping its saved reply."""
+    later, earlier = (ours, theirs) if ours["read"] > theirs["read"] else (theirs, ours)
+    refreshed = {row["number"]: row for row in earlier["reports"] if row.get("read", "") > later["read"]}
+    rows = []
+    for row in later["reports"]:
+        other = refreshed.get(row["number"])
+        if other and other["read"] > row.get("read", ""):
+            row = row | {key: other[key] for key in _REFRESHED_KEYS if key in other}
+        rows.append(row)
+    return {**later, "reports": rows}
+
+
+def read_survey(triage_dir: Path) -> dict | None:
+    path = Path(triage_dir) / "survey.json"
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
+def write_survey(triage_dir: Path, data: dict, upstream: str) -> None:
+    (Path(triage_dir) / "survey.json").write_text(json.dumps(data, indent=1) + "\n")
+    (Path(triage_dir) / "survey.md").write_text(render_survey(data["reports"], upstream=upstream, when=data["read"]))
+
+
 def pull(triage_dir: Path) -> None:
     """Rebase this clone's unpushed commits onto the remote.
 
-    A GENERATED file that both sides changed takes the remote's copy and is never a conflict:
-    nobody needs to merge it, and commit_and_push() rebuilds the index from the merged entries.
+    A GENERATED file that both sides changed takes the remote's copy and is never a conflict.
+    Then the survey is put right here (merge_surveys()), left for the caller to commit, and
+    commit_and_push() rebuilds the index from the merged entries.
 
     A rebase that stops, on a conflict or on a commit it cannot sign, is aborted before raising,
     never left in progress. Sessions may not run git here, so a clone left mid-rebase could not be
@@ -1288,6 +1321,7 @@ def pull(triage_dir: Path) -> None:
     )
     attributes.parent.mkdir(exist_ok=True)
     attributes.write_text("".join(f"/{name} merge=generated\n" for name in GENERATED))
+    ours = read_survey(triage_dir)
     try:
         _run(["git", "pull", "--quiet", "--rebase", "--autostash", "origin", branch], cwd=triage_dir)
     except RuntimeError as e:
@@ -1313,6 +1347,10 @@ def pull(triage_dir: Path) -> None:
             "was aborted, so this clone is as it was. Do not run git here: tell the maintainer "
             "(docs/feedback-triage.md, 'When it goes wrong')"
         ) from None
+    theirs = read_survey(triage_dir)
+    if ours and theirs and (merged := merge_surveys(ours, theirs)) != theirs:
+        config = parse_config((Path(triage_dir) / "config.yaml").read_text(encoding="utf8"))
+        write_survey(triage_dir, merged, config["upstream"])
 
 
 def _commit(triage_dir: Path, message: str) -> bool:
@@ -1593,6 +1631,9 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
     Returns the survey rows and the messages about what happened to queue entries.
     """
     me = config["me"] or gh_json("api", "user")["login"]
+    # From before the tracker is read, which takes a while: merge_surveys() must not take this survey
+    # for later than a `wait` on another computer that it did not see.
+    when = now_utc()
     reports = fetch_reports(config)
     by_number = {report["number"]: report for report in reports}
     refs_of = {
@@ -1667,9 +1708,7 @@ def survey(triage_dir: Path, config: dict) -> tuple[list[dict], list[str]]:
             }
         )
     group_reports(rows)
-    when = now_utc()
-    (triage_dir / "survey.json").write_text(json.dumps({"read": when, "reports": rows}, indent=1) + "\n")
-    (triage_dir / "survey.md").write_text(render_survey(rows, upstream=config["upstream"], when=when))
+    write_survey(triage_dir, {"read": when, "reports": rows}, config["upstream"])
     states = {row["number"]: row["state"] for row in rows}
     # A claim moves a waiting entry back into the queue, so these are reports nobody has claimed.
     waiting_pairs = [(entry, states.get(number, "gone")) for number, entry in waiting.items()]
@@ -1688,10 +1727,9 @@ def rebuild_index(triage_dir: Path, config: dict) -> None:
     """Check every entry and rewrite README.md, without reading GitHub: an entry's status is
     whatever the last survey recorded for it."""
     recorded, states = {}, {}
-    if (triage_dir / "survey.json").is_file():
-        rows = json.loads((triage_dir / "survey.json").read_text())["reports"]
-        recorded = {r["number"]: r.get("queue") for r in rows}
-        states = {r["number"]: r["state"] for r in rows}
+    if surveyed := read_survey(triage_dir):
+        recorded = {r["number"]: r.get("queue") for r in surveyed["reports"]}
+        states = {r["number"]: r["state"] for r in surveyed["reports"]}
     # A report released or answered since the last survey and claimed again is in neither now.
     pairs = [
         (entry, status if status in ("drafted", "stale", "gone") else None)
@@ -1723,11 +1761,10 @@ def wait_problem(triage_dir: Path, report: dict, config: dict, *, me: str) -> st
 def refresh_row(triage_dir: Path, config: dict, report: dict, me: str) -> None:
     """Recompute one report's row in survey.json and survey.md from *report* and its waiting
     entry, so that the index shows what `wait` did before the next survey."""
-    survey_json = Path(triage_dir) / "survey.json"
+    data = read_survey(triage_dir)
     entry_path = Path(triage_dir) / WAITING / f"{int(report['number'])}.yaml"
-    if not survey_json.is_file() or not entry_path.is_file():
+    if not data or not entry_path.is_file():
         return
-    data = json.loads(survey_json.read_text())
     row = next((r for r in data["reports"] if r["number"] == report["number"]), None)
     if row is None:
         return
@@ -1744,13 +1781,11 @@ def refresh_row(triage_dir: Path, config: dict, report: dict, me: str) -> None:
         agent_markers=config["agent_markers"],
         **answered_context(entry, config["components"]),
     )
-    row.update({key: result[key] for key in ("state", "refs", "others_since_me", "acknowledgements", "last_answered")})
+    row.update({key: result[key] for key in _REFRESHED_KEYS if key in result})
     row["linked"] = {ref: linked[ref] for ref in result["refs"] if ref in linked}
     row["queue"] = f"waiting for a {entry['waiting_for']}"
-    survey_json.write_text(json.dumps(data, indent=1) + "\n")
-    (Path(triage_dir) / "survey.md").write_text(
-        render_survey(data["reports"], upstream=config["upstream"], when=data["read"])
-    )
+    row["read"] = now_utc()
+    write_survey(triage_dir, data, config["upstream"])
 
 
 def wait(triage_dir: Path, report: dict, config: dict, *, me: str, waiting_for: str | None) -> str:
@@ -1991,7 +2026,10 @@ def main(argv=None):
                 print(message)
             for state in STATES:
                 print(f"{sum(row['state'] == state for row in rows):4}  {state}")
+            when = read_survey(triage_dir)["read"]
             print(commit_and_push(triage_dir, f"Survey {config['upstream']}: {len(rows)} reports in scope"))
+            if read_survey(triage_dir)["read"] != when:
+                print("Another computer pushed a later survey meanwhile. That one was kept: see survey.md, not this.")
         elif args.command == "sync":
             rebuild_index(triage_dir, config)
             print(commit_and_push(triage_dir, args.message))
