@@ -35,14 +35,14 @@ def read_leaders(source: str) -> list[str]:
     return [row["clique_leader"] for row in csv.DictReader(io.StringIO(text), delimiter="\t")]
 
 
-def null_curies(nodenorm_url: str, curies: list[str]) -> set[str]:
+def null_curies(nodenorm_url: str, curies: list[str], drug_chemical_conflate: bool = False) -> set[str]:
     """The CURIEs this NodeNorm answers with null. POST, which both backends accept."""
     nulls = set()
     for start in range(0, len(curies), BATCH):
         batch = curies[start : start + BATCH]
         response = requests.post(
             nodenorm_url + "get_normalized_nodes",
-            json={"curies": batch, "conflate": False, "drug_chemical_conflate": False},
+            json={"curies": batch, "conflate": False, "drug_chemical_conflate": drug_chemical_conflate},
             timeout=120,
         )
         response.raise_for_status()

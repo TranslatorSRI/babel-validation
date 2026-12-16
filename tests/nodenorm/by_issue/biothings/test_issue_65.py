@@ -8,6 +8,8 @@
 # In Babel 2026jul22 three DrugChemical groups contain a duplicate leader, and
 # each has an example below. The same CURIEs with drug_chemical_conflate=false
 # are the control: they resolve, so the null comes from the conflation.
+# count_conflated_nulls.py, beside this file, finds such groups and asks about every
+# other CURIE in them: on 2026-12-16 ci answered 470 of 471 with null, and dev none.
 #
 # An XPASS does not by itself show that the API treats a refused clique
 # differently. Loading the data again with the fixed loader, or a Babel release
