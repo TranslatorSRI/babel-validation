@@ -23,6 +23,8 @@ to hold in mind while doing so.
   maintainer has said, for that entry, to post it.
 - **Never run `wait`** unless the maintainer has said to, for that report. It marks every
   comment on a report read, so nobody answers them: that is the maintainer's call, like posting.
+  If it refuses because of comments newer than the last survey, show those to the maintainer and
+  ask again: their word covered only the comments they had seen.
 - **Never file or comment in another project's tracker** (the Biolink Model's or an
   ontology's, for example). Put the draft in the entry for the maintainer to send.
 - **Never close an issue anywhere**, and never edit an issue somebody else wrote.

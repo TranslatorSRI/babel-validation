@@ -266,7 +266,9 @@ gh issue comment N --repo <tracker> --body-file data/babel-triage/queue/N.reply.
 ```
 
 When a comment on an answered report needs no answer, run `T wait N` (several numbers at once
-are fine). It also takes in a report answered before the queue existed, with a minimal entry.
+are fine). It refuses a report that somebody has commented on since the last `survey`, and links the
+new comments: read them, run `survey`, then `wait` again. It also takes in a report answered before
+the queue existed, with a minimal entry.
 
 ### After the reply: `queue/waiting/`
 

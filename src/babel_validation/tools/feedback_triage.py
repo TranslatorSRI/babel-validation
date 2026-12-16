@@ -1758,6 +1758,25 @@ def wait_problem(triage_dir: Path, report: dict, config: dict, *, me: str) -> st
     return None
 
 
+def unread_problem(survey: dict | None, report: dict, me: str) -> str | None:
+    """Why *report*'s comments cannot all be marked read, or None: somebody else has commented since
+    the survey that the maintainer decided from, so that comment would go unanswered unseen.
+
+    Compared with the report's ``updatedAt`` in the survey and not with when the survey was made,
+    because both times are then GitHub's and this computer's clock does not matter."""
+    number = report["number"]
+    row = next((row for row in (survey or {}).get("reports", []) if row["number"] == number), None)
+    if row is None:
+        return f"#{number} is not in the last survey: run 'survey', or check it is open and in scope"
+    unread = [c for c in report["comments"] if c["createdAt"] > row["updatedAt"] and _login(c) != me.lower()]
+    if not unread:
+        return None
+    links = ", ".join(f"{c['url']} ({c['createdAt']})" for c in unread)
+    return (
+        f"#{number} has {len(unread)} comment(s) since the last survey: read {links}, run 'survey', then 'wait' again"
+    )
+
+
 def refresh_row(triage_dir: Path, config: dict, report: dict, me: str) -> None:
     """Recompute one report's row in survey.json and survey.md from *report* and its waiting
     entry, so that the index shows what `wait` did before the next survey."""
@@ -2048,7 +2067,13 @@ def main(argv=None):
             me = config["me"] or gh_json("api", "user")["login"]
             # Every report is checked before any is moved, so a refusal changes nothing.
             reports = [fetch_report(config["upstream"], number) for number in args.number]
-            problems = [p for p in (wait_problem(triage_dir, r, config, me=me) for r in reports) if p]
+            surveyed = read_survey(triage_dir)
+            problems = [
+                p
+                for r in reports
+                for p in [wait_problem(triage_dir, r, config, me=me) or unread_problem(surveyed, r, me)]
+                if p
+            ]
             if problems:
                 sys.exit("\n".join(problems))
             check_queue(triage_dir)

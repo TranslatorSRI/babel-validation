@@ -1019,7 +1019,8 @@ class TestTriageClone:
     ):
         # Found only when the index is rebuilt, it left a claim that was neither reported nor pushed,
         # and each retry of `next` took another report.
-        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": self.group_rows()}))
+        rows = [*self.group_rows(), self.survey_row(4, updatedAt="2026-01-02T00:00:00Z")]
+        (clone / "survey.json").write_text(json.dumps({"read": "2026-01-04T00:00:00Z", "reports": rows}))
         claim(clone, 5, "Report 5", owner="one@laptop", now="2026-01-04T00:00:00Z", upstream="example/reports")
         answered = issue(4, comments=[comment(ME, "2026-01-02T00:00:00Z", number=4)])
         monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: answered)
@@ -1879,6 +1880,28 @@ class TestFileIssue(TestTriageClone):
         row = json.loads((clone / "survey.json").read_text())["reports"][0]
         assert (row["state"], row["queue"]) == ("waiting", "waiting for a fix")
         assert "queue/waiting/7.yaml" in (clone / "README.md").read_text() and self.remote_head(clone)
+
+    def test_wait_refuses_a_comment_newer_than_the_survey_the_maintainer_read(self, clone, monkeypatch):
+        # Marked read unseen, "it is still broken" would never bring the report back.
+        self.write_survey(clone, "2026-01-04T00:00:00Z", self.survey_row(7, updatedAt="2026-01-03T00:00:00Z"))
+        comments = [comment(ME, "2026-01-02T00:00:00Z"), comment("reporter", "2026-01-03T00:00:00Z", "Thanks")]
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: issue(7, comments=comments))
+        comments.append(comment("reporter", "2026-01-05T00:00:00Z", "Actually it is still broken"))
+        with pytest.raises(SystemExit, match="1 comment.* since the last survey.*2026-01-05T00:00:00Z") as refusal:
+            feedback_triage.main(["--dir", str(clone), "wait", "7"])
+        assert comments[-1]["url"] in str(refusal.value) and "'survey'" in str(refusal.value)
+        assert not (clone / "queue" / "waiting").exists()
+
+        # The maintainer's own comment since then is one they have read.
+        comments[-1] = comment(ME, "2026-01-05T00:00:00Z", "No answer needed.")
+        assert feedback_triage.main(["--dir", str(clone), "wait", "7"]) == 0
+
+    def test_wait_refuses_a_report_the_last_survey_does_not_have(self, clone, monkeypatch):
+        answered = issue(7, comments=[comment(ME, "2026-01-02T00:00:00Z")])
+        monkeypatch.setattr(feedback_triage, "fetch_report", lambda upstream, number: answered)
+        with pytest.raises(SystemExit, match="#7 is not in the last survey"):
+            feedback_triage.main(["--dir", str(clone), "wait", "7"])
+        assert not (clone / "queue" / "waiting").exists()
 
     def test_status_counts_waiting_entries_by_what_they_wait_for(self, clone, capsys):
         for number, what in ((7, "fix"), (8, "fix"), (9, "detail")):
