@@ -198,6 +198,13 @@ def parse_config(text: str) -> dict:
             re.compile(pattern)
         except re.error as e:
             raise ValueError(f"config.yaml: forbidden_in_issues pattern {pattern!r} is not a regular expression: {e}")
+    if file_unasked and not forbidden:
+        # Required rather than empty by default: without it a draft carrying a private report's
+        # screenshot or result link is filed in public, and nothing says the check did not run.
+        raise ValueError(
+            "config.yaml lets issues be filed (file_unasked), so it must also list under forbidden_in_issues what "
+            "must never appear in one: patterns for the tracker's screenshots and the UI's result links"
+        )
     return {
         "upstream": config["upstream"],
         "file_unasked": file_unasked,

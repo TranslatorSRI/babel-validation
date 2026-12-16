@@ -49,7 +49,7 @@ so nothing that quotes a report is committed here. The triage repository holds:
 
 | File | What it is |
 |---|---|
-| `config.yaml` | the tracker, the labels and assignee that put a report in scope, the component repositories, old repository names, triage-agent markers, the cap on drafted entries, where an agent may file unasked (`file_unasked`), what must never appear in a public issue (`forbidden_in_issues`) and the target a new issue's tests must fail on (`reference_target`) |
+| `config.yaml` | the tracker, the labels and assignee that put a report in scope, the component repositories, old repository names, triage-agent markers, the cap on drafted entries, where an agent may file unasked (`file_unasked`), what must never appear in a public issue (`forbidden_in_issues`, required with `file_unasked`) and the target a new issue's tests must fail on (`reference_target`) |
 | `survey.json`, `survey.md` | every report in scope with its state, and the groups of reports that share an identifier or a linked issue, from the last `survey` |
 | `queue/<N>.yaml` | one entry per report, from the claim until the reply is posted |
 | `queue/<N>.reply.md` | the proposed reply, ready to paste: GitHub's "copy raw file" button copies exactly it |

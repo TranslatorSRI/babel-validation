@@ -679,6 +679,12 @@ class TestConfig:
             ("upstream: example/reports\ncomponents: [example/widgets]\n", "labels or an assignee"),
             ("upstream: not a repo\nlabels: [bug]\ncomponents: [example/widgets]\n", "owner/name"),
             ("upstream: example/reports\nlabels: [bug]\ncomponents: [example/widgets]\nextra: 1\n", "unknown key"),
+            # Filing without it would let a private report's screenshots and result links through unnoticed.
+            (
+                "upstream: example/reports\nlabels: [bug]\ncomponents: [example/widgets]\n"
+                "file_unasked: [example/widgets]\n",
+                "forbidden_in_issues",
+            ),
         ],
     )
     def test_rejects_a_config_it_cannot_use(self, text, message):
