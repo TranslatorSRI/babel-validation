@@ -31,8 +31,8 @@ from babel_validation.core.testrow import TestResult, TestStatus
 from babel_validation.services.nameres import NameResService
 from babel_validation.services.nodenorm import CONFLATION_FLAGS, ConflatedNodeNorm, NodeNormService
 
-# The parameters of a single assertion invocation, e.g. ["CHEBI:15365", "aspirin"]
-# for {{BabelTest|HasLabel|CHEBI:15365|aspirin}}. What each element means depends
+# The parameters of a single assertion invocation, e.g. ["CHEBI:15365", "Acetylsalicylic acid"]
+# for {{BabelTest|HasLabel|CHEBI:15365|Acetylsalicylic acid}}. What each element means depends
 # on the assertion, and position is significant: ResolvesWithType takes its
 # Biolink type first, HasLabel is [curie, label]. See the handler's PARAMETERS.
 ParamsList = list[str]

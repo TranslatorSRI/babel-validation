@@ -14,7 +14,7 @@ param_set   — One set of parameters for a single invocation of an assertion.
               Often the first element is "special" (e.g. an expected label or
               Biolink type) and the remaining elements are CURIEs to test,
               but the interpretation is assertion-specific.
-              Example: ["CHEBI:15365", "PUBCHEM.COMPOUND:1"]
+              Example: ["CHEBI:15365", "PUBCHEM.COMPOUND:2244"]
 
               One element may instead be an option, "conflations=none" for
               example, which says how to run the others. It stays in the
@@ -23,7 +23,7 @@ param_set   — One set of parameters for a single invocation of an assertion.
 param_sets  — The full list of param_sets for one assertion in one issue.
               A list of lists (list[list[str]]). YAML syntax allows many
               param_sets for one assertion type in a single block.
-              Example: [["CHEBI:15365", "PUBCHEM.COMPOUND:1"],
+              Example: [["CHEBI:15365", "PUBCHEM.COMPOUND:2244"],
                         ["MONDO:0005015", "DOID:9351"]]
 """
 

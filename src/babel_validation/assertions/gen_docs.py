@@ -164,6 +164,9 @@ ADDING_NEW = """\
    - `WIKI_EXAMPLES` — complete `{{BabelTest|...}}` lines, reproduced verbatim.
    - `YAML_PARAMS` — indented list entries for the YAML example.
 
+   Every example must pass, since readers copy them to try the syntax:
+   `tests/test_environment/test_assertion_examples.py` runs them against each target.
+
    These are rendered into this file, so write them for someone reading this README
    rather than for someone reading the class.
 

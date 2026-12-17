@@ -188,17 +188,17 @@ All CURIEs within each params_list must resolve to the identical normalized resu
 
 **Wiki syntax:**
 ```
-{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}
-{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}
+{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:2244}}
+{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:2244|conflations=none}}
 ```
 
 **YAML syntax:**
 ```yaml
 babel_tests:
   ResolvesWith:
-    - [CHEBI:15365, PUBCHEM.COMPOUND:1]
+    - [CHEBI:15365, PUBCHEM.COMPOUND:2244]
     - [MONDO:0005015, DOID:9351]
-    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]
+    - [CHEBI:15365, PUBCHEM.COMPOUND:2244, conflations=none]
 ```
 
 ---
@@ -237,14 +237,16 @@ The CURIE must resolve in NodeNorm and its primary label (id.label) must match t
 
 **Wiki syntax:**
 ```
-{{BabelTest|HasLabel|CHEBI:15365|aspirin}}
+{{BabelTest|HasLabel|CHEBI:15365|Acetylsalicylic acid}}
+{{BabelTest|HasLabel|CHEBI:31690|imatinib methanesulfonate|conflations=none}}
 ```
 
 **YAML syntax:**
 ```yaml
 babel_tests:
   HasLabel:
-    - [CHEBI:15365, aspirin]
+    - [CHEBI:15365, Acetylsalicylic acid]
+    - [CHEBI:31690, imatinib methanesulfonate, conflations=none]
 ```
 
 ---
@@ -359,6 +361,9 @@ babel_tests:
    - `PARAMETERS` — what each element of a params_list means, and how many are expected.
    - `WIKI_EXAMPLES` — complete `{{BabelTest|...}}` lines, reproduced verbatim.
    - `YAML_PARAMS` — indented list entries for the YAML example.
+
+   Every example must pass, since readers copy them to try the syntax:
+   `tests/test_environment/test_assertion_examples.py` runs them against each target.
 
    These are rendered into this file, so write them for someone reading this README
    rather than for someone reading the class.

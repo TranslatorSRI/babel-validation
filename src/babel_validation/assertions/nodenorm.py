@@ -102,13 +102,13 @@ class ResolvesWithHandler(NodeNormTest):
     )
     PARAMETERS = "Two or more CURIEs per params_list. All must resolve to the same result."
     WIKI_EXAMPLES = [
-        "{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}",
-        "{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}",
+        "{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:2244}}",
+        "{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:2244|conflations=none}}",
     ]
     YAML_PARAMS = (
-        "    - [CHEBI:15365, PUBCHEM.COMPOUND:1]\n"
+        "    - [CHEBI:15365, PUBCHEM.COMPOUND:2244]\n"
         "    - [MONDO:0005015, DOID:9351]\n"
-        "    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]"
+        "    - [CHEBI:15365, PUBCHEM.COMPOUND:2244, conflations=none]"
     )
 
     MIN_PARAMS = 2  # comparing one CURIE against nothing would pass vacuously
@@ -195,8 +195,13 @@ class HasLabelHandler(NodeNormTest):
         "`conflations=none` to test the label of the CURIE's own clique."
     )
     PARAMETERS = "Exactly two elements per params_list: a CURIE, then the expected label string."
-    WIKI_EXAMPLES = ["{{BabelTest|HasLabel|CHEBI:15365|aspirin}}"]
-    YAML_PARAMS = "    - [CHEBI:15365, aspirin]"
+    WIKI_EXAMPLES = [
+        "{{BabelTest|HasLabel|CHEBI:15365|Acetylsalicylic acid}}",
+        "{{BabelTest|HasLabel|CHEBI:31690|imatinib methanesulfonate|conflations=none}}",
+    ]
+    YAML_PARAMS = (
+        "    - [CHEBI:15365, Acetylsalicylic acid]\n    - [CHEBI:31690, imatinib methanesulfonate, conflations=none]"
+    )
 
     MIN_PARAMS = MAX_PARAMS = 2  # [curie, expected label]
 
