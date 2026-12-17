@@ -260,12 +260,23 @@ def test_resolves_with_type_survives_node_without_type(nodenorm):
 def test_nodenorm_assertions_state_both_conflations(nodenorm, name):
     """Every NodeNorm request names both conflations, so no server's default decides the result.
 
-    Exactly one request: a lookup that left the parameters out would miss the warmed cache and
-    make a second.
+    Exactly one request: a lookup with other parameters than the warmed cache's would make a second.
     """
     params = {"haslabel": ["A:1", "alpha"], "resolveswithtype": ["biolink:SmallMolecule", "A:1", "C:1"]}
     list(ASSERTION_HANDLERS[name].test_with_nodenorm([params.get(name, ["A:1", "C:1"])], nodenorm, "test"))
     assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+@pytest.mark.unit
+def test_a_message_says_which_conflations_were_asked_for(nodenorm):
+    [result] = ResolvesHandler().test_with_nodenorm([["D:1"]], nodenorm, "test")
+    assert "[conflations=GeneProtein+DrugChemical]" in result.message
+
+
+@pytest.mark.unit
+def test_an_unknown_conflation_is_refused_rather_than_left_off(nodenorm):
+    with pytest.raises(ValueError, match="Unknown conflations"):
+        nodenorm_service.ConflatedNodeNorm(nodenorm, {"drug_chemical"})
 
 
 @pytest.mark.unit

@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from babel_validation.core.testrow import TestResult, TestStatus
 from babel_validation.services.nameres import NameResService
-from babel_validation.services.nodenorm import NodeNormService
+from babel_validation.services.nodenorm import ConflatedNodeNorm, NodeNormService
 
 # The parameters of a single assertion invocation, e.g. ["CHEBI:15365", "aspirin"]
 # for {{BabelTest|HasLabel|CHEBI:15365|aspirin}}. What each element means depends
@@ -95,16 +95,11 @@ class AssertionHandler:
     # and keeps a NameRes query string well inside what proxies accept.
     MAX_PARAM_LENGTH = 1000
 
-    # NodeNorm parameters for normalizing this assertion's CURIEs, both when
-    # prepare_params_lists() warms the cache and in test_params_list(). A handler must pass
-    # them to its own normalize_curie() and normalize_curies() calls too, or those miss the
-    # warmed entries (the cache is keyed on parameters) and ask NodeNorm a different question.
-    #
-    # Both conflations are on because that is what NodeNorm is meant to do by default. They are
-    # stated rather than left to the server because deployments do not all do so yet, and an
-    # assertion must ask the same question of each: see biothings/NodeNormalizationAPI#63
-    # (Elasticsearch) and NCATSTranslator/NodeNormalization#398 (Redis).
-    NODENORM_PARAMS: dict = {"conflate": True, "drug_chemical_conflate": True}
+    # The conflations this assertion's CURIEs are normalized with. The NodeNorm service that
+    # test_params_list() is given already applies them, so a handler never names them itself.
+    # Both are on because that is what Translator users generally mean by two concepts being
+    # combined, and what NodeNorm is meant to do by default.
+    CONFLATIONS: frozenset[str] = frozenset({"GeneProtein", "DrugChemical"})
 
     def passed(self, message: str) -> TestResult:
         """Build a passing TestResult. Handlers use this rather than TestResult directly."""
@@ -164,7 +159,7 @@ class AssertionHandler:
         # (normalize_curies raises ValueError on an empty list).
         curies_to_warm = list({curie for p in prepared if p.failure is None for curie in self.curie_params(p.params)})
         if curies_to_warm:
-            nodenorm.normalize_curies(curies_to_warm, **self.NODENORM_PARAMS)
+            ConflatedNodeNorm(nodenorm, self.CONFLATIONS).normalize_curies(curies_to_warm)
 
         return prepared
 
@@ -273,8 +268,7 @@ class AssertionHandler:
 class NodeNormTest(AssertionHandler):
     """Base class for assertions that test NodeNorm.
 
-    Subclasses implement test_params_list() instead of test_with_nodenorm(), and pass
-    NODENORM_PARAMS to every normalize_curie() and normalize_curies() call there.
+    Subclasses implement test_params_list() instead of test_with_nodenorm().
     """
 
     def test_with_nodenorm(
@@ -288,7 +282,8 @@ class NodeNormTest(AssertionHandler):
             if prepared.failure:
                 results.append(prepared.failure)
                 continue
-            results.extend(self.test_params_list(prepared.params, nodenorm, label))
+            conflated = ConflatedNodeNorm(nodenorm, self.CONFLATIONS)
+            results.extend(self.test_params_list(prepared.params, conflated, label))
         if not results:
             yield self.failed(f"No test results returned in {label}")
             return
@@ -302,13 +297,14 @@ class NodeNormTest(AssertionHandler):
         is off) every param that curie_params() selects is a well-formed CURIE.
         Implementations may index into it accordingly without re-checking. Every
         CURIE is also pre-warmed in *nodenorm*'s cache, so normalize_curie() calls
-        here are free as long as they pass NODENORM_PARAMS.
+        here are free.
 
         Yield one TestResult per thing checked — usually one per CURIE — rather
         than a single aggregate, so a failure report names the CURIE that failed.
 
         :param params: this params_list's parameters; see the handler's PARAMETERS.
-        :param nodenorm: the NodeNorm service to evaluate against.
+        :param nodenorm: the NodeNorm service to evaluate against, which applies this
+            params_list's conflations to every request: do not pass conflation parameters.
         :param label: human-readable identifier for the source being evaluated.
         """
         raise NotImplementedError
@@ -344,8 +340,7 @@ class NodeNormTest(AssertionHandler):
 class NameResTest(AssertionHandler):
     """Base class for assertions that test NameRes.
 
-    Subclasses implement test_params_list() instead of test_with_nameres(), and pass
-    NODENORM_PARAMS to every normalize_curie() call there.
+    Subclasses implement test_params_list() instead of test_with_nameres().
     """
 
     # NameRes loads Babel's conflated synonym files, which merge each GeneProtein and
@@ -356,7 +351,7 @@ class NameResTest(AssertionHandler):
     # and /lookup never returns, while its names are under CHEBI:45783 (on every NameRes
     # target, Solr and Elasticsearch, in 2026-11). Set here as well as on the base class
     # because it follows from how NameRes is built, whatever NodeNorm assertions default to.
-    NODENORM_PARAMS = {"conflate": True, "drug_chemical_conflate": True}
+    CONFLATIONS = frozenset({"GeneProtein", "DrugChemical"})
 
     def test_with_nameres(
         self,
@@ -374,7 +369,8 @@ class NameResTest(AssertionHandler):
             if prepared.failure:
                 results.append(prepared.failure)
                 continue
-            results.extend(self.test_params_list(prepared.params, nodenorm, nameres, pass_if_found_in_top, label))
+            conflated = ConflatedNodeNorm(nodenorm, self.CONFLATIONS)
+            results.extend(self.test_params_list(prepared.params, conflated, nameres, pass_if_found_in_top, label))
         if not results:
             yield self.failed(f"No test results returned in {label}")
             return

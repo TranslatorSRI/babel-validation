@@ -309,9 +309,8 @@ babel_tests:
    subclasses). It receives one params_list at a time, of a length you declared, already
    stripped and — unless the handler sets `VALIDATE_CURIES = False` — with its CURIEs
    validated and pre-warmed in the NodeNorm cache, so you can index into it directly.
-   Pass `**self.NODENORM_PARAMS` to every `normalize_curie()` and `normalize_curies()` call:
-   it turns both conflations on, and a call without it misses the warmed cache and gets
-   whatever that server's default is.
+   The NodeNorm service it is given already applies the conflations, so call
+   `normalize_curie()` and `normalize_curies()` without any conflation parameters.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
    and `SearchByName`.

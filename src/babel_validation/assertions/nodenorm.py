@@ -22,7 +22,7 @@ class ResolvesHandler(NodeNormTest):
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
-            result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
+            result = nodenorm.normalize_curie(curie)
             if not result:
                 yield self.failed(f"Could not resolve {curie} with NodeNormalization service {nodenorm}")
             else:
@@ -48,7 +48,7 @@ class DoesNotResolveHandler(NodeNormTest):
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
-            result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
+            result = nodenorm.normalize_curie(curie)
             if not result:
                 yield self.passed(f"Could not resolve {curie} with NodeNormalization service {nodenorm} as expected")
             else:
@@ -57,9 +57,7 @@ class DoesNotResolveHandler(NodeNormTest):
                 )
 
 
-def _compare_resolutions(
-    params: ParamsList, nodenorm: NodeNormService, nodenorm_params: dict
-) -> tuple[dict | None, dict[str, dict | None]]:
+def _compare_resolutions(params: ParamsList, nodenorm: NodeNormService) -> tuple[dict | None, dict[str, dict | None]]:
     """Resolve all params; return (first_good_result, per_curie_results).
 
     Shared by ResolvesWith and DoesNotResolveWith, which ask the same question
@@ -69,11 +67,10 @@ def _compare_resolutions(
     the result of the earliest param that resolved, and serves as the canonical
     result the others are compared against.
     per_curie_results maps each CURIE to its result (None if unresolvable).
-    nodenorm_params is the calling handler's NODENORM_PARAMS.
     """
     # normalize_curies() guarantees one entry per requested CURIE, in the order
     # requested, so first_good is deterministically the first param that resolved.
-    per_curie = nodenorm.normalize_curies(params, **nodenorm_params)
+    per_curie = nodenorm.normalize_curies(params)
     first_good = next((r for r in per_curie.values() if r is not None), None)
     return first_good, per_curie
 
@@ -95,7 +92,7 @@ class ResolvesWithHandler(NodeNormTest):
     MIN_PARAMS = 2  # comparing one CURIE against nothing would pass vacuously
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
-        first_good, results = _compare_resolutions(params, nodenorm, self.NODENORM_PARAMS)
+        first_good, results = _compare_resolutions(params, nodenorm)
 
         if first_good is None:
             yield self.failed(f"None of the CURIEs {params} could be resolved on {nodenorm}")
@@ -133,7 +130,7 @@ class DoesNotResolveWithHandler(NodeNormTest):
     MIN_PARAMS = 2  # comparing one CURIE against nothing would fail vacuously
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
-        first_good, results = _compare_resolutions(params, nodenorm, self.NODENORM_PARAMS)
+        first_good, results = _compare_resolutions(params, nodenorm)
 
         # Every CURIE must resolve — an unresolved CURIE is a configuration error.
         unresolved = [curie for curie, result in results.items() if result is None]
@@ -183,7 +180,7 @@ class HasLabelHandler(NodeNormTest):
         curie = params[0]
         expected_label = params[1].strip()
 
-        result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
+        result = nodenorm.normalize_curie(curie)
         if not result:
             yield self.failed(f"Could not resolve {curie} on {nodenorm}")
             return
@@ -239,7 +236,7 @@ class ResolvesWithTypeHandler(NodeNormTest):
         expected_biolink_type = params[0]
         curies = params[1:]
 
-        results = nodenorm.normalize_curies(curies, **self.NODENORM_PARAMS)
+        results = nodenorm.normalize_curies(curies)
         for curie in curies:
             node = results.get(curie)
             if not node:
