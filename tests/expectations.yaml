@@ -316,15 +316,6 @@ github_issues:
       dev. Held open: a maintainer's comment on it gives that conflation as the answer for this pair and
       keeps the issue for the other Tylenol entries, which its BabelTest does not name.
     since: 2026jul22
-  - issue: NCATSTranslator/Babel#715
-    expect: pass
-    reason: >-
-      Its three oxaliplatin identifiers are three cliques in 2026jul22, joined only by DrugChemical
-      conflation, which BabelTests run with (babel-validation#218), on ci, prod and dev. Held open: the
-      work described in its comments is to combine the cliques themselves, which its BabelTest does not
-      ask about. With conflations=none added it would fail, as an open issue's should: delete this
-      entry then.
-    since: 2026jul22
   - issue: NCATSTranslator/Babel#900
     expect: pass
     reason: >-
