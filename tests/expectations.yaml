@@ -321,8 +321,9 @@ github_issues:
     reason: >-
       Its three oxaliplatin identifiers are three cliques in 2026jul22, joined only by DrugChemical
       conflation, which BabelTests run with (babel-validation#218), on ci, prod and dev. Held open: the
-      work described in its comments is to combine the cliques themselves, which a BabelTest cannot check
-      until it can turn conflation off (babel-validation#169).
+      work described in its comments is to combine the cliques themselves, which its BabelTest does not
+      ask about. With conflations=none added it would fail, as an open issue's should: delete this
+      entry then.
     since: 2026jul22
   - issue: NCATSTranslator/Babel#900
     expect: pass

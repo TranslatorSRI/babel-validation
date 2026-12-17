@@ -1504,7 +1504,7 @@ class TestFileIssue(TestTriageClone):
             (
                 {"table": {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:Drug"]}}},
                 # Passing can be a conflation's doing, so the refusal must not just say "fixed".
-                "pass on ci.*conflation both on.*Needed",
+                "pass on ci.*conflation both on.*conflations=none",
             ),
             ({"services": {"dev": (FakeNodeNorm({}), None)}}, "were not run on ci"),
             ({"body": ISSUE_BODY.replace("'biolink:Drug', 'EXAMPLE:1', 'EXAMPLE:2'", "'biolink:Drug'")}, "rejected"),
