@@ -6,7 +6,7 @@ These run against the real CachedNodeNorm so that the bulk-normalization contrac
 
 import pytest
 
-from babel_validation.assertions import ASSERTION_HANDLERS, NodeNormTest, _register
+from babel_validation.assertions import ASSERTION_HANDLERS, NodeNormTest, _register, split_conflations
 from babel_validation.assertions.gen_docs import generate_readme
 from babel_validation.assertions.nodenorm import (
     DoesNotResolveHandler,
@@ -288,6 +288,84 @@ def test_resolves_with_sees_a_drugchemical_group_as_one(nodenorm):
     ):
         results = list(handler.test_with_nodenorm([["A:1", "F:1"]], nodenorm, "test"))
         assert {status for status, _ in _messages(results)} == {expected}, _messages(results)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "option, conflate, drug_chemical_conflate",
+    [
+        ("conflations=none", False, False),
+        ("conflations=GeneProtein", True, False),
+        ("conflations=DrugChemical", False, True),
+        ("conflations=GeneProtein+DrugChemical", True, True),
+        (" Conflations = drugchemical + GENEPROTEIN ", True, True),
+    ],
+)
+@pytest.mark.parametrize("name", [name for name, h in ASSERTION_HANDLERS.items() if isinstance(h, NodeNormTest)])
+def test_a_params_list_chooses_its_conflations(nodenorm, name, option, conflate, drug_chemical_conflate):
+    """In any position, and without counting as one of the assertion's params."""
+    params = {"haslabel": ["A:1", "alpha"], "resolveswithtype": ["biolink:SmallMolecule", "A:1", "C:1"]}
+    params = params.get(name, ["A:1", "C:1"])
+    for with_option in ([*params, option], [option, *params]):
+        nodenorm.post_params.clear()
+        nodenorm.cache.clear()
+        results = list(ASSERTION_HANDLERS[name].test_with_nodenorm([with_option], nodenorm, "test"))
+        assert nodenorm.post_params == [{"conflate": conflate, "drug_chemical_conflate": drug_chemical_conflate}], (
+            _messages(results)
+        )
+
+
+@pytest.mark.unit
+def test_params_lists_with_different_conflations_get_their_own_answers(nodenorm):
+    """F:1 joins A:1 only through DrugChemical conflation, so an answer shared through the cache
+    would change a result. One request per choice, however many params_lists make it."""
+    pair = ["A:1", "F:1"]
+    none, drug_chemical = [*pair, "conflations=none"], [*pair, "conflations=DrugChemical"]
+    results = list(DoesNotResolveWithHandler().test_with_nodenorm([pair, none, drug_chemical, none], nodenorm, "test"))
+    passed, failed = TestStatus.Passed, TestStatus.Failed
+    assert [status for status, _ in _messages(results)] == [failed, passed, failed, passed], _messages(results)
+    assert len(nodenorm.post_calls) == 3
+    assert "[conflations=none]" in results[1].message
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "params, message",
+    [
+        (["A:1", "conflation=none"], "Unknown option 'conflation=none'"),
+        (["A:1", "drug_chemical_conflate=false"], "Unknown option"),
+        # These two pass for CURIEs, so they would otherwise be looked up.
+        (["A:1", "conflations:none"], "Unknown option"),
+        (["A:1", "conflations:x=none"], "Unknown option"),
+        (["A:1", "conflations="], "Unknown conflations"),
+        (["A:1", "conflations=drug_chemical"], "Unknown conflations"),
+        (["A:1", "conflations=none+GeneProtein"], "Unknown conflations"),
+        (["A:1", "conflations=GeneProtein,DrugChemical"], r"Unknown conflations .* joined with '\+'"),
+        (["A:1", "conflations=GeneProtein", "DrugChemical"], "'DrugChemical' is on its own"),
+        (["A:1", "conflations=none", "conflations=none"], "given twice"),
+        (["conflations=none"], "nothing else"),
+    ],
+)
+def test_a_mistaken_conflations_option_is_an_error(params, message):
+    with pytest.raises(ValueError, match=message):
+        split_conflations(params)
+
+
+@pytest.mark.unit
+def test_a_mistaken_conflations_option_is_quoted_escaped_and_cut_short():
+    with pytest.raises(ValueError) as excinfo:
+        split_conflations(["A:1", "conflations=\x1b[2J" + "x" * 5000])
+    assert "\x1b" not in str(excinfo.value) and "\\x1b" in str(excinfo.value)
+    assert len(str(excinfo.value)) < 500
+
+
+@pytest.mark.unit
+def test_free_text_with_an_equals_sign_is_not_an_option(nodenorm):
+    """A label or a search can be any text, such as a SMILES string."""
+    for text in ("CC(=O)O", "a theory of conflation: x = y", "conflations"):
+        assert split_conflations(["A:1", text]) == (["A:1", text], None)
+    [result] = ASSERTION_HANDLERS["haslabel"].test_with_nodenorm([["A:1", "CC(=O)O"]], nodenorm, "test")
+    assert "expected 'CC(=O)O'" in result.message
 
 
 class TempGroupingHandler(NodeNormTest):

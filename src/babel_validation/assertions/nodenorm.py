@@ -5,7 +5,7 @@ from babel_validation.core.testrow import TestResult
 from babel_validation.services.nodenorm import NodeNormService
 
 # Ends every handler's DESCRIPTION, so that the README says it beside each assertion.
-_CONFLATION = "Runs with GeneProtein and DrugChemical conflation both on."
+_CONFLATION = "Both conflations are on unless it [says otherwise](#choosing-conflations)."
 
 
 class ResolvesHandler(NodeNormTest):
@@ -82,12 +82,19 @@ class ResolvesWithHandler(NodeNormTest):
     DESCRIPTION = (
         "All CURIEs within each params_list must resolve to the identical normalized result. "
         "Use this to assert that two identifiers are equivalent. "
-        f"{_CONFLATION} So identifiers in separate cliques that a conflation joins do resolve "
-        "together, and a pass does not show that they share a clique."
+        f"{_CONFLATION} So identifiers in separate cliques that a conflation joins pass: add "
+        "`conflations=none` to ask whether they share a clique."
     )
     PARAMETERS = "Two or more CURIEs per params_list. All must resolve to the same result."
-    WIKI_EXAMPLES = ["{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}"]
-    YAML_PARAMS = "    - [CHEBI:15365, PUBCHEM.COMPOUND:1]\n    - [MONDO:0005015, DOID:9351]"
+    WIKI_EXAMPLES = [
+        "{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}",
+        "{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}",
+    ]
+    YAML_PARAMS = (
+        "    - [CHEBI:15365, PUBCHEM.COMPOUND:1]\n"
+        "    - [MONDO:0005015, DOID:9351]\n"
+        "    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]"
+    )
 
     MIN_PARAMS = 2  # comparing one CURIE against nothing would pass vacuously
 
@@ -121,11 +128,15 @@ class DoesNotResolveWithHandler(NodeNormTest):
     DESCRIPTION = (
         "The CURIEs within each params_list must NOT all resolve to the same normalized "
         "result. Use this to assert that two identifiers are intentionally distinct entities. "
-        f"{_CONFLATION} So this fails for identifiers in separate cliques that a conflation joins."
+        f"{_CONFLATION} So identifiers in separate cliques that a conflation joins fail: add "
+        "`conflations=none` to ask only that they are separate cliques."
     )
     PARAMETERS = "Two or more CURIEs per params_list. They must not all resolve to the same result."
-    WIKI_EXAMPLES = ["{{BabelTest|DoesNotResolveWith|CHEBI:15365|CHEBI:16856}}"]
-    YAML_PARAMS = "    - [CHEBI:15365, CHEBI:16856]"
+    WIKI_EXAMPLES = [
+        "{{BabelTest|DoesNotResolveWith|CHEBI:15365|CHEBI:16856}}",
+        "{{BabelTest|DoesNotResolveWith|CHEBI:5931|PUBCHEM.COMPOUND:16131098|conflations=none}}",
+    ]
+    YAML_PARAMS = "    - [CHEBI:15365, CHEBI:16856]\n    - [CHEBI:5931, PUBCHEM.COMPOUND:16131098, conflations=none]"
 
     MIN_PARAMS = 2  # comparing one CURIE against nothing would fail vacuously
 
@@ -165,7 +176,8 @@ class HasLabelHandler(NodeNormTest):
     DESCRIPTION = (
         "The CURIE must resolve in NodeNorm and its primary label (id.label) must "
         "match the expected label exactly (case-sensitive). "
-        f"{_CONFLATION} So the label is the one for the whole conflated group."
+        f"{_CONFLATION} So the label is the one for the whole conflated group: add "
+        "`conflations=none` to test the label of the CURIE's own clique."
     )
     PARAMETERS = "Exactly two elements per params_list: a CURIE, then the expected label string."
     WIKI_EXAMPLES = ["{{BabelTest|HasLabel|CHEBI:15365|aspirin}}"]
@@ -205,14 +217,20 @@ class ResolvesWithTypeHandler(NodeNormTest):
     DESCRIPTION = (
         "Each params_list must have at least two elements: the first is the expected Biolink type "
         "(e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type. "
-        f"{_CONFLATION}"
+        f"{_CONFLATION} So a protein conflated with its gene has the types of both: add "
+        "`conflations=none` to test the types of the CURIE's own clique."
     )
     PARAMETERS = (
         "Each params_list: first element is the expected Biolink type (e.g. `biolink:Gene`), "
         "remaining elements are CURIEs."
     )
-    WIKI_EXAMPLES = ["{{BabelTest|ResolvesWithType|biolink:Gene|NCBIGene:1}}"]
-    YAML_PARAMS = "    - [biolink:Gene, NCBIGene:1, HGNC:5]"
+    WIKI_EXAMPLES = [
+        "{{BabelTest|ResolvesWithType|biolink:Gene|NCBIGene:1}}",
+        "{{BabelTest|ResolvesWithType|biolink:Protein|UniProtKB:P04217|conflations=none}}",
+    ]
+    YAML_PARAMS = (
+        "    - [biolink:Gene, NCBIGene:1, HGNC:5]\n    - [biolink:Protein, UniProtKB:P04217, conflations=none]"
+    )
 
     MIN_PARAMS = 2  # a Biolink type, then at least one CURIE to check against it
 

@@ -242,3 +242,44 @@ class TestWikiMarkerCaseInsensitivity:
 
     def test_wiki_marker_any_case_detected(self, github_issues_test_cases):
         assert github_issues_test_cases.issue_has_tests(_mock_issue("{{babeltest|Resolves|CHEBI:12345}}")) is True
+
+
+class TestConflationsOption:
+    """conflations= is written the same way in both syntaxes, and a mistake in it stops the parse."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "{{BabelTest|ResolvesWith|A:1|B:1|conflations=GeneProtein+DrugChemical}}",
+            "```yaml\nbabel_tests:\n  ResolvesWith:\n  - [A:1, B:1, conflations=GeneProtein+DrugChemical]\n```",
+        ],
+    )
+    def test_both_syntaxes_keep_the_option_as_written(self, github_issues_test_cases, body):
+        # As written, so that a tool with its own executor sees there is something to handle.
+        [test] = github_issues_test_cases.get_test_issues_from_issue(_mock_issue(body))
+        assert test.param_sets == [["A:1", "B:1", "conflations=GeneProtein+DrugChemical"]]
+
+    @pytest.mark.parametrize(
+        "body, message",
+        [
+            ("{{BabelTest|ResolvesWith|A:1|B:1|conflation=none}}", "Invalid ResolvesWith in issue .*Unknown option"),
+            # YAML splits on the comma.
+            (
+                "```yaml\nbabel_tests:\n  ResolvesWith:\n  - [A:1, B:1, conflations=GeneProtein,DrugChemical]\n```",
+                "on its own",
+            ),
+            # An entry of its own, not part of the one above it.
+            ("```yaml\nbabel_tests:\n  Resolves:\n  - A:1\n  - conflations=none\n```", "nothing else"),
+            ("{{BabelTest|SearchByName|water|CHEBI:15377|conflations=none}}", "SearchByName does not take"),
+            ("{{BabelTest|ShouldNotHaveSynonym|A:1|x|conflations=none}}", "ShouldNotHaveSynonym does not take"),
+            ("{{BabelTest|Needed|A:1|conflations=none}}", "Needed does not take"),
+        ],
+    )
+    def test_a_mistake_stops_the_parse(self, github_issues_test_cases, body, message):
+        with pytest.raises(ValueError, match=message):
+            github_issues_test_cases.get_test_issues_from_issue(_mock_issue(body))
+
+    def test_an_unknown_assertion_is_still_reported_by_name(self, github_issues_test_cases):
+        mock = _mock_issue(f"{{{{BabelTest|{INVALID_NAME}|A:1|conflation=none}}}}")
+        [test] = github_issues_test_cases.get_test_issues_from_issue(mock)
+        assert not test.is_known

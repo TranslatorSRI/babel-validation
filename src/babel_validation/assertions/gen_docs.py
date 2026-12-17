@@ -64,6 +64,63 @@ The meaning of each element in a params list depends on the assertion type (see 
 For most assertions the elements are CURIEs; for `HasLabel` the second element is a
 label string; for `ResolvesWithType` the first element is a Biolink type.
 
+## Choosing Conflations
+
+Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
+combine them into one result: **GeneProtein** conflation combines a gene with its protein, and
+**DrugChemical** conflation combines a chemical with the drugs made from it. NodeNorm assertions
+run with both on, because that is what Translator users generally mean by "these two concepts
+should be combined". **Most tests need nothing more.**
+
+To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
+lists the conflations to turn on, and any it does not name is turned off:
+
+| Parameter | GeneProtein | DrugChemical |
+| --- | --- | --- |
+| *(left out)* | on | on |
+| `conflations=none` | off | off |
+| `conflations=GeneProtein` | on | off |
+| `conflations=DrugChemical` | off | on |
+| `conflations=GeneProtein+DrugChemical` | on | on |
+
+It applies only to the params list it is in, and is written the same way in both syntaxes:
+
+```
+{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}
+```
+
+````
+```yaml
+babel_tests:
+  ResolvesWith:
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805]
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]
+```
+````
+
+Those two YAML entries ask different questions. With both conflations on, the two oxaliplatin
+identifiers give one result if anything joins them; with `conflations=none`, only if Babel puts
+them in the same clique.
+
+| To test that… | Write |
+| --- | --- |
+| Translator users see these as one concept | `ResolvesWith` |
+| these are in the same clique | `ResolvesWith` with `conflations=none` |
+| DrugChemical conflation is what joins these | `ResolvesWith` with `conflations=DrugChemical`, and `DoesNotResolveWith` with `conflations=none` |
+| these are different concepts, even when conflated | `DoesNotResolveWith` |
+| these are separate cliques, whether or not a conflation joins them | `DoesNotResolveWith` with `conflations=none` |
+| this CURIE's own clique has this label or type, whatever it is conflated with | `HasLabel` or `ResolvesWithType` with `conflations=none` |
+
+The names are case-insensitive. Put the parameter last, so that it is easy to see, though it is
+accepted anywhere in the params list. Join two conflations with `+`, not a comma, which YAML would
+read as the start of another parameter.
+
+A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
+twice or on its own) is an error for the whole issue, as an unknown assertion name is. As an
+ordinary failure it would look like the failure an open issue is expected to have, and nobody would
+notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
+the conflated identifier, so there is nothing to choose.
+
 ## Limits
 
 Issue bodies are untrusted input — anyone can write one, and nothing reviews it before the
@@ -119,8 +176,10 @@ ADDING_NEW = """\
    subclasses). It receives one params_list at a time, of a length you declared, already
    stripped and — unless the handler sets `VALIDATE_CURIES = False` — with its CURIEs
    validated and pre-warmed in the NodeNorm cache, so you can index into it directly.
-   The NodeNorm service it is given already applies the conflations, so call
-   `normalize_curie()` and `normalize_curies()` without any conflation parameters.
+   The NodeNorm service it is given already applies the conflations, including any the
+   params_list chose, so call `normalize_curie()` and `normalize_curies()` without any
+   conflation parameters. A `conflations=` parameter is taken out before the params are
+   counted or passed on.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
    and `SearchByName`.

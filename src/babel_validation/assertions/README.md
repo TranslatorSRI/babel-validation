@@ -46,6 +46,63 @@ The meaning of each element in a params list depends on the assertion type (see 
 For most assertions the elements are CURIEs; for `HasLabel` the second element is a
 label string; for `ResolvesWithType` the first element is a Biolink type.
 
+## Choosing Conflations
+
+Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
+combine them into one result: **GeneProtein** conflation combines a gene with its protein, and
+**DrugChemical** conflation combines a chemical with the drugs made from it. NodeNorm assertions
+run with both on, because that is what Translator users generally mean by "these two concepts
+should be combined". **Most tests need nothing more.**
+
+To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
+lists the conflations to turn on, and any it does not name is turned off:
+
+| Parameter | GeneProtein | DrugChemical |
+| --- | --- | --- |
+| *(left out)* | on | on |
+| `conflations=none` | off | off |
+| `conflations=GeneProtein` | on | off |
+| `conflations=DrugChemical` | off | on |
+| `conflations=GeneProtein+DrugChemical` | on | on |
+
+It applies only to the params list it is in, and is written the same way in both syntaxes:
+
+```
+{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}
+```
+
+````
+```yaml
+babel_tests:
+  ResolvesWith:
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805]
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]
+```
+````
+
+Those two YAML entries ask different questions. With both conflations on, the two oxaliplatin
+identifiers give one result if anything joins them; with `conflations=none`, only if Babel puts
+them in the same clique.
+
+| To test that… | Write |
+| --- | --- |
+| Translator users see these as one concept | `ResolvesWith` |
+| these are in the same clique | `ResolvesWith` with `conflations=none` |
+| DrugChemical conflation is what joins these | `ResolvesWith` with `conflations=DrugChemical`, and `DoesNotResolveWith` with `conflations=none` |
+| these are different concepts, even when conflated | `DoesNotResolveWith` |
+| these are separate cliques, whether or not a conflation joins them | `DoesNotResolveWith` with `conflations=none` |
+| this CURIE's own clique has this label or type, whatever it is conflated with | `HasLabel` or `ResolvesWithType` with `conflations=none` |
+
+The names are case-insensitive. Put the parameter last, so that it is easy to see, though it is
+accepted anywhere in the params list. Join two conflations with `+`, not a comma, which YAML would
+read as the start of another parameter.
+
+A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
+twice or on its own) is an error for the whole issue, as an unknown assertion name is. As an
+ordinary failure it would look like the failure an open issue is expected to have, and nobody would
+notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
+the conflated identifier, so there is nothing to choose.
+
 ## Limits
 
 Issue bodies are untrusted input — anyone can write one, and nothing reviews it before the
@@ -79,7 +136,7 @@ These assertions test the [NodeNorm](https://nodenorm.transltr.io/docs) service.
 
 **Applies to:** NodeNorm
 
-Each CURIE in each params_list must resolve to a non-null result in NodeNorm. Runs with GeneProtein and DrugChemical conflation both on.
+Each CURIE in each params_list must resolve to a non-null result in NodeNorm. Both conflations are on unless it [says otherwise](#choosing-conflations).
 
 **Parameters:** One or more CURIEs per params_list.
 
@@ -103,7 +160,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. Use this to confirm that an identifier is intentionally not normalizable. Runs with GeneProtein and DrugChemical conflation both on.
+Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. Use this to confirm that an identifier is intentionally not normalizable. Both conflations are on unless it [says otherwise](#choosing-conflations).
 
 **Parameters:** One or more CURIEs per params_list.
 
@@ -125,13 +182,14 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-All CURIEs within each params_list must resolve to the identical normalized result. Use this to assert that two identifiers are equivalent. Runs with GeneProtein and DrugChemical conflation both on. So identifiers in separate cliques that a conflation joins do resolve together, and a pass does not show that they share a clique.
+All CURIEs within each params_list must resolve to the identical normalized result. Use this to assert that two identifiers are equivalent. Both conflations are on unless it [says otherwise](#choosing-conflations). So identifiers in separate cliques that a conflation joins pass: add `conflations=none` to ask whether they share a clique.
 
 **Parameters:** Two or more CURIEs per params_list. All must resolve to the same result.
 
 **Wiki syntax:**
 ```
 {{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}
+{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}
 ```
 
 **YAML syntax:**
@@ -140,6 +198,7 @@ babel_tests:
   ResolvesWith:
     - [CHEBI:15365, PUBCHEM.COMPOUND:1]
     - [MONDO:0005015, DOID:9351]
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]
 ```
 
 ---
@@ -148,13 +207,14 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-The CURIEs within each params_list must NOT all resolve to the same normalized result. Use this to assert that two identifiers are intentionally distinct entities. Runs with GeneProtein and DrugChemical conflation both on. So this fails for identifiers in separate cliques that a conflation joins.
+The CURIEs within each params_list must NOT all resolve to the same normalized result. Use this to assert that two identifiers are intentionally distinct entities. Both conflations are on unless it [says otherwise](#choosing-conflations). So identifiers in separate cliques that a conflation joins fail: add `conflations=none` to ask only that they are separate cliques.
 
 **Parameters:** Two or more CURIEs per params_list. They must not all resolve to the same result.
 
 **Wiki syntax:**
 ```
 {{BabelTest|DoesNotResolveWith|CHEBI:15365|CHEBI:16856}}
+{{BabelTest|DoesNotResolveWith|CHEBI:5931|PUBCHEM.COMPOUND:16131098|conflations=none}}
 ```
 
 **YAML syntax:**
@@ -162,6 +222,7 @@ The CURIEs within each params_list must NOT all resolve to the same normalized r
 babel_tests:
   DoesNotResolveWith:
     - [CHEBI:15365, CHEBI:16856]
+    - [CHEBI:5931, PUBCHEM.COMPOUND:16131098, conflations=none]
 ```
 
 ---
@@ -170,7 +231,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-The CURIE must resolve in NodeNorm and its primary label (id.label) must match the expected label exactly (case-sensitive). Runs with GeneProtein and DrugChemical conflation both on. So the label is the one for the whole conflated group.
+The CURIE must resolve in NodeNorm and its primary label (id.label) must match the expected label exactly (case-sensitive). Both conflations are on unless it [says otherwise](#choosing-conflations). So the label is the one for the whole conflated group: add `conflations=none` to test the label of the CURIE's own clique.
 
 **Parameters:** Exactly two elements per params_list: a CURIE, then the expected label string.
 
@@ -192,13 +253,14 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-Each params_list must have at least two elements: the first is the expected Biolink type (e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type. Runs with GeneProtein and DrugChemical conflation both on.
+Each params_list must have at least two elements: the first is the expected Biolink type (e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type. Both conflations are on unless it [says otherwise](#choosing-conflations). So a protein conflated with its gene has the types of both: add `conflations=none` to test the types of the CURIE's own clique.
 
 **Parameters:** Each params_list: first element is the expected Biolink type (e.g. `biolink:Gene`), remaining elements are CURIEs.
 
 **Wiki syntax:**
 ```
 {{BabelTest|ResolvesWithType|biolink:Gene|NCBIGene:1}}
+{{BabelTest|ResolvesWithType|biolink:Protein|UniProtKB:P04217|conflations=none}}
 ```
 
 **YAML syntax:**
@@ -206,6 +268,7 @@ Each params_list must have at least two elements: the first is the expected Biol
 babel_tests:
   ResolvesWithType:
     - [biolink:Gene, NCBIGene:1, HGNC:5]
+    - [biolink:Protein, UniProtKB:P04217, conflations=none]
 ```
 
 ---
@@ -309,8 +372,10 @@ babel_tests:
    subclasses). It receives one params_list at a time, of a length you declared, already
    stripped and — unless the handler sets `VALIDATE_CURIES = False` — with its CURIEs
    validated and pre-warmed in the NodeNorm cache, so you can index into it directly.
-   The NodeNorm service it is given already applies the conflations, so call
-   `normalize_curie()` and `normalize_curies()` without any conflation parameters.
+   The NodeNorm service it is given already applies the conflations, including any the
+   params_list chose, so call `normalize_curie()` and `normalize_curies()` without any
+   conflation parameters. A `conflations=` parameter is taken out before the params are
+   counted or passed on.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
    and `SearchByName`.
