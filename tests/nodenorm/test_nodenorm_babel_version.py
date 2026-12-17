@@ -32,7 +32,7 @@ CURIES = [EXCESS_LMW_DNA, WATER_O_15]
 
 # What each Babel release answers, for the requests in REQUESTS. A published release does not
 # change, so these stay true for as long as a target offers it. When one is retired, add
-# another: test_a_release_other_than_the_default_has_facts fails once none is left to check.
+# another: test_the_facts_tell_a_release_from_the_default fails once none is left to check.
 RELEASE_FACTS = {
     "2025sep1": {
         "conflated": {EXCESS_LMW_DNA: "MONDO:0007915", WATER_O_15: "CHEBI:15377"},
@@ -259,15 +259,22 @@ def test_the_answer_comes_from_the_release_asked_for(target_info, releases, node
     )
 
 
-def test_a_release_other_than_the_default_has_facts(releases):
+@each_request(REQUESTS)
+def test_the_facts_tell_a_release_from_the_default(target_info, releases, nodenorm_request):
     """Otherwise the test above could pass, or skip, on a NodeNorm ES that always used its default."""
     default, offered = releases
     others = offered - {default}
     if not others:
         pytest.skip(f"This target offers only its default Babel release, {default}")
-    assert others & RELEASE_FACTS.keys(), (
-        f"RELEASE_FACTS has nothing on {', '.join(sorted(others))}, so nothing checks that an answer comes "
-        f"from a release other than the default. Add answers that tell one of them from {default}."
+    _, default_answer = nodenorm_request.answer(target_info, default)
+    # Having facts is not enough: the default release may give the same answer.
+    assert any(
+        not nodenorm_request.matches(default_answer, RELEASE_FACTS[release])
+        for release in others & RELEASE_FACTS.keys()
+    ), (
+        f"RELEASE_FACTS has nothing that tells {', '.join(sorted(others))} from the default release {default} in "
+        f"{nodenorm_request.name}, so nothing checks that its answer comes from a release other than the "
+        f"default. Add answers that do."
     )
 
 
