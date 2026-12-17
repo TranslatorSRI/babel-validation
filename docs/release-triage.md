@@ -128,13 +128,13 @@ google_sheet:
       reason: >-
         Why, in a sentence or two that will still make sense next release.
       issue: NCATSTranslator/Babel#276
-      since: 2026jul22              # the Babel release ci served when this was written
+      checked_on: 2026jul22         # the Babel release ci served when this entry was last checked
 github_issues:
   - issue: NCATSTranslator/Babel#900
     expect: pass
     reason: >-
       Every assertion passes on 2026jul22; held open until the whole issue is verified.
-    since: 2026jul22
+    checked_on: 2026jul22
 ```
 
 Entries apply on every target, not only `ci`. An `expect: fail` row that passes on `dev` is a
@@ -179,8 +179,9 @@ be one you made: `failed → xfailed` for an `expect: fail` entry, `xpassed → 
 
 The run itself reports an entry that stopped holding, but not one whose reason has gone stale
 while the outcome stayed the same. So when the release changes, read through the entries whose
-`since:` is an older release: check that the issue each names is still the reason, and update
-`since:` on the ones you confirmed. An entry that names a merged fix which this release
+`checked_on:` is an older release: check that the issue each names is still the reason, and update
+`checked_on:` on the ones you confirmed. `checked_on:` records when an entry was last known to hold,
+not the release that has, or will have, a fix. An entry that names a merged fix which this release
 includes, and yet still fails, is a finding: the fix did not work.
 
 ### 7. Read the other targets

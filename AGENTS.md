@@ -190,9 +190,10 @@ the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wra
 something other than what its own source says: a sheet row whose cell says "expected to pass"
 but which fails on `ci`, an open issue whose BabelTests all pass but which is held open, a
 closed issue whose fix is not in the Babel release `ci` serves. Each entry has `expect: pass`
-or `expect: fail`, a `reason` and the Babel release it was recorded `since`, and applies on
-every target; `ci` is the reference, so the file is kept such that a run against `ci` is clear
-and other targets show where they differ. **After a new Babel release, follow
+or `expect: fail`, a `reason` and `checked_on` (the Babel release `ci` served when the entry was
+last checked, not the release with a fix), and applies on every target; `ci` is the reference,
+so the file is kept such that a run against `ci` is clear and other targets show where they
+differ. **After a new Babel release, follow
 `docs/release-triage.md`** rather than editing the sheet or the issues; `docs/test-data/README.md`
 says why expectations live here. Three rules keep the file from hiding anything:
 

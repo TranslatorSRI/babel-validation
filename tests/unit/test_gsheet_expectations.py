@@ -35,7 +35,7 @@ def gsheet(monkeypatch):
 
 def expectations(service="nodenorm", **fields):
     """An Expectations holding one sheet entry for `service`, built from YAML field text."""
-    entry = {"expect": "fail", "reason": "ES returns null here", "since": "2026jul22"}
+    entry = {"expect": "fail", "reason": "ES returns null here", "checked_on": "2026jul22"}
     entry.update(fields)
     lines = [f"      {key}: {value}" for key, value in entry.items()]
     lines[0] = "    - " + lines[0].strip()
@@ -156,11 +156,11 @@ def test_entries_naming_no_row_are_reported(gsheet):
     text = """
 google_sheet:
   nodenorm:
-    - {row: 2, query_id: "MONDO:0005148", expect: fail, reason: r, since: 2026jul22}
-    - {row: 4, query_id: "MONDO:1", expect: fail, reason: r, since: 2026jul22}
-    - {row: 99, query_id: "MONDO:2", expect: fail, reason: r, since: 2026jul22}
+    - {row: 2, query_id: "MONDO:0005148", expect: fail, reason: r, checked_on: 2026jul22}
+    - {row: 4, query_id: "MONDO:1", expect: fail, reason: r, checked_on: 2026jul22}
+    - {row: 99, query_id: "MONDO:2", expect: fail, reason: r, checked_on: 2026jul22}
   nameres:
-    - {row: 6, query_label: "x", expect: pass, reason: r, since: 2026jul22}
+    - {row: 6, query_label: "x", expect: pass, reason: r, checked_on: 2026jul22}
 """
     unmatched = gsheet.unmatched_expectations(parse_expectations(text))
 

@@ -86,7 +86,7 @@ def expectations():
         "  - issue: test-org/test-repo#1\\n"
         f"    expect: {{EXPECT}}\\n"
         "    reason: the fix is merged but not built yet\\n"
-        "    since: 2026jul22\\n"
+        "    checked_on: 2026jul22\\n"
     )
 """
 
