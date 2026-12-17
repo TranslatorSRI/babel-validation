@@ -307,9 +307,14 @@ def trim_status(raw, service):
         releases = _babel_releases(available)
         if releases is not None:
             trimmed["babel_available_versions"] = releases[-50:]
+    # The Biolink Model release NodeNorm computes ancestor types from: the Redis
+    # NodeNorm reports it as biolink_model.tag, NodeNorm ES as
+    # biolink_model_toolkit_version. Both are a tag such as "v4.4.3".
     biolink = raw.get("biolink_model")
     if isinstance(biolink, dict) and "tag" in biolink:
         trimmed["biolink_version"] = sanitize(biolink["tag"], 100)
+    elif "biolink_model_toolkit_version" in raw:
+        trimmed["biolink_version"] = sanitize(raw["biolink_model_toolkit_version"], 100)
 
     databases = raw.get("databases")
     if isinstance(databases, dict):
@@ -573,7 +578,7 @@ def _expectation_fields(entry, allowlist, issue=None):
     fields = {
         "expect": "pass" if entry.expect_pass else "fail",
         "reason": sanitize(entry.reason, MAX_REASON_CHARS),
-        "since": sanitize(entry.since, 50),
+        "checked_on": sanitize(entry.checked_on, 50),
     }
     if issue:
         fields["issue"] = sanitize(issue, 200)
@@ -585,7 +590,7 @@ def _expectation_fields(entry, allowlist, issue=None):
 def result_expectation(key, info, expectations, allowlist):
     """
     The entry of tests/expectations.yaml that applies to one result, as the
-    result's "expectation" ("expect", "reason", "since", and for a sheet row the
+    result's "expectation" ("expect", "reason", "checked_on", and for a sheet row the
     "issue" its entry names), or None. A result is matched the way
     release_triage.triage() matches it: a GitHub issue test by its issue, a
     Google Sheet row by its row number in the service whose directory holds the

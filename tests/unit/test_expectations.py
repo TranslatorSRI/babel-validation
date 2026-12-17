@@ -31,19 +31,19 @@ google_sheet:
       expect: fail
       reason: NodeNorm ES returns null for this CURIE
       issue: biothings/NodeNormalizationAPI#99
-      since: 2026jul22
+      checked_on: 2026jul22
   nameres:
     - row: 48
       query_label: Small cell lung cancer
       preferred_id: "MONDO:0008433"
       expect: pass
       reason: Now the top hit
-      since: 2026jul22
+      checked_on: 2026jul22
 github_issues:
   - issue: NCATSTranslator/Babel#900
     expect: pass
     reason: BabelTests pass; held open until the whole issue is verified
-    since: 2026jul22
+    checked_on: 2026jul22
 """
 
 
@@ -54,7 +54,7 @@ def sheet_entry(**overrides):
         "query_id": '"UMLS:C0000001"',
         "expect": "fail",
         "reason": "a reason",
-        "since": "2026jul22",
+        "checked_on": "2026jul22",
     }
     fields.update(overrides)
     lines = [f"      {key}: {value}" for key, value in fields.items() if value is not None]
@@ -63,7 +63,7 @@ def sheet_entry(**overrides):
 
 
 def issue_entry(**overrides):
-    fields = {"issue": "NCATSTranslator/Babel#900", "expect": "pass", "reason": "a reason", "since": "2026jul22"}
+    fields = {"issue": "NCATSTranslator/Babel#900", "expect": "pass", "reason": "a reason", "checked_on": "2026jul22"}
     fields.update(overrides)
     lines = [f"    {key}: {value}" for key, value in fields.items() if value is not None]
     lines[0] = "  - " + lines[0].strip()
@@ -78,7 +78,7 @@ def test_a_well_formed_file_parses():
     assert nodenorm.query_id == "UMLS:C0000001"
     assert nodenorm.reason == "NodeNorm ES returns null for this CURIE"
     assert nodenorm.issue == "biothings/NodeNormalizationAPI#99"
-    assert nodenorm.since == "2026jul22"
+    assert nodenorm.checked_on == "2026jul22"
 
     nameres = expectations.for_sheet_row("nameres", 48)
     assert nameres.expect_pass is True
@@ -87,7 +87,7 @@ def test_a_well_formed_file_parses():
 
     issue = expectations.for_issue("NCATSTranslator/Babel#900")
     assert issue.expect_pass is True
-    assert issue.since == "2026jul22"
+    assert issue.checked_on == "2026jul22"
 
 
 def test_an_entry_is_per_service():
@@ -111,10 +111,17 @@ def test_issue_ids_match_whatever_their_case():
     assert expectations.for_issue("NCATSTranslator/Babel#901") is None
 
 
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "{}\n"])
+def test_an_empty_file_is_rejected(text):
+    # As a missing file is: either would turn every override off with nothing to say so.
+    with pytest.raises(ExpectationsError, match="has no 'google_sheet' or 'github_issues' key"):
+        parse_expectations(text, REPOSITORIES)
+
+
 @pytest.mark.parametrize(
-    "text", ["", "# only a comment\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
+    "text", ["github_issues: []\n", "google_sheet:\ngithub_issues:\n", "google_sheet:\n  nodenorm:\n"]
 )
-def test_an_empty_file_or_section_holds_no_entries(text):
+def test_an_empty_section_holds_no_entries(text):
     expectations = parse_expectations(text, REPOSITORIES)
     assert expectations.sheet_rows("nodenorm") == []
     assert expectations.sheet_rows("nameres") == []
@@ -153,9 +160,9 @@ def test_no_expectations_is_empty():
         # The dashboard publishes every reason, and neither sheet may be linked from it.
         (sheet_entry(reason="see https://docs.google.com/spreadsheets/d/an-id/edit"), "links to docs.google.com"),
         (issue_entry(reason="see https://DOCS.GOOGLE.COM/spreadsheets/d/an-id"), "links to docs.google.com"),
-        (sheet_entry(since=None), "needs 'since'"),
-        (sheet_entry(since="latest"), "'since' must be a Babel release"),
-        (sheet_entry(since="2026feb30"), "'since' must be a Babel release"),
+        (sheet_entry(checked_on=None), "needs 'checked_on'"),
+        (sheet_entry(checked_on="latest"), "'checked_on' must be a Babel release"),
+        (sheet_entry(checked_on="2026feb30"), "'checked_on' must be a Babel release"),
         # With nothing to compare against the row, a renumbered sheet would move the override
         # onto some other row without anything noticing.
         (sheet_entry(query_id=None), "needs at least one of"),
@@ -169,7 +176,7 @@ def test_no_expectations_is_empty():
         (issue_entry(issue="900"), "'issue' must look like"),
         (issue_entry(expect="open"), "'expect' must be 'pass' or 'fail'"),
         (issue_entry(reason="TODO"), "still says TODO"),
-        (issue_entry(since="2026"), "'since' must be a Babel release"),
+        (issue_entry(checked_on="2026"), "'checked_on' must be a Babel release"),
         (issue_entry(row="3"), "unknown key 'row'"),
         ("github_issues:\n  NCATSTranslator/Babel#900: pass\n", "must be a list"),
     ],
@@ -272,6 +279,13 @@ def row(**cells):
 def test_an_entry_is_checked_against_its_row(entry, cells, mismatch):
     expectation = parse_expectations(sheet_entry(**entry), REPOSITORIES).for_sheet_row("nodenorm", 318)
     assert expectation.mismatch(row(**cells)) == mismatch
+
+
+def test_a_mismatch_truncates_the_sheet_cell():
+    expectation = parse_expectations(sheet_entry(), REPOSITORIES).for_sheet_row("nodenorm", 318)
+    message = expectation.mismatch(row(**{"Query ID": "X" * 50_000}))
+    assert message.startswith("Query ID is 'XXX")
+    assert len(message) < 1000
 
 
 # --- the checked-in file --------------------------------------------------------------------

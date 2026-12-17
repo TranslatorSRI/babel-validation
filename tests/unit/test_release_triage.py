@@ -92,24 +92,314 @@ def test_other_targets_records_are_left_out():
     assert result.counts == {}
 
 
-def test_a_changed_row_that_has_an_entry_means_delete_the_entry():
+def test_a_changed_row_that_has_an_entry_means_delete_the_entry_or_report_a_regression():
     expectations = parse_expectations(
         """
 google_sheet:
   nodenorm:
-    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
-    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, since: 2026jul22}
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
+    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, checked_on: 2026jul22}
 """
     )
-    result = run([row("nodenorm", 318, "failed", XPASS), row("nodenorm", 141)], expectations)
+    # As a run with those entries records them (tests/conftest.py, from the row_expectation mark).
+    result = run(
+        [
+            row("nodenorm", 318, "failed", XPASS, props={"row_expectation": "fail"}),
+            row("nodenorm", 141, props={"row_expectation": "pass"}),
+        ],
+        expectations,
+    )
 
     assert result.rows_to_expect_fail == [] and result.rows_to_expect_pass == []
     assert [(item.label, why) for item, why in result.entries_to_delete] == [
         ("NodeNorm row 318", "the entry expects a failure, but the row now passes"),
+    ]
+    # Row 141 was fixed, and is broken again: deleting its entry would make that an XFAIL.
+    assert [(item.label, why) for item, why in result.regressions] == [
         ("NodeNorm row 141", "the entry expects a pass, but the row fails"),
     ]
     # Nothing is proposed for them: the entry goes, and the sheet's own cell applies again.
     assert "Proposed entries" not in render(result, "2026jul22")
+
+
+def test_a_row_whose_entry_was_added_after_the_run_needs_nothing_more():
+    # The run used an older tests/expectations.yaml (the dashboard's raw-jsonl uses main's),
+    # and the entries it called for have been written since.
+    expectations = parse_expectations(
+        """
+google_sheet:
+  nodenorm:
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
+    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, checked_on: 2026jul22}
+"""
+    )
+    result = run([row("nodenorm", 318), row("nodenorm", 141, "failed", XPASS)], expectations)
+    assert result.regressions == [] and result.entries_to_delete == []
+    assert labels(result.rows_with_newer_entries) == ["NodeNorm row 318", "NodeNorm row 141"]
+    assert "== Sheet rows that already have the entry they call for: 2" in render(result, "2026jul22")
+
+
+def test_an_issue_whose_entry_was_added_after_the_run_is_not_proposed_again():
+    # As for rows: the run recorded no `issue_expectation`, because the entries it called for
+    # were written after it. Proposing them again would name each issue twice, which the loader
+    # rejects.
+    expectations = parse_expectations(
+        """
+github_issues:
+  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, checked_on: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, checked_on: 2026jul22}
+"""
+    )
+    result = run(
+        [
+            issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0),
+            issue("NCATSTranslator/Babel#1344", "failed", "x", issue_state="closed", issue_failing_assertions=1),
+        ],
+        expectations,
+    )
+    assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+    assert result.regressions == [] and result.entries_to_delete == []
+    assert labels(result.issues_with_newer_entries) == ["NCATSTranslator/Babel#900", "NCATSTranslator/Babel#1344"]
+    text = render(result, "2026jul22")
+    assert "== Issues that already have the entry they call for: 2" in text
+    assert "Proposed entries" not in text
+
+
+def test_a_row_whose_entry_was_deleted_after_the_run_is_not_proposed_again():
+    # The run applied an `expect: fail` entry to row 318, which now passes, and an `expect: pass`
+    # one to row 141, which fails again; both have been deleted since (row 141's after its
+    # regression was reported). Going by the file alone, row 318 would now look like a row the
+    # sheet expects to fail and row 141 like one it expects to pass, and each would get a
+    # proposal repeating its sheet cell, which fails the row's test.
+    result = run(
+        [
+            row("nodenorm", 318, "failed", XPASS, props={"row_expectation": "fail"}),
+            row("nodenorm", 141, props={"row_expectation": "pass"}),
+        ]
+    )
+    assert labels(result.entries_deleted_since) == ["NodeNorm row 318", "NodeNorm row 141"]
+    assert result.rows_to_expect_fail == [] and result.rows_to_expect_pass == []
+    assert result.entries_to_delete == [] and result.regressions == []
+    text = render(result, "2026jul22")
+    assert "== Entries deleted since this run: 2" in text
+    assert "Proposed entries" not in text
+
+
+@pytest.mark.parametrize(
+    ("outcome", "msg", "applied", "expect"),
+    [
+        # No entry applied, so the sheet expects a pass; an `expect: pass` entry repeats it.
+        ("failed", "NodeNorm returned null", None, "pass"),
+        # An `expect: pass` entry applied, so the sheet expects a failure; one replaced it since.
+        ("failed", "NodeNorm returned null", "pass", "fail"),
+        ("failed", XPASS, None, "fail"),
+        ("failed", XPASS, "fail", "pass"),
+    ],
+)
+def test_an_entry_that_says_what_the_sheet_says_is_to_be_deleted(outcome, msg, applied, expect):
+    expectations = parse_expectations(
+        f"""
+google_sheet:
+  nodenorm:
+    - {{row: 318, query_id: "UMLS:C0000318", expect: {expect}, reason: whatever, checked_on: 2026jul22}}
+"""
+    )
+    props = {"row_expectation": applied} if applied else {}
+    result = run([row("nodenorm", 318, outcome, msg, props=props)], expectations)
+    assert [(item.label, why) for item, why in result.entries_to_delete] == [
+        ("NodeNorm row 318", "the entry says what the sheet already says, so the row's test fails until it goes"),
+    ]
+    assert result.regressions == [] and result.rows_with_newer_entries == []
+    assert "Proposed entries" not in render(result, "2026jul22")
+
+
+@pytest.mark.parametrize(
+    ("state", "msg", "failing", "applied", "expect"),
+    [
+        # An open issue whose assertions all pass, with no entry applied; an `expect: fail` entry
+        # written since repeats its state.
+        ("open", XPASS, 0, None, "fail"),
+        # A closed issue with a failing assertion, with no entry applied; `expect: pass` repeats it.
+        ("closed", "resolves to X", 1, None, "pass"),
+        # The run applied an entry that held, and the entry has been replaced by one repeating the state.
+        ("closed", XPASS, 0, "fail", "pass"),
+        ("open", "resolves to X", 1, "pass", "fail"),
+    ],
+)
+def test_an_entry_that_says_what_the_issue_state_says_is_to_be_deleted(state, msg, failing, applied, expect):
+    expectations = parse_expectations(
+        f"""
+github_issues:
+  - {{issue: "NCATSTranslator/Babel#900", expect: {expect}, reason: whatever, checked_on: 2026jul22}}
+"""
+    )
+    props = {"issue_expectation": applied} if applied else {}
+    result = run(
+        [
+            issue(
+                "NCATSTranslator/Babel#900", "failed", msg, issue_state=state, issue_failing_assertions=failing, **props
+            )
+        ],
+        expectations,
+    )
+    assert [(item.label, why) for item, why in result.entries_to_delete] == [
+        (
+            "NCATSTranslator/Babel#900",
+            "the entry says what the issue's state already says, so the issue's test fails until it goes",
+        ),
+    ]
+    assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+    assert result.regressions == [] and result.issues_with_newer_entries == []
+    # Proposing an entry beside it would name the issue twice, which the loader rejects.
+    assert "Proposed entries" not in render(result, "2026jul22")
+
+
+def test_an_unrecognised_issue_state_is_not_printed():
+    result = run(
+        [issue("NCATSTranslator/Babel#900", "failed", XPASS, target="dev", issue_state="\x1b[31mopen")],
+        target="dev",
+    )
+    assert [why for _, why in result.differences] == [
+        "every assertion passes here, but it is in an unknown state, so is expected to fail"
+    ]
+    assert "\x1b" not in render(result, "2026jul22")
+
+
+def test_a_row_that_did_what_its_applied_entry_expects_is_a_broken_record():
+    # Under an `expect: pass` entry a row has no xfail, so it cannot XPASS; a record that says it
+    # did is not one to propose or delete an entry from.
+    result = run([row("nodenorm", 318, "failed", XPASS, props={"row_expectation": "pass"})])
+    assert labels(result.row_errors) == ["NodeNorm row 318"]
+    assert result.rows_to_expect_pass == [] and result.entries_deleted_since == []
+
+
+def test_a_run_that_recorded_no_applied_entry_is_flagged():
+    # A run made before rows recorded `row_expectation` looks, row by row, like one whose entries
+    # were all written since; only the run as a whole shows which it is likely to be.
+    expectations = parse_expectations(
+        """
+google_sheet:
+  nodenorm:
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
+"""
+    )
+    old_run = [row("nodenorm", 318, "skipped", "expected", wasxfail=True), row("nodenorm", 2, "passed", None)]
+    result = run(old_run, expectations)
+    assert result.rows_with_entries_but_none_recorded == 1
+    assert "Warning: tests/expectations.yaml has entries for 1 of this" in render(result, None)
+
+    # A run that recorded one is not flagged, nor is a run whose rows have no entries.
+    new_run = [row("nodenorm", 318, "skipped", "expected", wasxfail=True, props={"row_expectation": "fail"})]
+    assert run(new_run, expectations).rows_with_entries_but_none_recorded == 0
+    assert run(old_run).rows_with_entries_but_none_recorded == 0
+    assert "Warning" not in render(run(new_run, expectations), None)
+
+
+def test_an_issue_whose_entry_was_deleted_after_the_run_is_not_listed_again():
+    result = run(
+        [
+            issue(
+                "NCATSTranslator/Babel#900",
+                "failed",
+                "resolves to X",
+                issue_state="open",
+                issue_expectation="pass",
+                issue_failing_assertions=1,
+            ),
+            issue(
+                "NCATSTranslator/Babel#1109",
+                "failed",
+                XPASS,
+                issue_state="closed",
+                issue_expectation="fail",
+                issue_failing_assertions=0,
+            ),
+        ]
+    )
+    assert labels(result.entries_deleted_since) == ["NCATSTranslator/Babel#900", "NCATSTranslator/Babel#1109"]
+    assert result.entries_to_delete == [] and result.regressions == []
+    assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+
+
+def test_on_another_target_everything_is_a_difference_from_ci():
+    # Rows 147 and 290 are expected to fail because NodeNorm ES (ci) gets them wrong; NodeNorm
+    # Redis (dev) gets them right, so they XPASS there. Deleting their entries, as a triage of
+    # ci would say to, would turn ci red, and proposing entries for dev would too.
+    expectations = parse_expectations(
+        """
+google_sheet:
+  nodenorm:
+    - {row: 147, query_id: "UMLS:C0000147", expect: fail, reason: ES serves the Protein clique, checked_on: 2026jul22}
+    - {row: 290, query_id: "UMLS:C0000290", expect: fail, reason: ES serves the Protein clique, checked_on: 2026jul22}
+github_issues:
+  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, checked_on: 2026jul22}
+"""
+    )
+    fail = {"row_expectation": "fail"}
+    result = run(
+        [
+            row("nodenorm", 147, "failed", XPASS, target="dev", props=fail),
+            row("nodenorm", 290, "failed", XPASS, target="dev", props=fail),
+            row("nodenorm", 318, target="dev"),
+            row("nameres", 85, "passed", None, wasxfail=True, target="dev"),
+            issue(
+                "NCATSTranslator/Babel#1344",
+                "failed",
+                XPASS,
+                target="dev",
+                issue_state="closed",
+                issue_expectation="fail",
+                issue_failing_assertions=0,
+            ),
+            issue("NCATSTranslator/Babel#900", "failed", XPASS, target="dev", issue_state="open"),
+            issue(
+                "NCATSTranslator/Babel#1109",
+                "failed",
+                "x",
+                target="dev",
+                issue_state="closed",
+                issue_failing_assertions=1,
+            ),
+            row(
+                "nodenorm",
+                400,
+                "failed",
+                "tests/expectations.yaml has an entry for row 400",
+                when="setup",
+                target="dev",
+            ),
+        ],
+        expectations,
+        target="dev",
+    )
+    assert [(item.label, why) for item, why in result.differences] == [
+        ("NodeNorm row 147", "passes here, but tests/expectations.yaml expects it to fail"),
+        ("NodeNorm row 290", "passes here, but tests/expectations.yaml expects it to fail"),
+        ("NodeNorm row 318", "fails here, but the sheet expects it to pass"),
+        ("NameRes row 85", "passes here, but the sheet expects it to fail"),
+        ("NCATSTranslator/Babel#1344", "every assertion passes here, but tests/expectations.yaml expects to fail"),
+        ("NCATSTranslator/Babel#900", "every assertion passes here, but it is open, so is expected to fail"),
+        ("NCATSTranslator/Babel#1109", "an assertion fails here, but it is closed, so is expected to pass"),
+    ]
+    # Errors are not differences: they are broken on every target.
+    assert labels(result.row_errors) == ["NodeNorm row 400"]
+    for name in (
+        "entries_to_delete",
+        "entries_deleted_since",
+        "regressions",
+        "rows_to_expect_fail",
+        "rows_to_expect_pass",
+        "rows_with_newer_entries",
+        "issues_passing_while_open",
+        "issues_failing_while_closed",
+        "issues_with_newer_entries",
+    ):
+        assert getattr(result, name) == [], name
+    text = render(result, "2026jul22")
+    assert "== Where dev differs from ci: 7" in text
+    assert "add or delete entries for them" in text
+    assert "to delete" not in text
+    assert "Proposed entries" not in text
 
 
 def test_a_row_that_failed_in_setup_is_reported_with_its_message():
@@ -149,7 +439,14 @@ def test_issues_are_sorted_by_state_and_what_failed():
     assert labels(result.issue_errors) == ["TranslatorSRI/babel-validation#172", "NCATSTranslator/Babel#7"]
 
 
-def test_a_changed_issue_that_has_an_entry_means_delete_the_entry():
+def test_a_changed_issue_that_has_an_entry_means_delete_the_entry_or_report_a_regression():
+    expectations = parse_expectations(
+        """
+github_issues:
+  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, checked_on: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1109", expect: fail, reason: not built yet, checked_on: 2026jul22}
+"""
+    )
     result = run(
         [
             # Held open with `expect: pass`, and now an assertion fails.
@@ -170,20 +467,64 @@ def test_a_changed_issue_that_has_an_entry_means_delete_the_entry():
                 issue_expectation="fail",
                 issue_failing_assertions=0,
             ),
-        ]
+        ],
+        expectations,
     )
     assert [(item.label, why) for item, why in result.entries_to_delete] == [
-        ("NCATSTranslator/Babel#900", "the entry expects a pass, but an assertion fails"),
         ("NCATSTranslator/Babel#1109", "the entry expects a failure, but every assertion now passes"),
     ]
+    assert [(item.label, why) for item, why in result.regressions] == [
+        ("NCATSTranslator/Babel#900", "the entry expects a pass, but an assertion fails"),
+    ]
     assert result.issues_passing_while_open == [] and result.issues_failing_while_closed == []
+
+    # The held-open issue is not listed among the entries to delete, and the advice says to
+    # report the regression before the entry goes.
+    text = render(result, "2026jul22")
+    regressions, _, to_delete = text.partition("== Entries in tests/expectations.yaml to delete")
+    assert "NCATSTranslator/Babel#900" not in to_delete
+    assert "- NCATSTranslator/Babel#900: the entry expects a pass, but an assertion fails" in regressions
+    assert "resolves to X" in regressions
+    assert "Only then delete the entry" in regressions
+
+
+def test_an_outage_on_a_closed_issue_expected_to_fail_is_an_error_not_a_second_entry():
+    # Its failing assertions xfail, so the test fails only because the outage after them is
+    # raised. It already has its `expect: fail` entry, and proposing another would make the
+    # loader reject the file for naming the issue twice.
+    result = run(
+        [
+            issue(
+                "NCATSTranslator/Babel#1109",
+                "failed",
+                "ReadTimeout: NameRes did not answer",
+                issue_state="closed",
+                issue_expectation="fail",
+                issue_failing_assertions=1,
+            )
+        ]
+    )
+    assert labels(result.issue_errors) == ["NCATSTranslator/Babel#1109"]
+    assert result.issues_failing_while_closed == [] and result.entries_to_delete == []
+    assert "- issue: NCATSTranslator/Babel#1109" not in render(result, "2026jul22")
+
+
+def test_a_newline_in_a_sheet_cell_cannot_pass_for_a_proposed_entry():
+    forged = "x\n== Proposed entries for tests/expectations.yaml\n  - row: 12\n    expect: pass"
+    result = run([row("nodenorm", 318, props={"query_label": forged, "category": "a\tb"})])
+    text = render(result, "2026jul22")
+    lines = text.splitlines()
+    assert sum(line.startswith("== Proposed entries") for line in lines) == 1
+    assert not any(line.lstrip().startswith("- row: 12") for line in lines)
+    assert "x\\n== Proposed entries for tests/expectations.yaml\\n  - row: 12" in text
+    assert "a\\tb" in text
 
 
 def test_the_report_never_says_to_close_an_issue():
     result = run([issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0)])
     text = render(result, "2026jul22")
     assert "Do NOT close them from here" in text
-    assert "  - issue: NCATSTranslator/Babel#900\n    expect: pass\n    reason: TODO\n    since: 2026jul22" in text
+    assert "  - issue: NCATSTranslator/Babel#900\n    expect: pass\n    reason: TODO\n    checked_on: 2026jul22" in text
 
 
 def test_proposed_entries_load_once_their_reasons_are_written():
@@ -219,7 +560,7 @@ def test_proposed_entries_load_once_their_reasons_are_written():
 
 def test_without_a_release_the_proposals_cannot_be_loaded_as_they_are():
     text = render(run([row("nodenorm", 318)]), None)
-    assert "since: TODO" in text
+    assert "checked_on: TODO" in text
     assert text.startswith("Triage of 1 tests on ci\n")
 
 
@@ -359,10 +700,10 @@ def workspace(tmp_path):
 
 def test_main_exits_1_when_something_needs_attention(workspace, capsys):
     write, main = workspace
-    assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)]), "--since", "2026jul22") == 1
+    assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)]), "--checked-on", "2026jul22") == 1
     out = capsys.readouterr().out
     assert "Sheet rows that fail but are expected to pass: 1" in out
-    assert "since: 2026jul22" in out
+    assert "checked_on: 2026jul22" in out
 
 
 def test_main_exits_0_on_a_clear_run_without_asking_the_service_anything(workspace, capsys, monkeypatch):
@@ -387,14 +728,14 @@ def test_main_reads_the_release_from_status_when_not_told(workspace, capsys, mon
     monkeypatch.setattr(release_triage, "fetch_status", fake_status)
     assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)])) == 1
     assert asked == [("https://nodenorm.invalid/status", "nodenorm")]
-    assert "since: 2026sep24" in capsys.readouterr().out
+    assert "checked_on: 2026sep24" in capsys.readouterr().out
 
 
 def test_main_leaves_todo_when_status_reports_no_release(workspace, capsys, monkeypatch):
     write, main = workspace
     monkeypatch.setattr(release_triage, "fetch_status", lambda url, service: {"error": "ConnectionError"})
     assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)])) == 1
-    assert "since: TODO" in capsys.readouterr().out
+    assert "checked_on: TODO" in capsys.readouterr().out
 
 
 def test_main_exits_2_when_the_file_has_nothing_for_the_target(workspace, capsys):
@@ -416,3 +757,12 @@ def test_main_rejects_an_unknown_target(workspace):
     write, main = workspace
     with pytest.raises(SystemExit):
         main("--jsonl", write("ci.jsonl", []), "--target", "localhost")
+
+
+def test_main_lists_only_differences_on_another_target(workspace, capsys):
+    write, main = workspace
+    records = [row("nodenorm", 318, target="dev")]
+    assert main("--jsonl", write("dev.jsonl", records), "--target", "dev", "--checked-on", "2026jul22") == 1
+    out = capsys.readouterr().out
+    assert "== Where dev differs from ci: 1" in out
+    assert "Proposed entries" not in out

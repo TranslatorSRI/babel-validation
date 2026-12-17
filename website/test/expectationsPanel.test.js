@@ -10,7 +10,7 @@ import Overview from '../src/components/Overview.vue';
 const ISSUE_KEY = 'github_issues/test_github_issues.py::test_github_issue[NCATSTranslator/Babel#900]';
 
 function entry(issue, expect, extra = {}) {
-  return { issue, expect, reason: `reason for ${issue}`, since: '2026jul22', issue_linked: true, ...extra };
+  return { issue, expect, reason: `reason for ${issue}`, checked_on: '2026jul22', issue_linked: true, ...extra };
 }
 
 function report(expectations) {
@@ -34,9 +34,9 @@ const EXPECTATIONS = {
     entry('NCATSTranslator/Babel#1109', 'fail'),
   ],
   sheet_rows: [
-    { service: 'nodenorm', row: 131, expect: 'fail', reason: 'r', since: '2026jul22' },
-    { service: 'nodenorm', row: 7, expect: 'pass', reason: 'r', since: '2026jul22' },
-    { service: 'nameres', row: 5, expect: 'fail', reason: 'r', since: '2026jul22' },
+    { service: 'nodenorm', row: 131, expect: 'fail', reason: 'r', checked_on: '2026jul22' },
+    { service: 'nodenorm', row: 7, expect: 'pass', reason: 'r', checked_on: '2026jul22' },
+    { service: 'nameres', row: 5, expect: 'fail', reason: 'r', checked_on: '2026jul22' },
   ],
 };
 
@@ -71,7 +71,7 @@ describe('ExpectationsPanel', () => {
   it('shows each reason and the release it was recorded against', () => {
     const row = mountPanel().find('tr[data-expectation="closed-failing"]');
     expect(row.text()).toContain('reason for NCATSTranslator/Babel#1109');
-    expect(row.text()).toContain('since 2026jul22');
+    expect(row.text()).toContain('checked on 2026jul22');
   });
 
   it('links an issue to GitHub and to its test, and says when it did not run', () => {

@@ -30,28 +30,28 @@ google_sheet:
       expect: fail
       reason: NodeNorm ES returns null for this CURIE
       issue: biothings/NodeNormalizationAPI#61
-      since: 2026jul22
+      checked_on: 2026jul22
     - row: 7
       query_label: "water"
       expect: pass
       reason: Fixed in this release
       issue: NCATSTranslator/Babel#12
-      since: 2026jul22
+      checked_on: 2026jul22
   nameres:
     - row: 5
       query_label: "aspirin"
       expect: fail
       reason: Not the top hit yet
-      since: 2026jul22
+      checked_on: 2026jul22
 github_issues:
   - issue: NCATSTranslator/Babel#900
     expect: pass
     reason: BabelTests pass; held open until the whole issue is verified
-    since: 2026jul22
+    checked_on: 2026jul22
   - issue: NCATSTranslator/Babel#1109
     expect: fail
     reason: Closed, but the fix is not in the release ci serves
-    since: 2026jul22
+    checked_on: 2026jul22
 """
 
 TARGETS_INI = (
@@ -93,7 +93,7 @@ class TestResultExpectation:
         assert results[NODENORM_ROW % ""]["expectation"] == {
             "expect": "fail",
             "reason": "NodeNorm ES returns null for this CURIE",
-            "since": "2026jul22",
+            "checked_on": "2026jul22",
             "issue": "biothings/NodeNormalizationAPI#61",
         }
         assert "expectation" not in results[NAMERES_ROW % ("", 131)]
@@ -109,7 +109,7 @@ class TestResultExpectation:
         assert by_issue["ncatstranslator/babel#900"]["expectation"] == {
             "expect": "pass",
             "reason": "BabelTests pass; held open until the whole issue is verified",
-            "since": "2026jul22",
+            "checked_on": "2026jul22",
         }
         assert "expectation" not in by_issue["NCATSTranslator/Babel#71"]
 
@@ -172,14 +172,14 @@ class TestSection:
             {
                 "expect": "pass",
                 "reason": "BabelTests pass; held open until the whole issue is verified",
-                "since": "2026jul22",
+                "checked_on": "2026jul22",
                 "issue": "NCATSTranslator/Babel#900",
                 "issue_linked": True,
             },
             {
                 "expect": "fail",
                 "reason": "Closed, but the fix is not in the release ci serves",
-                "since": "2026jul22",
+                "checked_on": "2026jul22",
                 "issue": "NCATSTranslator/Babel#1109",
                 "issue_linked": True,
             },

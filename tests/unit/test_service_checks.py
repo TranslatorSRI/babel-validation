@@ -18,14 +18,18 @@ from babel_validation.services.service_checks import (
     MAX_REPR_LENGTH,
     assert_backend,
     assert_x_translator,
+    babel_release_params,
+    biolink_model_version,
     get_openapi,
     get_status,
     nameres_version,
     nodenorm_version,
+    offered_babel_releases,
     openapi_url,
     parse_babel_version,
     parse_nameres_version,
     require_babel_release,
+    require_biolink_model,
     truncated_keys_repr,
     truncated_repr,
 )
@@ -271,6 +275,136 @@ class TestRequireBabelRelease:
             require_babel_release(self.TARGET, "latest")
 
 
+class TestBabelReleaseParams:
+    """NodeNorm ES is asked for a release by name while it offers it; nothing else is."""
+
+    REDIS = {"NodeNormURL": "https://example.org/", "NodeNormBackend": "redis"}
+    ES = {"NodeNormURL": "https://example.org/", "NodeNormBackend": "elasticsearch"}
+
+    def _status(self, monkeypatch, default, available):
+        status_json = {
+            "babel_version": default,
+            "babel": {"default_version": default, "available_versions": available},
+        }
+        monkeypatch.setattr(service_checks, "get_status", lambda target_info: (STATUS_URL, status_json))
+
+    def test_the_offered_releases_are_read_from_status(self, monkeypatch):
+        self._status(monkeypatch, "2026jul22", {"2025sep1": "url", "2026jul22": "url"})
+        assert offered_babel_releases(self.ES) == ("2026jul22", {"2025sep1", "2026jul22"})
+
+    @pytest.mark.parametrize("default", ["2025sep1", "2026jul22", "2026oct20"])
+    def test_an_offered_release_is_asked_for_whatever_the_default(self, monkeypatch, default):
+        self._status(monkeypatch, default, {"2025sep1": "", "2026jul22": "", "2026oct20": ""})
+        assert babel_release_params(self.ES, "2026jul22") == {"babel_version": "2026jul22"}
+
+    def test_a_retired_release_runs_on_the_later_default(self, monkeypatch):
+        self._status(monkeypatch, "2026oct20", {"2026oct20": ""})
+        assert babel_release_params(self.ES, "2026jul22") == {}
+
+    def test_a_release_not_loaded_yet_skips(self, monkeypatch):
+        self._status(monkeypatch, "2025sep1", {"2025sep1": ""})
+        with pytest.raises(pytest.skip.Exception, match="serves Babel 2025sep1"):
+            babel_release_params(self.ES, "2026jul22")
+
+    def test_redis_is_never_sent_the_parameter(self, monkeypatch):
+        monkeypatch.setattr(
+            service_checks, "get_status", lambda target_info: (STATUS_URL, {"babel_version": "2026jul22"})
+        )
+        assert babel_release_params(self.REDIS, "2026jul22") == {}
+        with pytest.raises(AssertionError, match="Only NodeNorm ES"):
+            offered_babel_releases(self.REDIS)
+
+    @pytest.mark.parametrize(
+        "babel, expected_message",
+        [
+            (None, "does not list the Babel releases"),
+            ({"default_version": "2026jul22"}, "does not list the Babel releases"),
+            ({"default_version": "2026jul22", "available_versions": {}}, "does not list the Babel releases"),
+            ({"default_version": "2026jul22", "available_versions": {"\x1b[2J": ""}}, "not a Babel release name"),
+            ({"available_versions": {"2026jul22": ""}}, "not a Babel release name"),
+            (
+                {"default_version": "2026jul22", "available_versions": {"2025sep1": ""}},
+                "does not offer its own default",
+            ),
+        ],
+    )
+    def test_an_unreadable_list_fails_rather_than_skips(self, monkeypatch, babel, expected_message):
+        status_json = {"babel_version": "2026jul22", "babel": babel}
+        monkeypatch.setattr(service_checks, "get_status", lambda target_info: (STATUS_URL, status_json))
+        with pytest.raises(AssertionError, match=expected_message) as excinfo:
+            babel_release_params(self.ES, "2026jul22")
+        assert "\x1b" not in str(excinfo.value)
+
+    def test_a_malformed_release_is_a_test_bug(self):
+        with pytest.raises(AssertionError, match="not a Babel release name"):
+            babel_release_params(self.ES, "latest")
+
+
+class TestBiolinkModelVersion:
+    """Both NodeNorm backends report the Biolink Model they load, each in its own shape."""
+
+    TARGET = {"NodeNormURL": "https://example.org/"}
+
+    def _status(self, monkeypatch, status_json):
+        monkeypatch.setattr(service_checks, "get_status", lambda target_info: (STATUS_URL, status_json))
+
+    @pytest.mark.parametrize(
+        "status_json, expected",
+        [
+            # The Redis NodeNorm, as nodenormalization-sri.renci.org reported it in 2026-12.
+            ({"biolink_model": {"tag": "v4.4.3", "url": "https://example.org/"}}, (4, 4, 3)),
+            # The Elasticsearch NodeNorm, as nodenorm-es.transltr.io reported it in 2026-12.
+            ({"biolink_model_toolkit_version": "v4.4.3"}, (4, 4, 3)),
+            ({"biolink_model_toolkit_version": "4.3.1"}, (4, 3, 1)),
+            ({"biolink_model": {"tag": "v4.4.0-rc1"}}, (4, 4, 0)),
+        ],
+    )
+    def test_a_release_is_read_from_either_shape(self, monkeypatch, status_json, expected):
+        self._status(monkeypatch, status_json)
+        assert biolink_model_version(self.TARGET) == expected
+
+    @pytest.mark.parametrize(
+        "status_json",
+        [
+            {"status": "running"},
+            # The Redis NodeNorm's default when its deployment sets no BIOLINK_MODEL_TAG.
+            {"biolink_model": {"tag": "master"}},
+            {"biolink_model": "v4.4.3"},
+            {"biolink_model_toolkit_version": None},
+        ],
+    )
+    def test_anything_else_fails(self, monkeypatch, status_json):
+        self._status(monkeypatch, status_json)
+        with pytest.raises(AssertionError, match="no Biolink Model release"):
+            biolink_model_version(self.TARGET)
+
+    def test_the_failure_escapes_what_the_service_said(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model_toolkit_version": "\x1b[2Jnope"})
+        with pytest.raises(AssertionError) as excinfo:
+            biolink_model_version(self.TARGET)
+        assert "\x1b" not in str(excinfo.value)
+
+    @pytest.mark.parametrize("tag", ["v4.4.0", "v4.4.3", "v5.0.0"])
+    def test_the_minimum_release_or_a_later_one_runs(self, monkeypatch, tag):
+        self._status(monkeypatch, {"biolink_model": {"tag": tag}})
+        require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_an_older_release_skips(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model_toolkit_version": "v4.3.3"})
+        with pytest.raises(pytest.skip.Exception, match="loads Biolink Model 4.3.3"):
+            require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_an_unreadable_release_fails_rather_than_skips(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model": {"tag": "master"}})
+        with pytest.raises(AssertionError, match="no Biolink Model release"):
+            require_biolink_model(self.TARGET, "4.4.0")
+
+    def test_a_malformed_minimum_is_a_test_bug(self, monkeypatch):
+        self._status(monkeypatch, {"biolink_model": {"tag": "v4.4.3"}})
+        with pytest.raises(AssertionError, match="not a Biolink Model release"):
+            require_biolink_model(self.TARGET, "latest")
+
+
 class FakeResponse:
     def __init__(self, status_code, json_body):
         self.status_code = status_code
@@ -357,6 +491,57 @@ class TestGetOpenAPI(FetchesJSON):
         )
         get_openapi(self.TARGET, "NodeNormURL", "NodeNormOpenAPIPath")
         assert calls == [service_checks.OPENAPI_TIMEOUT_SECONDS]
+
+
+class TestGetNormalizedNode:
+    """Only an explicit null is NotNormalizable; every other bad answer is a plain failure."""
+
+    TARGET = {"NodeNormURL": "https://example.org/"}
+
+    def _node(self, monkeypatch, status_code, body, text="", headers=None, **params):
+        response = FakeResponse(status_code, body)
+        response.text = text
+        response.headers = headers or {}
+        monkeypatch.setattr(service_checks.requests, "post", lambda url, json=None: response)
+        return service_checks.get_normalized_node(self.TARGET, "X:1", **params)
+
+    def test_a_node_is_returned(self, monkeypatch):
+        node = {"id": {"identifier": "X:1"}}
+        assert self._node(monkeypatch, 200, {"X:1": node}) == node
+
+    def test_null_raises_not_normalizable(self, monkeypatch):
+        with pytest.raises(service_checks.NotNormalizable, match="X:1 is not normalizable"):
+            self._node(monkeypatch, 200, {"X:1": None})
+
+    def test_not_normalizable_is_an_assertion_error(self):
+        # So a test that does not expect it still reports it as a failed assertion.
+        assert issubclass(service_checks.NotNormalizable, AssertionError)
+
+    @pytest.mark.parametrize(
+        "status_code, body, expected_message",
+        [
+            (503, None, "returned HTTP 503"),
+            (200, ["X:1"], "did not return a JSON object"),
+            (200, {}, "returned no entry for X:1"),
+            (200, {"Y:2": None}, "returned no entry for X:1"),
+            (200, {"X:1": "a string"}, "returned a non-object for X:1"),
+        ],
+    )
+    def test_anything_else_is_a_plain_failure(self, monkeypatch, status_code, body, expected_message):
+        with pytest.raises(AssertionError, match=expected_message) as failure:
+            self._node(monkeypatch, status_code, body, text="Service Unavailable")
+        assert not isinstance(failure.value, service_checks.NotNormalizable)
+
+    def test_the_requested_release_is_checked(self, monkeypatch):
+        headers = {"X-Babel-Version": "2025sep1"}
+        assert self._node(monkeypatch, 200, {"X:1": {}}, headers=headers, babel_version="2025sep1") == {}
+
+    @pytest.mark.parametrize("headers", [{"X-Babel-Version": "2026jul22"}, {}])
+    def test_a_null_from_another_release_is_a_plain_failure(self, monkeypatch, headers):
+        # An xfail for NotNormalizable must not absorb a service that ignored babel_version.
+        with pytest.raises(AssertionError, match="was asked for Babel '2025sep1'") as failure:
+            self._node(monkeypatch, 200, {"X:1": None}, headers=headers, babel_version="2025sep1")
+        assert not isinstance(failure.value, service_checks.NotNormalizable)
 
 
 class TestNodeNormVersion(FetchesJSON):

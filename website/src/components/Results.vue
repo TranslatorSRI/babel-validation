@@ -436,8 +436,8 @@ export default {
                     Overridden in <code>tests/expectations.yaml</code>:
                     {{ expectLabels[expectationOf(row.result).expect] }}
                   </strong>
-                  on every environment, recorded against Babel
-                  {{ expectationOf(row.result).since }}.
+                  on every environment, last checked against Babel
+                  {{ expectationOf(row.result).checked_on }}.
                   <template v-if="expectationOf(row.result).issue">
                     Tracked in
                     <a

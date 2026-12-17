@@ -167,14 +167,14 @@ describe('Results expectations', () => {
     data.results[OVERRIDDEN].expectation = {
       expect: 'fail',
       reason: 'NodeNorm ES returns null for this CURIE',
-      since: '2026jul22',
+      checked_on: '2026jul22',
       issue: 'NCATSTranslator/Babel#12',
       issue_linked: true,
       ...expectation,
     };
     data.results[BLOCKLIST] = {
       kind: 'blocklist',
-      expectation: { expect: 'fail', reason: 'a blocked term', since: '2026jul22' },
+      expectation: { expect: 'fail', reason: 'a blocked term', checked_on: '2026jul22' },
       outcomes: { dev: { o: 'failed' } },
     };
     return data;
@@ -197,7 +197,7 @@ describe('Results expectations', () => {
     const wrapper = await mountAt(`/?all=1&test=${encodeURIComponent(OVERRIDDEN)}`, overridden());
     const note = wrapper.find('[data-expectation-note]');
     expect(note.text()).toContain('expected to fail');
-    expect(note.text()).toContain('recorded against Babel 2026jul22');
+    expect(note.text()).toContain('last checked against Babel 2026jul22');
     // The reason is quoted, set apart from the page's own sentence about the entry.
     expect(note.find('blockquote').text()).toBe('NodeNorm ES returns null for this CURIE');
     expect(note.find('a').attributes('href')).toBe('https://github.com/NCATSTranslator/Babel/issues/12');
@@ -241,7 +241,7 @@ describe('Results expectations', () => {
     data.results['nameres/test_nameres_from_gsheet.py::test_label[row=5]'] = {
       kind: 'gsheet',
       row: 5,
-      expectation: { expect: 'pass', reason: 'now the top hit', since: '2026jul22' },
+      expectation: { expect: 'pass', reason: 'now the top hit', checked_on: '2026jul22' },
       outcomes: { dev: { o: 'passed' } },
     };
     const wrapper = await mountAt('/?all=1&exp=1&kinds=gsheet&q=nameres%2F', data);

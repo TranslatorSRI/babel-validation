@@ -16,6 +16,7 @@ from _pytest.mark import ParameterSet
 from ...core.expectations import (
     EXPECTATION_PROBLEM_MARK,
     EXPECTATIONS_FILE,
+    ROW_EXPECTATION_MARK,
     SHEET_SERVICES,
     Expectations,
     SheetRowExpectation,
@@ -125,7 +126,8 @@ def _row_marks(tr: TestRow, row_count: int, service: str, entry: SheetRowExpecta
     :param service: "nodenorm" or "nameres".
     :param entry: The row's entry in tests/expectations.yaml for that service, or None.
     :return: Nothing for a row expected to pass, a strict xfail for one expected to fail, or an
-        EXPECTATION_PROBLEM_MARK alone for a row whose entry cannot be applied.
+        EXPECTATION_PROBLEM_MARK alone for a row whose entry cannot be applied. A row whose entry
+        was applied also gets a ROW_EXPECTATION_MARK saying what the entry expects.
     """
     name = SHEET_SERVICES[service]
     sheet_expects_pass = tr.ExpectPassInNodeNorm if service == "nodenorm" else tr.ExpectPassInNameRes
@@ -159,12 +161,14 @@ def _row_marks(tr: TestRow, row_count: int, service: str, entry: SheetRowExpecta
         )
         return [getattr(pytest.mark, EXPECTATION_PROBLEM_MARK)(problem)]
 
+    applied = getattr(pytest.mark, ROW_EXPECTATION_MARK)("pass" if entry.expect_pass else "fail")
     if entry.expect_pass:
-        return []
+        return [applied]
     return [
+        applied,
         pytest.mark.xfail(
-            reason=f"Test row {row_count} is expected to fail {name} by {EXPECTATIONS_FILE} (since Babel "
-            f"{entry.since}): {entry.reason}" + (f" ({entry.issue})" if entry.issue else "") + f": {tr}",
+            reason=f"Test row {row_count} is expected to fail {name} by {EXPECTATIONS_FILE} (checked on Babel "
+            f"{entry.checked_on}): {entry.reason}" + (f" ({entry.issue})" if entry.issue else "") + f": {tr}",
             strict=True,
-        )
+        ),
     ]

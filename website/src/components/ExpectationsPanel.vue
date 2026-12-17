@@ -110,7 +110,7 @@ export default {
                 <span v-else>{{ entry.issue }}</span>
               </td>
               <td>{{ entry.reason }}</td>
-              <td class="text-nowrap text-body-secondary">since {{ entry.since }}</td>
+              <td class="text-nowrap text-body-secondary">checked on {{ entry.checked_on }}</td>
               <td class="text-nowrap text-end">
                 <a v-if="issueResultsLink(entry)" :href="issueResultsLink(entry)">test results</a>
                 <span v-else class="text-body-secondary" title="This run has no result for this issue">

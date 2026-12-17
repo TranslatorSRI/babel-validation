@@ -55,7 +55,7 @@ describe('row classification', () => {
 });
 
 describe('expectations', () => {
-  const entry = { expect: 'fail', reason: 'why', since: '2026jul22' };
+  const entry = { expect: 'fail', reason: 'why', checked_on: '2026jul22' };
 
   it("gives a result's entry, and never a blocklist row's", () => {
     expect(expectationOf({ kind: 'gsheet', expectation: entry })).toBe(entry);

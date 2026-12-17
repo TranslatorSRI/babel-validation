@@ -25,10 +25,16 @@ When writing new tests:
   `tests/expectations.yaml`, not an xfail in a test file** (`docs/release-triage.md`). The
   xfail patterns here are for hand-written tests.
 - **For something fixed in a newer service version than a target runs, gate on the version**
-  with `nodenorm_version()` or `nameres_version()` from `service_checks.py`, as `test_openapi_json`
-  in `tests/nameres/test_nameres_api.py` does. Apply the xfail only on the versions known to
-  have the bug, so that another version with the same symptom fails plainly. The
-  Elasticsearch-backed NameRes reports no `nameres_version`, so check the backend first.
+  with `nodenorm_version()` or `nameres_version()` from `service_checks.py`. Apply the xfail
+  only on the versions known to have the bug, so that another version with the same symptom
+  fails plainly. Those two fail the test when a target reports no version they can read; when
+  the version only decides whether to apply such an xfail, read it with
+  `parse_nameres_version()` and treat `None`, or a `/status` that cannot be fetched, as a
+  version without the bug, as `nameres_version_if_known()` in
+  `tests/nameres/test_nameres_api.py` does, so the test still checks what it checks
+  everywhere else. The Elasticsearch-backed NameRes reports no `nameres_version`, so check the
+  backend first (biothings/NameResolutionAPI#24 asks it to report `version`, `nameres_version`
+  and `backend`, as the Solr NameRes does from v1.8.0).
 - **Give a test at most one xfail mark, however many known bugs it has.** pytest settles which
   xfail applies before the test runs, so a mark added during the test (`request.applymarker`,
   for one backend only, say) is silently ignored if the test already has an xfail decorator,
@@ -52,6 +58,20 @@ When writing new tests:
   on an ES deployment that is simply one release behind. A target whose `/status` fails or
   reports no well-formed `babel_version` *fails* rather than skips: skipping would turn a
   broken `/status` into a green run that tested nothing.
+- **A test of facts that a later Babel release will change asks NodeNorm ES for its release by
+  name**: pass `**babel_release_params(target_info, "2026jul22")` to `get_normalized_node()` in
+  place of calling `require_babel_release()`, as `by_issue/biothings/test_issue_62.py` does. ES keeps
+  several releases loaded, so the test goes on testing the same data when the target's default moves
+  on. Use `require_babel_release()` when the expectation should hold on every later release too,
+  since holding such a test to an old release would hide a regression in the new one. NodeNorm Redis
+  has one release and ignores `babel_version`, so the helper never sends it there.
+- **A test of a node's Biolink ancestor types gates on the Biolink Model, not the Babel
+  release.** Babel gives each clique one type; NodeNorm adds its ancestors at query time from
+  the Biolink Model the deployment loads, so a Biolink upgrade changes the `type` list with
+  Babel's data untouched. Call `require_biolink_model(target_info, "4.4.0")`, as
+  `tests/nodenorm/test_nodenorm_types.py` does. To tell which of the two moved, ask the
+  Elasticsearch NodeNorm for an older index with `babel_version` in the request: it serves
+  every release it holds through one Biolink Model.
 - **Don't pin clique sizes or identifier counts in a regression test.** Assert the property the
   bug broke (no duplicates, no HTTP 500, not null) instead. `test_issue_11` once asserted the 17/32
   identifiers from its issue, which were one Babel release's cliques, and failed on every target
