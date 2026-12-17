@@ -49,10 +49,10 @@ label string; for `ResolvesWithType` the first element is a Biolink type.
 ## Choosing Conflations
 
 Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
-combine them into one result: **GeneProtein** conflation combines a gene with its protein, and
-**DrugChemical** conflation combines a chemical with the drugs made from it. NodeNorm assertions
-run with both on, because that is what Translator users generally mean by "these two concepts
-should be combined". **Most tests need nothing more.**
+combine them into one result: **GeneProtein** conflation combines a protein-coding gene with the
+proteins it encodes, and **DrugChemical** conflation combines a chemical with the drugs made from
+it. NodeNorm assertions run with both on, because that is what Translator users generally mean by
+"these two concepts should be combined". **Most tests need nothing more.**
 
 To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
 lists the conflations to turn on, and any it does not name is turned off:
