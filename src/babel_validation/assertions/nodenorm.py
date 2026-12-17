@@ -4,12 +4,15 @@ from babel_validation.assertions import NodeNormTest, ParamsList
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nodenorm import NodeNormService
 
+# Ends every handler's DESCRIPTION, so that the README says it beside each assertion.
+_CONFLATION = "Runs with GeneProtein and DrugChemical conflation both on."
+
 
 class ResolvesHandler(NodeNormTest):
     """Test that every CURIE in every params_list resolves in NodeNorm."""
 
     NAME = "resolves"
-    DESCRIPTION = "Each CURIE in each params_list must resolve to a non-null result in NodeNorm."
+    DESCRIPTION = f"Each CURIE in each params_list must resolve to a non-null result in NodeNorm. {_CONFLATION}"
     PARAMETERS = "One or more CURIEs per params_list."
     WIKI_EXAMPLES = [
         "{{BabelTest|Resolves|CHEBI:15365}}",
@@ -19,7 +22,7 @@ class ResolvesHandler(NodeNormTest):
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
-            result = nodenorm.normalize_curie(curie)
+            result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
             if not result:
                 yield self.failed(f"Could not resolve {curie} with NodeNormalization service {nodenorm}")
             else:
@@ -32,7 +35,8 @@ class DoesNotResolveHandler(NodeNormTest):
     NAME = "doesnotresolve"
     DESCRIPTION = (
         "Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. "
-        "Use this to confirm that an identifier is intentionally not normalizable."
+        "Use this to confirm that an identifier is intentionally not normalizable. "
+        f"{_CONFLATION}"
     )
     PARAMETERS = "One or more CURIEs per params_list."
     WIKI_EXAMPLES = ["{{BabelTest|DoesNotResolve|FAKENS:99999}}"]
@@ -44,7 +48,7 @@ class DoesNotResolveHandler(NodeNormTest):
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
-            result = nodenorm.normalize_curie(curie)
+            result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
             if not result:
                 yield self.passed(f"Could not resolve {curie} with NodeNormalization service {nodenorm} as expected")
             else:
@@ -53,7 +57,9 @@ class DoesNotResolveHandler(NodeNormTest):
                 )
 
 
-def _compare_resolutions(params: ParamsList, nodenorm: NodeNormService) -> tuple[dict | None, dict[str, dict | None]]:
+def _compare_resolutions(
+    params: ParamsList, nodenorm: NodeNormService, nodenorm_params: dict
+) -> tuple[dict | None, dict[str, dict | None]]:
     """Resolve all params; return (first_good_result, per_curie_results).
 
     Shared by ResolvesWith and DoesNotResolveWith, which ask the same question
@@ -63,10 +69,11 @@ def _compare_resolutions(params: ParamsList, nodenorm: NodeNormService) -> tuple
     the result of the earliest param that resolved, and serves as the canonical
     result the others are compared against.
     per_curie_results maps each CURIE to its result (None if unresolvable).
+    nodenorm_params is the calling handler's NODENORM_PARAMS.
     """
     # normalize_curies() guarantees one entry per requested CURIE, in the order
     # requested, so first_good is deterministically the first param that resolved.
-    per_curie = nodenorm.normalize_curies(params)
+    per_curie = nodenorm.normalize_curies(params, **nodenorm_params)
     first_good = next((r for r in per_curie.values() if r is not None), None)
     return first_good, per_curie
 
@@ -77,7 +84,9 @@ class ResolvesWithHandler(NodeNormTest):
     NAME = "resolveswith"
     DESCRIPTION = (
         "All CURIEs within each params_list must resolve to the identical normalized result. "
-        "Use this to assert that two identifiers are equivalent."
+        "Use this to assert that two identifiers are equivalent. "
+        f"{_CONFLATION} So identifiers in separate cliques that a conflation joins do resolve "
+        "together, and a pass does not show that they share a clique."
     )
     PARAMETERS = "Two or more CURIEs per params_list. All must resolve to the same result."
     WIKI_EXAMPLES = ["{{BabelTest|ResolvesWith|CHEBI:15365|PUBCHEM.COMPOUND:1}}"]
@@ -86,7 +95,7 @@ class ResolvesWithHandler(NodeNormTest):
     MIN_PARAMS = 2  # comparing one CURIE against nothing would pass vacuously
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
-        first_good, results = _compare_resolutions(params, nodenorm)
+        first_good, results = _compare_resolutions(params, nodenorm, self.NODENORM_PARAMS)
 
         if first_good is None:
             yield self.failed(f"None of the CURIEs {params} could be resolved on {nodenorm}")
@@ -114,7 +123,8 @@ class DoesNotResolveWithHandler(NodeNormTest):
     NAME = "doesnotresolvewith"
     DESCRIPTION = (
         "The CURIEs within each params_list must NOT all resolve to the same normalized "
-        "result. Use this to assert that two identifiers are intentionally distinct entities."
+        "result. Use this to assert that two identifiers are intentionally distinct entities. "
+        f"{_CONFLATION} So this fails for identifiers in separate cliques that a conflation joins."
     )
     PARAMETERS = "Two or more CURIEs per params_list. They must not all resolve to the same result."
     WIKI_EXAMPLES = ["{{BabelTest|DoesNotResolveWith|CHEBI:15365|CHEBI:16856}}"]
@@ -123,7 +133,7 @@ class DoesNotResolveWithHandler(NodeNormTest):
     MIN_PARAMS = 2  # comparing one CURIE against nothing would fail vacuously
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
-        first_good, results = _compare_resolutions(params, nodenorm)
+        first_good, results = _compare_resolutions(params, nodenorm, self.NODENORM_PARAMS)
 
         # Every CURIE must resolve — an unresolved CURIE is a configuration error.
         unresolved = [curie for curie, result in results.items() if result is None]
@@ -157,7 +167,8 @@ class HasLabelHandler(NodeNormTest):
     NAME = "haslabel"
     DESCRIPTION = (
         "The CURIE must resolve in NodeNorm and its primary label (id.label) must "
-        "match the expected label exactly (case-sensitive)."
+        "match the expected label exactly (case-sensitive). "
+        f"{_CONFLATION} So the label is the one for the whole conflated group."
     )
     PARAMETERS = "Exactly two elements per params_list: a CURIE, then the expected label string."
     WIKI_EXAMPLES = ["{{BabelTest|HasLabel|CHEBI:15365|aspirin}}"]
@@ -172,7 +183,7 @@ class HasLabelHandler(NodeNormTest):
         curie = params[0]
         expected_label = params[1].strip()
 
-        result = nodenorm.normalize_curie(curie)
+        result = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
         if not result:
             yield self.failed(f"Could not resolve {curie} on {nodenorm}")
             return
@@ -196,7 +207,8 @@ class ResolvesWithTypeHandler(NodeNormTest):
     NAME = "resolveswithtype"
     DESCRIPTION = (
         "Each params_list must have at least two elements: the first is the expected Biolink type "
-        "(e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type."
+        "(e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type. "
+        f"{_CONFLATION}"
     )
     PARAMETERS = (
         "Each params_list: first element is the expected Biolink type (e.g. `biolink:Gene`), "
@@ -227,7 +239,7 @@ class ResolvesWithTypeHandler(NodeNormTest):
         expected_biolink_type = params[0]
         curies = params[1:]
 
-        results = nodenorm.normalize_curies(curies)
+        results = nodenorm.normalize_curies(curies, **self.NODENORM_PARAMS)
         for curie in curies:
             node = results.get(curie)
             if not node:
