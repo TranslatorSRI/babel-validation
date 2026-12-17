@@ -38,17 +38,15 @@ from babel_validation.core.testrow import TestStatus
 from babel_validation.services.nodenorm import CachedNodeNorm
 from babel_validation.sources.google_sheets import _redacted_reason
 
-
 # --- YAML emission ---------------------------------------------------------
+
 
 class _FlowList(list):
     """List subclass that _BabelTestDumper emits in inline flow style."""
 
 
 def _represent_flow_list(dumper, data):
-    return dumper.represent_sequence(
-        "tag:yaml.org,2002:seq", data, flow_style=True
-    )
+    return dumper.represent_sequence("tag:yaml.org,2002:seq", data, flow_style=True)
 
 
 class _BabelTestDumper(yaml.SafeDumper):
@@ -61,10 +59,12 @@ _BabelTestDumper.add_representer(_FlowList, _represent_flow_list)
 
 # --- Data structures -------------------------------------------------------
 
+
 @dataclass
 class BlockEntry:
     """One assertion invocation: a param_set with provenance back to a CSV row."""
-    row_idx: int           # 1-based; header is row 1, first data row is row 2.
+
+    row_idx: int  # 1-based; header is row 1, first data row is row 2.
     param_set: list[str]
 
 
@@ -78,6 +78,7 @@ class ValidationResult:
 
 
 # --- Pure functions (testable without network) -----------------------------
+
 
 def read_csv(path: Path | str, delimiter: str | None = None) -> list[dict[str, str]]:
     """Read a CSV file (or '-' for stdin) into a list of dict rows.
@@ -213,10 +214,7 @@ def emit_yaml(
     # Both parse to the same param_set via the GitHub issue loader.
     data = {
         "babel_tests": {
-            assertion: [
-                e.param_set[0] if len(e.param_set) == 1 else _FlowList(e.param_set)
-                for e in entries
-            ]
+            assertion: [e.param_set[0] if len(e.param_set) == 1 else _FlowList(e.param_set) for e in entries]
             for assertion, entries in blocks.items()
         }
     }
@@ -245,6 +243,7 @@ def emit_yaml(
 
 # --- Validation ------------------------------------------------------------
 
+
 def validate_blocks(
     blocks: dict[str, list[BlockEntry]],
     nodenorm: CachedNodeNorm,
@@ -269,7 +268,8 @@ def validate_blocks(
         for entry in entries:
             test_results = list(
                 handler.test_with_nodenorm(
-                    [entry.param_set], nodenorm,
+                    [entry.param_set],
+                    nodenorm,
                     label=f"row {entry.row_idx}",
                 )
             )
@@ -278,15 +278,16 @@ def validate_blocks(
                 messages: list[str] = []
             else:
                 status = TestStatus.Failed
-                messages = [r.message for r in test_results
-                            if r.status != TestStatus.Passed] or ["no result"]
-            results.append(ValidationResult(
-                assertion=assertion,
-                row_idx=entry.row_idx,
-                param_set=entry.param_set,
-                status=status,
-                messages=messages,
-            ))
+                messages = [r.message for r in test_results if r.status != TestStatus.Passed] or ["no result"]
+            results.append(
+                ValidationResult(
+                    assertion=assertion,
+                    row_idx=entry.row_idx,
+                    param_set=entry.param_set,
+                    status=status,
+                    messages=messages,
+                )
+            )
     return results
 
 
@@ -308,13 +309,12 @@ def format_report(
         for r in rows:
             if r.status == TestStatus.Failed:
                 params_str = ", ".join(r.param_set)
-                lines.append(
-                    f"    FAIL  row {r.row_idx}  [{params_str}]  →  {r.messages[0]}"
-                )
+                lines.append(f"    FAIL  row {r.row_idx}  [{params_str}]  →  {r.messages[0]}")
     return "\n".join(lines) + "\n"
 
 
 # --- targets.ini -----------------------------------------------------------
+
 
 def _default_targets_ini() -> Path:
     """Locate tests/targets.ini relative to this file's repo."""
@@ -330,18 +330,16 @@ def load_nodenorm_url(target_name: str, targets_ini_path: Path) -> str:
     cp.read(targets_ini_path, encoding="utf-8")
     if target_name not in cp:
         raise click.ClickException(
-            f"target {target_name!r} not found in {targets_ini_path}; "
-            f"available: {', '.join(cp.sections())}"
+            f"target {target_name!r} not found in {targets_ini_path}; available: {', '.join(cp.sections())}"
         )
     section = cp[target_name]
     if "NodeNormURL" not in section:
-        raise click.ClickException(
-            f"target {target_name!r} in {targets_ini_path} has no NodeNormURL"
-        )
+        raise click.ClickException(f"target {target_name!r} in {targets_ini_path} has no NodeNormURL")
     return section["NodeNormURL"]
 
 
 # --- CLI -------------------------------------------------------------------
+
 
 @click.command(context_settings={"help_option_names": ["-h", "--help"]})
 @click.argument(
@@ -350,50 +348,66 @@ def load_nodenorm_url(target_name: str, targets_ini_path: Path) -> str:
     type=click.Path(exists=True, dir_okay=False, allow_dash=True, path_type=Path),
 )
 @click.option(
-    "--from-google-sheet", "google_sheet_url", default=None, metavar="URL",
-    help=("Read the rows from a Google Sheet's CSV-export URL instead of INPUT_CSV. "
-          "The sheet must be shared as 'anyone with the link'."),
+    "--from-google-sheet",
+    "google_sheet_url",
+    default=None,
+    metavar="URL",
+    help=(
+        "Read the rows from a Google Sheet's CSV-export URL instead of INPUT_CSV. "
+        "The sheet must be shared as 'anyone with the link'."
+    ),
 )
 @click.option(
-    "--curie-column", required=True,
+    "--curie-column",
+    required=True,
     help="Column name containing the primary CURIE.",
 )
 @click.option(
-    "--label-column", default=None,
+    "--label-column",
+    default=None,
     help="Column with the expected label → emits a HasLabel block.",
 )
 @click.option(
-    "--type-column", default=None,
+    "--type-column",
+    default=None,
     help="Column with a Biolink type (e.g. 'biolink:SmallMolecule') → emits a ResolvesWithType block.",
 )
 @click.option(
-    "--equivalent-curie-column", default=None,
+    "--equivalent-curie-column",
+    default=None,
     help="Column with a CURIE that should merge to the same canonical id → emits a ResolvesWith block.",
 )
 @click.option(
-    "--resolves/--no-resolves", "emit_resolves_flag", default=None,
-    help=("Force-emit (or suppress) a Resolves block. Default: emit a Resolves "
-          "block only when no other assertion column was given."),
+    "--resolves/--no-resolves",
+    "emit_resolves_flag",
+    default=None,
+    help=(
+        "Force-emit (or suppress) a Resolves block. Default: emit a Resolves "
+        "block only when no other assertion column was given."
+    ),
 )
-@click.option("--dedupe", is_flag=True, default=False,
-              help="Drop duplicate param_sets within each assertion block.")
-@click.option("--skip-empty/--no-skip-empty", default=True,
-              help="Skip rows where the assertion column is blank (with a stderr warning).")
-@click.option("--delimiter", default=None,
-              help="CSV delimiter (default: auto-detect via csv.Sniffer; falls back to comma).")
-@click.option("--target", default=None,
-              help="Target name from targets.ini to validate against (e.g. dev, prod, ci).")
+@click.option("--dedupe", is_flag=True, default=False, help="Drop duplicate param_sets within each assertion block.")
+@click.option(
+    "--skip-empty/--no-skip-empty",
+    default=True,
+    help="Skip rows where the assertion column is blank (with a stderr warning).",
+)
+@click.option(
+    "--delimiter", default=None, help="CSV delimiter (default: auto-detect via csv.Sniffer; falls back to comma)."
+)
+@click.option("--target", default=None, help="Target name from targets.ini to validate against (e.g. dev, prod, ci).")
 @click.option(
     "--targets-ini",
     type=click.Path(exists=False, dir_okay=False, path_type=Path),
     default=None,
     help="Override path to targets.ini (default: tests/targets.ini in the repo).",
 )
-@click.option("--fence/--no-fence", default=True,
-              help="Wrap output in ```yaml … ``` Markdown fences (default: on).")
-@click.option("--header", default=None,
-              help="Optional comment line emitted above the YAML block "
-                   "(useful for recording provenance).")
+@click.option("--fence/--no-fence", default=True, help="Wrap output in ```yaml … ``` Markdown fences (default: on).")
+@click.option(
+    "--header",
+    default=None,
+    help="Optional comment line emitted above the YAML block (useful for recording provenance).",
+)
 def main(
     input_csv: Path | None,
     google_sheet_url: str | None,
@@ -428,8 +442,7 @@ def main(
         rows = read_csv(input_csv, delimiter=delimiter)
     if rows and curie_column not in rows[0]:
         raise click.ClickException(
-            f"--curie-column {curie_column!r} not found in CSV header. "
-            f"Available columns: {list(rows[0].keys())}"
+            f"--curie-column {curie_column!r} not found in CSV header. Available columns: {list(rows[0].keys())}"
         )
     for col_name, col_label in [
         (label_column, "--label-column"),
@@ -438,8 +451,7 @@ def main(
     ]:
         if col_name and rows and col_name not in rows[0]:
             raise click.ClickException(
-                f"{col_label} {col_name!r} not found in CSV header. "
-                f"Available columns: {list(rows[0].keys())}"
+                f"{col_label} {col_name!r} not found in CSV header. Available columns: {list(rows[0].keys())}"
             )
 
     blocks, warnings = build_blocks(

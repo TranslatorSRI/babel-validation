@@ -15,7 +15,6 @@ import yaml
 from click.testing import CliRunner
 
 from babel_validation.core.testrow import TestStatus
-
 from babel_validation.tools.csv_to_babeltests import (
     BlockEntry,
     build_blocks,
@@ -41,12 +40,11 @@ def _parse_emitted(yaml_text: str) -> dict:
     """Run emit_yaml() output through the GitHub-issue parser path."""
     match = GITHUB_YAML_PATTERN.search(yaml_text)
     assert match is not None, f"emitted YAML didn't match the issue regex:\n{yaml_text}"
-    return yaml.safe_load(
-        match.group(0).removeprefix("```yaml").removesuffix("```")
-    )
+    return yaml.safe_load(match.group(0).removeprefix("```yaml").removesuffix("```"))
 
 
 # --- read_csv --------------------------------------------------------------
+
 
 def test_read_csv_basic(tmp_path: Path):
     p = tmp_path / "in.csv"
@@ -60,16 +58,14 @@ def test_read_csv_basic(tmp_path: Path):
 
 def test_read_csv_strips_bom(tmp_path: Path):
     p = tmp_path / "in.csv"
-    p.write_bytes("﻿CURIE,Label\nCHEBI:1,foo\n".encode("utf-8"))
+    p.write_bytes("﻿CURIE,Label\nCHEBI:1,foo\n".encode())
     rows = read_csv(p)
     assert rows[0]["CURIE"] == "CHEBI:1"
 
 
 def test_read_csv_handles_quoted_field_with_comma(tmp_path: Path):
     p = tmp_path / "in.csv"
-    p.write_text(
-        'CURIE,"Long, Name"\nCHEBI:1,"foo, bar"\n', encoding="utf-8"
-    )
+    p.write_text('CURIE,"Long, Name"\nCHEBI:1,"foo, bar"\n', encoding="utf-8")
     rows = read_csv(p)
     assert rows[0] == {"CURIE": "CHEBI:1", "Long, Name": "foo, bar"}
 
@@ -77,25 +73,34 @@ def test_read_csv_handles_quoted_field_with_comma(tmp_path: Path):
 # --- build_blocks ----------------------------------------------------------
 
 ROWS = [
-    {"OutputID": "CHEBI:15365", "Label": "aspirin",   "Type": "biolink:SmallMolecule", "Equiv": "PUBCHEM.COMPOUND:1"},
-    {"OutputID": "MONDO:0005015", "Label": "diabetes", "Type": "biolink:Disease",       "Equiv": ""},
-    {"OutputID": "",              "Label": "missing",  "Type": "",                       "Equiv": ""},
-    {"OutputID": "CHEBI:15365", "Label": "aspirin",   "Type": "biolink:SmallMolecule", "Equiv": "PUBCHEM.COMPOUND:1"},  # dup
+    {"OutputID": "CHEBI:15365", "Label": "aspirin", "Type": "biolink:SmallMolecule", "Equiv": "PUBCHEM.COMPOUND:1"},
+    {"OutputID": "MONDO:0005015", "Label": "diabetes", "Type": "biolink:Disease", "Equiv": ""},
+    {"OutputID": "", "Label": "missing", "Type": "", "Equiv": ""},
+    {
+        "OutputID": "CHEBI:15365",
+        "Label": "aspirin",
+        "Type": "biolink:SmallMolecule",
+        "Equiv": "PUBCHEM.COMPOUND:1",
+    },  # dup
 ]
 
 
 def test_build_blocks_haslabel_only():
     blocks, warnings = build_blocks(
         ROWS,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     assert set(blocks) == {"HasLabel"}
     assert [e.param_set for e in blocks["HasLabel"]] == [
         ["CHEBI:15365", "aspirin"],
         ["MONDO:0005015", "diabetes"],
-        ["CHEBI:15365", "aspirin"],   # dup kept (dedupe=False)
+        ["CHEBI:15365", "aspirin"],  # dup kept (dedupe=False)
     ]
     # row 4 (offset 2 → row index 4) was empty CURIE.
     assert any("row 4" in w and "OutputID" in w for w in warnings)
@@ -104,9 +109,13 @@ def test_build_blocks_haslabel_only():
 def test_build_blocks_dedupe_drops_duplicate_param_sets():
     blocks, _ = build_blocks(
         ROWS,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=True, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=True,
+        skip_empty=True,
     )
     assert [e.param_set for e in blocks["HasLabel"]] == [
         ["CHEBI:15365", "aspirin"],
@@ -117,9 +126,13 @@ def test_build_blocks_dedupe_drops_duplicate_param_sets():
 def test_build_blocks_multiple_assertions():
     blocks, _ = build_blocks(
         ROWS,
-        curie_column="OutputID", label_column="Label",
-        type_column="Type", equivalent_curie_column="Equiv",
-        emit_resolves=True, dedupe=True, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column="Type",
+        equivalent_curie_column="Equiv",
+        emit_resolves=True,
+        dedupe=True,
+        skip_empty=True,
     )
     # All four assertion blocks should be present.
     assert set(blocks) == {"HasLabel", "ResolvesWithType", "ResolvesWith", "Resolves"}
@@ -138,9 +151,13 @@ def test_build_blocks_row_indices_match_spreadsheet_rows():
     """row_idx should be 1-based with the header at row 1 — matches spreadsheet UIs."""
     blocks, _ = build_blocks(
         ROWS,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     indices = [e.row_idx for e in blocks["HasLabel"]]
     # ROWS[0] → row 2, ROWS[1] → row 3, ROWS[3] → row 5 (ROWS[2] was empty).
@@ -148,6 +165,7 @@ def test_build_blocks_row_indices_match_spreadsheet_rows():
 
 
 # --- emit_yaml -------------------------------------------------------------
+
 
 def test_emit_yaml_round_trips_through_github_parser():
     blocks = {
@@ -222,22 +240,27 @@ def test_emit_yaml_single_element_param_sets_emit_as_bare_strings():
 
 # --- assertion-name compatibility with ASSERTION_HANDLERS ------------------
 
+
 def test_emitted_assertion_names_match_handler_registry():
     """The names build_blocks emits must each resolve in ASSERTION_HANDLERS."""
     from babel_validation.assertions import ASSERTION_HANDLERS
+
     blocks, _ = build_blocks(
         ROWS,
-        curie_column="OutputID", label_column="Label",
-        type_column="Type", equivalent_curie_column="Equiv",
-        emit_resolves=True, dedupe=True, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column="Type",
+        equivalent_curie_column="Equiv",
+        emit_resolves=True,
+        dedupe=True,
+        skip_empty=True,
     )
     for assertion in blocks:
-        assert assertion.lower() in ASSERTION_HANDLERS, (
-            f"build_blocks emitted unknown assertion name {assertion!r}"
-        )
+        assert assertion.lower() in ASSERTION_HANDLERS, f"build_blocks emitted unknown assertion name {assertion!r}"
 
 
 # --- validate_blocks -------------------------------------------------------
+
 
 class RecordingNodeNorm:
     """A NodeNorm stand-in that resolves every CURIE to itself and records what it was sent."""
@@ -278,6 +301,7 @@ def test_validate_blocks_never_sends_a_bad_cell_to_nodenorm():
 # Add tricky cases to that file; these tests exercise the full pipeline from
 # CSV → build_blocks → emit_yaml → yaml.safe_load without hitting the network.
 
+
 def test_fixture_csv_exists():
     assert FIXTURE_CSV.is_file(), f"Fixture CSV not found: {FIXTURE_CSV}"
 
@@ -287,9 +311,13 @@ def test_fixture_csv_labels_round_trip():
     rows = read_csv(FIXTURE_CSV)
     blocks, warnings = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     assert "HasLabel" in blocks
 
@@ -299,9 +327,7 @@ def test_fixture_csv_labels_round_trip():
 
     # Every row with a non-empty OutputID and non-empty Label must appear.
     expected = [
-        (r["OutputID"].strip(), r["Label"].strip())
-        for r in rows
-        if r["OutputID"].strip() and r["Label"].strip()
+        (r["OutputID"].strip(), r["Label"].strip()) for r in rows if r["OutputID"].strip() and r["Label"].strip()
     ]
     actual = [(p[0], p[1]) for p in label_pairs]
     assert actual == expected, "Label round-trip mismatch"
@@ -312,17 +338,21 @@ def test_fixture_csv_tricky_labels():
     rows = read_csv(FIXTURE_CSV)
     blocks, _ = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     out = emit_yaml(blocks, fence=True)
     parsed = _parse_emitted(out)
     pairs = {p[0]: p[1] for p in parsed["babel_tests"]["HasLabel"]}
 
-    assert pairs["CHEBI:27732"] == "caffeine, anhydrous"          # comma
+    assert pairs["CHEBI:27732"] == "caffeine, anhydrous"  # comma
     assert pairs["DRUGBANK:DB00001"] == "Adenosine 5'-phosphosulfate"  # apostrophe
-    assert pairs["CHEBI:1"] == "foo [bar] (baz)"                  # brackets + parens
+    assert pairs["CHEBI:1"] == "foo [bar] (baz)"  # brackets + parens
 
 
 def test_fixture_csv_empty_curie_produces_warning():
@@ -330,9 +360,13 @@ def test_fixture_csv_empty_curie_produces_warning():
     rows = read_csv(FIXTURE_CSV)
     _, warnings = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     assert any("empty" in w and "OutputID" in w for w in warnings), (
         f"Expected a warning about empty OutputID; got: {warnings}"
@@ -344,15 +378,23 @@ def test_fixture_csv_dedupe_removes_duplicate_row():
     rows = read_csv(FIXTURE_CSV)
     blocks_keep, _ = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     blocks_dedup, _ = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column=None, equivalent_curie_column=None,
-        emit_resolves=False, dedupe=True, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column=None,
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=True,
+        skip_empty=True,
     )
     # With dedupe=True there should be exactly one fewer HasLabel entry.
     assert len(blocks_dedup["HasLabel"]) == len(blocks_keep["HasLabel"]) - 1
@@ -363,9 +405,13 @@ def test_fixture_csv_skip_empty_type_suppresses_resolveswithtype():
     rows = read_csv(FIXTURE_CSV)
     blocks, _ = build_blocks(
         rows,
-        curie_column="OutputID", label_column=None,
-        type_column="Type", equivalent_curie_column=None,
-        emit_resolves=False, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column=None,
+        type_column="Type",
+        equivalent_curie_column=None,
+        emit_resolves=False,
+        dedupe=False,
+        skip_empty=True,
     )
     rwt_curies = [e.param_set[1] for e in blocks.get("ResolvesWithType", [])]
     # CHEBI:17968 has no Type value in the fixture; it must not appear.
@@ -375,15 +421,19 @@ def test_fixture_csv_skip_empty_type_suppresses_resolveswithtype():
 def test_fixture_csv_passes_the_issue_parser():
     """What the tool emits is accepted by the parser the issue tests use, which is stricter
     than yaml.safe_load: no aliases, and every param must be a string."""
-    from tests.github_issues.unit._helpers import _mock_issue
     from babel_validation.sources.github.github_issues_test_cases import GitHubIssuesTestCases
+    from tests.github_issues.unit._helpers import _mock_issue
 
     rows = read_csv(FIXTURE_CSV)
     blocks, _ = build_blocks(
         rows,
-        curie_column="OutputID", label_column="Label",
-        type_column="Type", equivalent_curie_column="Equiv",
-        emit_resolves=True, dedupe=False, skip_empty=True,
+        curie_column="OutputID",
+        label_column="Label",
+        type_column="Type",
+        equivalent_curie_column="Equiv",
+        emit_resolves=True,
+        dedupe=False,
+        skip_empty=True,
     )
     parser = GitHubIssuesTestCases("unit-test-dummy-token", ["test-org/test-repo"])
     parsed = parser.get_test_issues_from_issue(_mock_issue(emit_yaml(blocks, fence=True)))
@@ -408,7 +458,9 @@ class FakeSheetResponse:
 
     def raise_for_status(self):
         if self.status_code >= 400:
-            raise requests.HTTPError(f"{self.status_code} Client Error: {self.reason} for url: {self.url}", response=self)
+            raise requests.HTTPError(
+                f"{self.status_code} Client Error: {self.reason} for url: {self.url}", response=self
+            )
 
 
 def test_read_google_sheet_parses_the_export(monkeypatch):
@@ -423,10 +475,13 @@ def test_read_google_sheet_parses_the_export(monkeypatch):
     assert calls[0].get("timeout"), "the download must not be able to hang forever"
 
 
-@pytest.mark.parametrize("failure", [
-    lambda url, **kw: FakeSheetResponse(status_code=404),
-    lambda url, **kw: (_ for _ in ()).throw(requests.ConnectionError(f"Max retries exceeded with url: {url}")),
-])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        lambda url, **kw: FakeSheetResponse(status_code=404),
+        lambda url, **kw: (_ for _ in ()).throw(requests.ConnectionError(f"Max retries exceeded with url: {url}")),
+    ],
+)
 def test_read_google_sheet_never_repeats_the_url(monkeypatch, failure):
     """The export URL holds the sheet's ID, which is the capability to read it, and a
     requests exception's message repeats the URL."""
@@ -443,10 +498,13 @@ def test_read_google_sheet_rejects_a_sign_in_page(monkeypatch):
         read_google_sheet(SHEET_URL)
 
 
-@pytest.mark.parametrize("args", [
-    ["--curie-column", "OutputID"],
-    [str(FIXTURE_CSV), "--from-google-sheet", SHEET_URL, "--curie-column", "OutputID"],
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--curie-column", "OutputID"],
+        [str(FIXTURE_CSV), "--from-google-sheet", SHEET_URL, "--curie-column", "OutputID"],
+    ],
+)
 def test_main_needs_exactly_one_input(args):
     result = CliRunner().invoke(main, args)
     assert result.exit_code == 2
