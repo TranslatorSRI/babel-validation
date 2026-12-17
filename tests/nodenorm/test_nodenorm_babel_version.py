@@ -59,10 +59,17 @@ class BabelVersionIgnored(AssertionError):
 
 
 def normalized_ids(body):
-    """The preferred identifier of each CURIE in a get_normalized_nodes response."""
+    """
+    The preferred identifier of each CURIE in a get_normalized_nodes response, or None for a null
+    node. A later Babel release may drop one of CURIES, and a test of which release answered
+    should not fail for that: only RELEASE_FACTS says what a release has to contain.
+    """
     assert isinstance(body, dict) and set(body) == set(CURIES), f"Expected a node per CURIE: {truncated_repr(body)}"
     ids = {}
     for curie, node in body.items():
+        if node is None:
+            ids[curie] = None
+            continue
         node_id = node.get("id") if isinstance(node, dict) else None
         assert isinstance(node_id, dict), f"{curie} has no node with an id: {truncated_repr(node)}"
         ids[curie] = node_id.get("identifier")
