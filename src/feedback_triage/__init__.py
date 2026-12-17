@@ -1528,7 +1528,9 @@ def file_issue(
     - the draft links the report and Babel Explorer, has BabelTests, and carries nothing from
       the report that must stay private (issue_problems());
     - its BabelTests were run on the reference target and at least one fails there. If all
-      pass, the problem is fixed there already, and an open issue would be an unexpected pass;
+      pass, the problem is fixed there as BabelTests see it, with both conflations on, and an
+      open issue would be an unexpected pass. A problem with the cliques that a conflation joins
+      can still be there, which the refusal says;
     - no other queue entry (released and waiting ones included), and no open issue in
       *repository*, involves the same CURIEs, unless
       *allow_overlap* says that was looked at. This is the check that stops two sessions
@@ -1566,8 +1568,10 @@ def file_issue(
         raise ValueError(f"The draft's BabelTests did not run cleanly on {reference}: {counts}. Run 'check' on it.")
     if not counts.get("fail"):
         raise ValueError(
-            f"The draft's BabelTests all pass on {reference}: the problem is fixed there, so this is a "
-            f"'fixed' reply and not a new issue"
+            f"The draft's BabelTests all pass on {reference}, so this is normally a 'fixed' reply and not a new "
+            "issue. But they run with GeneProtein and DrugChemical conflation both on: if the problem is still there "
+            "with one of them off, it is not fixed, so replace the test with the Needed placeholder and say which "
+            "conflation must be off to see it"
         )
 
     curies = draft_curies(body)

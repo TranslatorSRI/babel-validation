@@ -95,11 +95,16 @@ class AssertionHandler:
     # and keeps a NameRes query string well inside what proxies accept.
     MAX_PARAM_LENGTH = 1000
 
-    # Extra NodeNorm parameters for normalizing this assertion's CURIEs, both when
-    # prepare_params_lists() warms the cache and in test_params_list(). A handler that
-    # sets this must pass it to its own normalize_curie() calls too, or they miss the
-    # warmed entries (the cache is keyed on parameters) and ask NodeNorm again.
-    NODENORM_PARAMS: dict = {}
+    # NodeNorm parameters for normalizing this assertion's CURIEs, both when
+    # prepare_params_lists() warms the cache and in test_params_list(). A handler must pass
+    # them to its own normalize_curie() and normalize_curies() calls too, or those miss the
+    # warmed entries (the cache is keyed on parameters) and ask NodeNorm a different question.
+    #
+    # Both conflations are on because that is what NodeNorm is meant to do by default. They are
+    # stated rather than left to the server because deployments do not all do so yet, and an
+    # assertion must ask the same question of each: see biothings/NodeNormalizationAPI#63
+    # (Elasticsearch) and NCATSTranslator/NodeNormalization#398 (Redis).
+    NODENORM_PARAMS: dict = {"conflate": True, "drug_chemical_conflate": True}
 
     def passed(self, message: str) -> TestResult:
         """Build a passing TestResult. Handlers use this rather than TestResult directly."""
@@ -268,7 +273,8 @@ class AssertionHandler:
 class NodeNormTest(AssertionHandler):
     """Base class for assertions that test NodeNorm.
 
-    Subclasses implement test_params_list() instead of test_with_nodenorm().
+    Subclasses implement test_params_list() instead of test_with_nodenorm(), and pass
+    NODENORM_PARAMS to every normalize_curie() and normalize_curies() call there.
     """
 
     def test_with_nodenorm(
@@ -296,7 +302,7 @@ class NodeNormTest(AssertionHandler):
         is off) every param that curie_params() selects is a well-formed CURIE.
         Implementations may index into it accordingly without re-checking. Every
         CURIE is also pre-warmed in *nodenorm*'s cache, so normalize_curie() calls
-        here are free.
+        here are free as long as they pass NODENORM_PARAMS.
 
         Yield one TestResult per thing checked — usually one per CURIE — rather
         than a single aggregate, so a failure report names the CURIE that failed.
@@ -345,10 +351,11 @@ class NameResTest(AssertionHandler):
     # NameRes loads Babel's conflated synonym files, which merge each GeneProtein and
     # DrugChemical group into one record keyed on the group's first identifier, and that is
     # the identifier NodeNorm returns with both conflations on. So /lookup returns, and
-    # /synonyms is keyed on, the conflated identifier. NodeNorm's own default leaves
-    # DrugChemical off: CHEBI:31690 (imatinib mesylate) normalized to itself, which /synonyms
-    # answers {} for and /lookup never returns, while its names are under CHEBI:45783 (on
-    # every NameRes target, Solr and Elasticsearch, in 2026-11).
+    # /synonyms is keyed on, the conflated identifier. Without DrugChemical conflation,
+    # CHEBI:31690 (imatinib mesylate) normalizes to itself, which /synonyms answers {} for
+    # and /lookup never returns, while its names are under CHEBI:45783 (on every NameRes
+    # target, Solr and Elasticsearch, in 2026-11). Set here as well as on the base class
+    # because it follows from how NameRes is built, whatever NodeNorm assertions default to.
     NODENORM_PARAMS = {"conflate": True, "drug_chemical_conflate": True}
 
     def test_with_nameres(

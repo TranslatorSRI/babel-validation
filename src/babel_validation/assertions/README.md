@@ -79,7 +79,7 @@ These assertions test the [NodeNorm](https://nodenorm.transltr.io/docs) service.
 
 **Applies to:** NodeNorm
 
-Each CURIE in each params_list must resolve to a non-null result in NodeNorm.
+Each CURIE in each params_list must resolve to a non-null result in NodeNorm. Runs with GeneProtein and DrugChemical conflation both on.
 
 **Parameters:** One or more CURIEs per params_list.
 
@@ -103,7 +103,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. Use this to confirm that an identifier is intentionally not normalizable.
+Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. Use this to confirm that an identifier is intentionally not normalizable. Runs with GeneProtein and DrugChemical conflation both on.
 
 **Parameters:** One or more CURIEs per params_list.
 
@@ -125,7 +125,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-All CURIEs within each params_list must resolve to the identical normalized result. Use this to assert that two identifiers are equivalent.
+All CURIEs within each params_list must resolve to the identical normalized result. Use this to assert that two identifiers are equivalent. Runs with GeneProtein and DrugChemical conflation both on. So identifiers in separate cliques that a conflation joins do resolve together, and a pass does not show that they share a clique.
 
 **Parameters:** Two or more CURIEs per params_list. All must resolve to the same result.
 
@@ -148,7 +148,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-The CURIEs within each params_list must NOT all resolve to the same normalized result. Use this to assert that two identifiers are intentionally distinct entities.
+The CURIEs within each params_list must NOT all resolve to the same normalized result. Use this to assert that two identifiers are intentionally distinct entities. Runs with GeneProtein and DrugChemical conflation both on. So this fails for identifiers in separate cliques that a conflation joins.
 
 **Parameters:** Two or more CURIEs per params_list. They must not all resolve to the same result.
 
@@ -170,7 +170,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-The CURIE must resolve in NodeNorm and its primary label (id.label) must match the expected label exactly (case-sensitive).
+The CURIE must resolve in NodeNorm and its primary label (id.label) must match the expected label exactly (case-sensitive). Runs with GeneProtein and DrugChemical conflation both on. So the label is the one for the whole conflated group.
 
 **Parameters:** Exactly two elements per params_list: a CURIE, then the expected label string.
 
@@ -192,7 +192,7 @@ babel_tests:
 
 **Applies to:** NodeNorm
 
-Each params_list must have at least two elements: the first is the expected Biolink type (e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type.
+Each params_list must have at least two elements: the first is the expected Biolink type (e.g. 'biolink:Gene'), and the remainder are CURIEs that must resolve with that type. Runs with GeneProtein and DrugChemical conflation both on.
 
 **Parameters:** Each params_list: first element is the expected Biolink type (e.g. `biolink:Gene`), remaining elements are CURIEs.
 
@@ -309,6 +309,9 @@ babel_tests:
    subclasses). It receives one params_list at a time, of a length you declared, already
    stripped and — unless the handler sets `VALIDATE_CURIES = False` — with its CURIEs
    validated and pre-warmed in the NodeNorm cache, so you can index into it directly.
+   Pass `**self.NODENORM_PARAMS` to every `normalize_curie()` and `normalize_curies()` call:
+   it turns both conflations on, and a call without it misses the warmed cache and gets
+   whatever that server's default is.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
    and `SearchByName`.

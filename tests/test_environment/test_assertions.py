@@ -255,6 +255,30 @@ def test_resolves_with_type_survives_node_without_type(nodenorm):
     assert "biolink:Gene" in results[0].message
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("name", [name for name, h in ASSERTION_HANDLERS.items() if isinstance(h, NodeNormTest)])
+def test_nodenorm_assertions_state_both_conflations(nodenorm, name):
+    """Every NodeNorm request names both conflations, so no server's default decides the result.
+
+    Exactly one request: a lookup that left the parameters out would miss the warmed cache and
+    make a second.
+    """
+    params = {"haslabel": ["A:1", "alpha"], "resolveswithtype": ["biolink:SmallMolecule", "A:1", "C:1"]}
+    list(ASSERTION_HANDLERS[name].test_with_nodenorm([params.get(name, ["A:1", "C:1"])], nodenorm, "test"))
+    assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+@pytest.mark.unit
+def test_resolves_with_sees_a_drugchemical_group_as_one(nodenorm):
+    """F:1 is only in A:1's group through DrugChemical conflation, so the pair resolves together."""
+    for handler, expected in (
+        (ResolvesWithHandler(), TestStatus.Passed),
+        (DoesNotResolveWithHandler(), TestStatus.Failed),
+    ):
+        results = list(handler.test_with_nodenorm([["A:1", "F:1"]], nodenorm, "test"))
+        assert {status for status, _ in _messages(results)} == {expected}, _messages(results)
+
+
 class TempGroupingHandler(NodeNormTest):
     """Registered last, after the NameRes handlers, only by test_docs_group_handlers_*."""
 
