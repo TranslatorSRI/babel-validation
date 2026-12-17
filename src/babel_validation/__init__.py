@@ -8,12 +8,15 @@ assertions written in GitHub issues:
 - :class:`Assertion` is one parsed assertion: its name, its param_sets and where it came from.
   Run it against live services with ``run()``, or read ``assertion`` and ``param_sets`` to
   drive an executor of your own.
+- :func:`split_conflations` separates a param set's ``conflations=`` option from its other
+  params, which an executor of your own has to do.
 - :func:`run_issue_tests` and :func:`run_assertions` run them and return
   :class:`IssueReport` objects, which say which issues look closeable or due to be reopened.
 - :class:`CachedNodeNorm` and :class:`CachedNameRes` are the caching service clients.
 - :class:`TestResult` and :class:`TestStatus` are the result types.
 """
 
+from babel_validation.assertions import split_conflations
 from babel_validation.core.testrow import TestResult, TestStatus
 from babel_validation.runner import IssueReport, ResultRecord, run_assertions, run_issue_tests
 from babel_validation.services.nameres import CachedNameRes
@@ -36,4 +39,5 @@ __all__ = [
     "parse_babel_tests",
     "run_assertions",
     "run_issue_tests",
+    "split_conflations",
 ]

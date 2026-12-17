@@ -29,10 +29,10 @@ from dataclasses import dataclass
 
 from babel_validation.core.testrow import TestResult, TestStatus
 from babel_validation.services.nameres import NameResService
-from babel_validation.services.nodenorm import NodeNormService
+from babel_validation.services.nodenorm import CONFLATION_FLAGS, ConflatedNodeNorm, NodeNormService
 
-# The parameters of a single assertion invocation, e.g. ["CHEBI:15365", "aspirin"]
-# for {{BabelTest|HasLabel|CHEBI:15365|aspirin}}. What each element means depends
+# The parameters of a single assertion invocation, e.g. ["CHEBI:15365", "Acetylsalicylic acid"]
+# for {{BabelTest|HasLabel|CHEBI:15365|Acetylsalicylic acid}}. What each element means depends
 # on the assertion, and position is significant: ResolvesWithType takes its
 # Biolink type first, HasLabel is [curie, label]. See the handler's PARAMETERS.
 ParamsList = list[str]
@@ -46,16 +46,75 @@ def _count(n: int) -> str:
     return f"{_COUNT_WORDS.get(n, n)} parameter" + ("" if n == 1 else "s")
 
 
+CONFLATIONS_KEY = "conflations"
+# How to write the option, for the end of an error message.
+_CONFLATIONS_USAGE = (
+    f"write {CONFLATIONS_KEY}=none, or name one or more of {', '.join(CONFLATION_FLAGS)} joined with '+', "
+    f"as in {CONFLATIONS_KEY}={'+'.join(CONFLATION_FLAGS)}"
+)
+
+
+def _shown(param: str) -> str:
+    """*param* for an error message: escaped, and cut short because it may be enormous."""
+    return repr(param[:100] + "..." if len(param) > 100 else param)
+
+
+def _named_like_the_option(param: str, separator: str) -> bool:
+    """Whether *param* is one word that mentions conflation, then *separator*: "conflation=none"."""
+    key, found, _ = param.partition(separator)
+    return bool(found) and ":" not in key and "conflat" in key.lower() and len(key.split()) == 1
+
+
+def split_conflations(params: ParamsList) -> tuple[ParamsList, frozenset[str] | None]:
+    """Separate a ``conflations=`` option from the other params of a params_list.
+
+    Returns the other params, unchanged and in order, and the conflations to turn on: an empty
+    set for ``conflations=none``, or None if there is no such option and the assertion's default
+    applies. assertions/README.md, "Choosing Conflations", describes the syntax.
+
+    Raises ValueError for an option that is not valid. One with its name misspelled is left among
+    the other params, because only the assertion knows which of them are free text that may say
+    anything: AssertionHandler.split_params() refuses it when an Assertion with a known name is made.
+    """
+    others, chosen = [], None
+    for param in params:
+        key, separator, value = param.partition("=")
+        if not separator or key.strip().lower() != CONFLATIONS_KEY:
+            others.append(param)
+            continue
+        if chosen is not None:
+            raise ValueError(f"{CONFLATIONS_KEY}= is given twice, the second time as {_shown(param)}")
+        by_lowercase = {name.lower(): name for name in CONFLATION_FLAGS}
+        names = [name.strip().lower() for name in value.split("+")]
+        if names == ["none"]:
+            chosen = frozenset()
+        elif all(name in by_lowercase for name in names):
+            chosen = frozenset(by_lowercase[name] for name in names)
+        else:
+            raise ValueError(f"Unknown conflations in {_shown(param)}: {_CONFLATIONS_USAGE}")
+    if chosen is not None:
+        if not others:
+            raise ValueError(f"{CONFLATIONS_KEY}= applies to the params list it is in, and this one has nothing else")
+        # YAML reads [A:1, conflations=GeneProtein,DrugChemical] as three params.
+        for param in others:
+            if param.strip().lower() in {name.lower() for name in CONFLATION_FLAGS}:
+                raise ValueError(f"{_shown(param)} is on its own, apart from {CONFLATIONS_KEY}=: {_CONFLATIONS_USAGE}")
+    return others, chosen
+
+
 @dataclass(frozen=True)
 class PreparedParamsList:
     """One params_list after stripping and validation, ready to be evaluated.
 
+    *params* leaves out any ``conflations=`` option, and *conflations* is the set it chose, or the
+    assertion's default.
     *failure* is None when the params_list is usable. When it is set, the
     params_list was rejected before reaching the service and *failure* is the
     TestResult to report in its place.
     """
 
     params: ParamsList
+    conflations: frozenset[str]
     failure: TestResult | None = None
 
 
@@ -95,16 +154,14 @@ class AssertionHandler:
     # and keeps a NameRes query string well inside what proxies accept.
     MAX_PARAM_LENGTH = 1000
 
-    # NodeNorm parameters for normalizing this assertion's CURIEs, both when
-    # prepare_params_lists() warms the cache and in test_params_list(). A handler must pass
-    # them to its own normalize_curie() and normalize_curies() calls too, or those miss the
-    # warmed entries (the cache is keyed on parameters) and ask NodeNorm a different question.
-    #
-    # Both conflations are on because that is what NodeNorm is meant to do by default. They are
-    # stated rather than left to the server because deployments do not all do so yet, and an
-    # assertion must ask the same question of each: see biothings/NodeNormalizationAPI#63
-    # (Elasticsearch) and NCATSTranslator/NodeNormalization#398 (Redis).
-    NODENORM_PARAMS: dict = {"conflate": True, "drug_chemical_conflate": True}
+    # The conflations this assertion's CURIEs are normalized with. The NodeNorm service that
+    # test_params_list() is given already applies them, so a handler never names them itself.
+    # Both are on because that is what Translator users generally mean by two concepts being
+    # combined, and what NodeNorm is meant to do by default.
+    CONFLATIONS: frozenset[str] = frozenset({"GeneProtein", "DrugChemical"})
+
+    # Whether a params_list may choose other conflations with a conflations= option.
+    TAKES_CONFLATIONS = False
 
     def passed(self, message: str) -> TestResult:
         """Build a passing TestResult. Handlers use this rather than TestResult directly."""
@@ -138,6 +195,41 @@ class AssertionHandler:
         Default: all params are CURIEs. Subclasses override when some params are non-CURIEs."""
         return params
 
+    def non_text_params(self, params: ParamsList) -> ParamsList:
+        """Return the subset of params that are not free text, so cannot be just anything.
+        Default: the CURIEs. Subclasses override when some other param is not free text either."""
+        return self.curie_params(params)
+
+    def split_params(self, params: ParamsList) -> tuple[ParamsList, frozenset[str]]:
+        """Separate a params_list into its params and the conflations to run it with.
+
+        Raises ValueError for a mistaken ``conflations=`` option, or one on an assertion that does
+        not take it. Left as a param, a mistaken one would fail as a malformed CURIE, and in an open
+        issue that failure is the expected result, so nobody would see the mistake. Assertion() calls
+        this for every params_list it is created with, so it stops an issue from being parsed, as a
+        malformed YAML block does.
+
+        A ``conflation=none`` counts as a mistaken option anywhere. Free text such as a label is
+        otherwise left alone, but where it does not belong, or past the last param, so does
+        ``conflations:none``, which would pass for a CURIE, and any ``name=value``.
+        """
+        others, chosen = split_conflations(params)
+        surplus = [] if self.MAX_PARAMS is None else others[self.MAX_PARAMS :]
+        not_text = [*self.non_text_params(others), *surplus]
+        # With a param too many, the option may be the one standing where the free text belongs.
+        with_colon = others if surplus else not_text
+        for param in others:
+            if _named_like_the_option(param, "=") or (param in with_colon and _named_like_the_option(param, ":")):
+                raise ValueError(f"Unknown option {_shown(param)}: {_CONFLATIONS_USAGE}")
+        for param in not_text:
+            if "=" in param and ":" not in param:
+                raise ValueError(f"{_shown(param)} is neither a CURIE nor an option: {_CONFLATIONS_USAGE}")
+        if chosen is None:
+            return others, self.CONFLATIONS
+        if not self.TAKES_CONFLATIONS:
+            raise ValueError(f"{self.display_name()} does not take {CONFLATIONS_KEY}=: only NodeNorm assertions do")
+        return others, chosen
+
     def prepare_params_lists(
         self, params_lists: list[ParamsList], nodenorm: NodeNormService, label: str = ""
     ) -> list[PreparedParamsList]:
@@ -154,17 +246,24 @@ class AssertionHandler:
 
         Rejected params_lists are excluded from cache warming, so (unless
         VALIDATE_CURIES is off) malformed CURIEs are never sent to NodeNorm.
+
+        Raises ValueError for a mistaken conflations= option: see split_params().
         """
         prepared = []
         for index, params in enumerate(params_lists):
-            stripped = [param.strip() for param in params]
-            prepared.append(PreparedParamsList(stripped, self._rejection(index, stripped, label)))
+            others, conflations = self.split_params(params)
+            stripped = [param.strip() for param in others]
+            prepared.append(PreparedParamsList(stripped, conflations, self._rejection(index, stripped, label)))
 
-        # Warm the cache in a single request, deduplicated; skip if empty
-        # (normalize_curies raises ValueError on an empty list).
-        curies_to_warm = list({curie for p in prepared if p.failure is None for curie in self.curie_params(p.params)})
-        if curies_to_warm:
-            nodenorm.normalize_curies(curies_to_warm, **self.NODENORM_PARAMS)
+        # Warm the cache with a single request for each set of conflations in use, deduplicated.
+        # Nothing is asked for a set with no CURIEs, which normalize_curies() would refuse.
+        curies_to_warm: dict[frozenset[str], set[str]] = {}
+        for p in prepared:
+            if p.failure is None:
+                curies_to_warm.setdefault(p.conflations, set()).update(self.curie_params(p.params))
+        for conflations, curies in curies_to_warm.items():
+            if curies:
+                ConflatedNodeNorm(nodenorm, conflations).normalize_curies(list(curies))
 
         return prepared
 
@@ -194,10 +293,9 @@ class AssertionHandler:
                 problem = "contains non-printable characters"
             else:
                 continue
-            # Truncate before repr()ing: the point of the length check is that this param may be
-            # enormous, and this message is kept in pytest's report.
-            shown = param[:100] + "..." if len(param) > 100 else param
-            return self.failed(f"Parameter {shown!r} in params_list {index} in {label} {problem}")
+            # Cut short: the point of the length check is that this param may be enormous, and this
+            # message is kept in pytest's report.
+            return self.failed(f"Parameter {_shown(param)} in params_list {index} in {label} {problem}")
         if len(params) < self.MIN_PARAMS or (self.MAX_PARAMS is not None and len(params) > self.MAX_PARAMS):
             return self.failed(
                 f"{self.display_name()} requires {self._describe_arity()} "
@@ -219,9 +317,11 @@ class AssertionHandler:
 
         A run reports such a params_list as an ordinary failure. This is for a caller that must
         tell a mistyped test from one that shows a problem, such as a tool about to file an
-        issue because its test fails. It asks no service.
+        issue because its test fails. It asks no service. Raises ValueError for a mistaken
+        conflations= option, as parsing the test does.
         """
-        failure = self._rejection(0, [param.strip() for param in params], label)
+        others, _ = self.split_params(params)
+        failure = self._rejection(0, [param.strip() for param in others], label)
         return failure.message if failure else None
 
     def test_with_nodenorm(
@@ -273,9 +373,10 @@ class AssertionHandler:
 class NodeNormTest(AssertionHandler):
     """Base class for assertions that test NodeNorm.
 
-    Subclasses implement test_params_list() instead of test_with_nodenorm(), and pass
-    NODENORM_PARAMS to every normalize_curie() and normalize_curies() call there.
+    Subclasses implement test_params_list() instead of test_with_nodenorm().
     """
+
+    TAKES_CONFLATIONS = True
 
     def test_with_nodenorm(
         self, params_lists: list[ParamsList], nodenorm: NodeNormService, label: str = ""
@@ -288,7 +389,8 @@ class NodeNormTest(AssertionHandler):
             if prepared.failure:
                 results.append(prepared.failure)
                 continue
-            results.extend(self.test_params_list(prepared.params, nodenorm, label))
+            conflated = ConflatedNodeNorm(nodenorm, prepared.conflations)
+            results.extend(self.test_params_list(prepared.params, conflated, label))
         if not results:
             yield self.failed(f"No test results returned in {label}")
             return
@@ -297,18 +399,20 @@ class NodeNormTest(AssertionHandler):
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         """Override this to implement the assertion. Called once per params_list.
 
-        *params* already satisfies everything declared on the class: its length is
+        *params* leaves out a conflations= option, which *nodenorm* applies instead.
+        It already satisfies everything declared on the class: its length is
         within MIN_PARAMS/MAX_PARAMS, it is stripped, and (unless VALIDATE_CURIES
         is off) every param that curie_params() selects is a well-formed CURIE.
         Implementations may index into it accordingly without re-checking. Every
         CURIE is also pre-warmed in *nodenorm*'s cache, so normalize_curie() calls
-        here are free as long as they pass NODENORM_PARAMS.
+        here are free.
 
         Yield one TestResult per thing checked — usually one per CURIE — rather
         than a single aggregate, so a failure report names the CURIE that failed.
 
         :param params: this params_list's parameters; see the handler's PARAMETERS.
-        :param nodenorm: the NodeNorm service to evaluate against.
+        :param nodenorm: the NodeNorm service to evaluate against, which applies this
+            params_list's conflations to every request: do not pass conflation parameters.
         :param label: human-readable identifier for the source being evaluated.
         """
         raise NotImplementedError
@@ -344,8 +448,7 @@ class NodeNormTest(AssertionHandler):
 class NameResTest(AssertionHandler):
     """Base class for assertions that test NameRes.
 
-    Subclasses implement test_params_list() instead of test_with_nameres(), and pass
-    NODENORM_PARAMS to every normalize_curie() call there.
+    Subclasses implement test_params_list() instead of test_with_nameres().
     """
 
     # NameRes loads Babel's conflated synonym files, which merge each GeneProtein and
@@ -355,8 +458,10 @@ class NameResTest(AssertionHandler):
     # CHEBI:31690 (imatinib mesylate) normalizes to itself, which /synonyms answers {} for
     # and /lookup never returns, while its names are under CHEBI:45783 (on every NameRes
     # target, Solr and Elasticsearch, in 2026-11). Set here as well as on the base class
-    # because it follows from how NameRes is built, whatever NodeNorm assertions default to.
-    NODENORM_PARAMS = {"conflate": True, "drug_chemical_conflate": True}
+    # because it follows from how NameRes is built, whatever NodeNorm assertions default to,
+    # and TAKES_CONFLATIONS stays off because any other choice would look for an identifier that
+    # NameRes never returns.
+    CONFLATIONS = frozenset({"GeneProtein", "DrugChemical"})
 
     def test_with_nameres(
         self,
@@ -374,7 +479,8 @@ class NameResTest(AssertionHandler):
             if prepared.failure:
                 results.append(prepared.failure)
                 continue
-            results.extend(self.test_params_list(prepared.params, nodenorm, nameres, pass_if_found_in_top, label))
+            conflated = ConflatedNodeNorm(nodenorm, prepared.conflations)
+            results.extend(self.test_params_list(prepared.params, conflated, nameres, pass_if_found_in_top, label))
         if not results:
             yield self.failed(f"No test results returned in {label}")
             return

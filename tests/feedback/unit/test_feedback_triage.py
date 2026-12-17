@@ -1179,6 +1179,18 @@ class TestCheck:
         ]
         assert all(message for *_rest, message in rows)
 
+    def test_a_conflations_option_is_not_counted_as_a_parameter(self):
+        # As one, it would be a malformed CURIE in the first test and the second CURIE in the other.
+        draft = (
+            "```yaml\nbabel_tests:\n  ResolvesWithType:\n    - ['biolink:Disease', 'EXAMPLE:1', conflations=none]\n"
+            "    - ['biolink:Disease', conflations=none]\n```\n"
+        )
+        rows = feedback_triage.check_tests(draft, {"ci": self.services()["ci"]})
+        assert [(test, status) for _target, test, status, _message in rows] == [
+            ("ResolvesWithType('biolink:Disease', 'EXAMPLE:1', 'conflations=none')", "pass"),
+            ("ResolvesWithType('biolink:Disease', 'conflations=none')", "rejected"),
+        ]
+
     def test_an_assertion_with_no_parameters_at_all_is_rejected(self):
         for draft in ("{{BabelTest|" + "Resolves}}", "```yaml\nbabel_tests:\n  Resolves: []\n```\n"):
             rows = feedback_triage.check_tests(draft, {"ci": (FakeNodeNorm({}), None)})
@@ -1504,7 +1516,7 @@ class TestFileIssue(TestTriageClone):
             (
                 {"table": {"EXAMPLE:1": {"type": ["biolink:Drug"]}, "EXAMPLE:2": {"type": ["biolink:Drug"]}}},
                 # Passing can be a conflation's doing, so the refusal must not just say "fixed".
-                "pass on ci.*conflation both on.*Needed",
+                "pass on ci.*conflation both on.*conflations=none",
             ),
             ({"services": {"dev": (FakeNodeNorm({}), None)}}, "were not run on ci"),
             ({"body": ISSUE_BODY.replace("'biolink:Drug', 'EXAMPLE:1', 'EXAMPLE:2'", "'biolink:Drug'")}, "rejected"),

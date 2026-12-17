@@ -161,12 +161,13 @@ fourth itself:
 3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
    there, this is normally a `fixed` reply, not a new issue: an open issue whose tests pass
    shows up as an unexpected pass. The exception is a problem with the cliques themselves.
-   BabelTests run with GeneProtein and DrugChemical conflation both on, which is what
-   Translator users generally mean by two concepts being combined, so two cliques that only a
-   conflation joins pass a `ResolvesWith`. If the problem is still there with one of them off,
-   it is not fixed, and no BabelTest can show it yet (#169): use the `Needed` placeholder and
-   say which conflation must be off to see it. When the expected value is a decision
-   nobody has made (which Biolink type should this be?), use `Needed` too, and say
+   BabelTests run with GeneProtein and DrugChemical conflation both on unless they say
+   otherwise, which is what Translator users generally mean by two concepts being combined, so
+   two cliques that only a conflation joins pass a `ResolvesWith`. To ask about the cliques, add
+   `conflations=none` to the test, or name the one conflation to leave on
+   ([Choosing Conflations](../src/babel_validation/assertions/README.md#choosing-conflations)).
+   If it then fails, the problem is not fixed. When the expected value is a decision
+   nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
    what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
    `CHEBI 15365`, a `ResolvesWithType` whose type is not first or lacks `biolink:`) would fail
    whatever is true, so it is `rejected` and the draft refused. Tests go in the issue body: the

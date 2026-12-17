@@ -6,7 +6,7 @@ These run against the real CachedNodeNorm so that the bulk-normalization contrac
 
 import pytest
 
-from babel_validation.assertions import ASSERTION_HANDLERS, NodeNormTest, _register
+from babel_validation.assertions import ASSERTION_HANDLERS, NodeNormTest, _register, split_conflations
 from babel_validation.assertions.gen_docs import generate_readme
 from babel_validation.assertions.nodenorm import (
     DoesNotResolveHandler,
@@ -109,8 +109,16 @@ def test_resolves_with_blames_the_odd_curie_out(nodenorm):
 @pytest.mark.unit
 def test_does_not_resolve_accepts_a_malformed_identifier(nodenorm):
     """A junk identifier is exactly what DoesNotResolve exists to assert about."""
-    results = list(DoesNotResolveHandler().test_with_nodenorm([["not a curie"]], nodenorm, "test"))
+    results = list(DoesNotResolveHandler().test_with_nodenorm([["NOT A PREFIX: 1"]], nodenorm, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+
+
+@pytest.mark.unit
+def test_does_not_resolve_fails_an_identifier_without_a_colon(nodenorm):
+    """It could never resolve, so it would pass whatever NodeNorm holds."""
+    results = list(DoesNotResolveHandler().test_with_nodenorm([["FAKENS:1", "15365"]], nodenorm, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "'15365'" in results[0].message and nodenorm.post_calls == []
 
 
 @pytest.mark.unit
@@ -260,12 +268,23 @@ def test_resolves_with_type_survives_node_without_type(nodenorm):
 def test_nodenorm_assertions_state_both_conflations(nodenorm, name):
     """Every NodeNorm request names both conflations, so no server's default decides the result.
 
-    Exactly one request: a lookup that left the parameters out would miss the warmed cache and
-    make a second.
+    Exactly one request: a lookup with other parameters than the warmed cache's would make a second.
     """
     params = {"haslabel": ["A:1", "alpha"], "resolveswithtype": ["biolink:SmallMolecule", "A:1", "C:1"]}
     list(ASSERTION_HANDLERS[name].test_with_nodenorm([params.get(name, ["A:1", "C:1"])], nodenorm, "test"))
     assert nodenorm.post_params == [{"conflate": True, "drug_chemical_conflate": True}]
+
+
+@pytest.mark.unit
+def test_a_message_says_which_conflations_were_asked_for(nodenorm):
+    [result] = ResolvesHandler().test_with_nodenorm([["D:1"]], nodenorm, "test")
+    assert "[conflations=GeneProtein+DrugChemical]" in result.message
+
+
+@pytest.mark.unit
+def test_an_unknown_conflation_is_refused_rather_than_left_off(nodenorm):
+    with pytest.raises(ValueError, match="Unknown conflations"):
+        nodenorm_service.ConflatedNodeNorm(nodenorm, {"drug_chemical"})
 
 
 @pytest.mark.unit
@@ -277,6 +296,141 @@ def test_resolves_with_sees_a_drugchemical_group_as_one(nodenorm):
     ):
         results = list(handler.test_with_nodenorm([["A:1", "F:1"]], nodenorm, "test"))
         assert {status for status, _ in _messages(results)} == {expected}, _messages(results)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "option, conflate, drug_chemical_conflate",
+    [
+        ("conflations=none", False, False),
+        ("conflations=GeneProtein", True, False),
+        ("conflations=DrugChemical", False, True),
+        ("conflations=GeneProtein+DrugChemical", True, True),
+        (" Conflations = drugchemical + GENEPROTEIN ", True, True),
+    ],
+)
+@pytest.mark.parametrize("name", [name for name, h in ASSERTION_HANDLERS.items() if isinstance(h, NodeNormTest)])
+def test_a_params_list_chooses_its_conflations(nodenorm, name, option, conflate, drug_chemical_conflate):
+    """In any position, and without counting as one of the assertion's params."""
+    params = {"haslabel": ["A:1", "alpha"], "resolveswithtype": ["biolink:SmallMolecule", "A:1", "C:1"]}
+    params = params.get(name, ["A:1", "C:1"])
+    for with_option in ([*params, option], [option, *params]):
+        nodenorm.post_params.clear()
+        nodenorm.cache.clear()
+        results = list(ASSERTION_HANDLERS[name].test_with_nodenorm([with_option], nodenorm, "test"))
+        assert nodenorm.post_params == [{"conflate": conflate, "drug_chemical_conflate": drug_chemical_conflate}], (
+            _messages(results)
+        )
+
+
+@pytest.mark.unit
+def test_params_lists_with_different_conflations_get_their_own_answers(nodenorm):
+    """F:1 joins A:1 only through DrugChemical conflation, so an answer shared through the cache
+    would change a result. One request per choice, however many params_lists make it."""
+    pair = ["A:1", "F:1"]
+    none, drug_chemical = [*pair, "conflations=none"], [*pair, "conflations=DrugChemical"]
+    results = list(DoesNotResolveWithHandler().test_with_nodenorm([pair, none, drug_chemical, none], nodenorm, "test"))
+    passed, failed = TestStatus.Passed, TestStatus.Failed
+    assert [status for status, _ in _messages(results)] == [failed, passed, failed, passed], _messages(results)
+    assert len(nodenorm.post_calls) == 3
+    assert "[conflations=none]" in results[1].message
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "params, message",
+    [
+        (["A:1", "conflations="], "Unknown conflations"),
+        (["A:1", "conflations=drug_chemical"], "Unknown conflations"),
+        (["A:1", "conflations=none+GeneProtein"], "Unknown conflations"),
+        (["A:1", "conflations=GeneProtein,DrugChemical"], r"Unknown conflations .* joined with '\+'"),
+        (["A:1", "conflations=GeneProtein", "DrugChemical"], "'DrugChemical' is on its own"),
+        (["A:1", "conflations=none", "conflations=none"], "given twice"),
+        (["conflations=none"], "nothing else"),
+    ],
+)
+def test_a_mistaken_conflations_option_is_an_error(params, message):
+    with pytest.raises(ValueError, match=message):
+        split_conflations(params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("resolves", ["A:1", "conflation=none"]),
+        ("resolves", ["A:1", "drug_chemical_conflate=false"]),
+        # These two pass for CURIEs, so they would otherwise be looked up.
+        ("resolves", ["A:1", "conflations:none"]),
+        ("resolves", ["A:1", "conflations:x=none"]),
+        ("haslabel", ["A:1", "conflation=none"]),
+        ("shouldnothavesynonym", ["A:1", "x", "conflation=none"]),
+        ("searchbyname", ["water", "conflations:none"]),
+        # A Biolink type is not a CURIE to look up, but it is not free text either.
+        ("resolveswithtype", ["conflations:none", "biolink:Gene", "A:1"]),
+        # One param too many, so the option may be the one standing where the free text belongs.
+        ("haslabel", ["A:1", "alpha", "conflations:none"]),
+        ("haslabel", ["A:1", "conflations:none", "alpha"]),
+        ("searchbyname", ["conflations:none", "water", "A:1"]),
+    ],
+)
+def test_an_option_named_almost_like_conflations_is_an_error(name, params):
+    with pytest.raises(ValueError, match="Unknown option"):
+        ASSERTION_HANDLERS[name].split_params(params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("resolves", ["A:1", "conlfations=none"]),
+        ("doesnotresolve", ["A:1", "conlfations=none"]),
+        ("resolveswithtype", ["biolink:Gene", "A:1", "gene_protein=false"]),
+        ("haslabel", ["A:1", "alpha", "conlfations=none"]),
+        ("searchbyname", ["water", "A:1", "conlfations=none"]),
+    ],
+)
+def test_a_misspelled_option_is_an_error_where_a_curie_belongs(name, params):
+    with pytest.raises(ValueError, match="neither a CURIE nor an option"):
+        ASSERTION_HANDLERS[name].split_params(params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "note", ["which label, x=y?", "conflation: which should be on?", "conflation=none or both?", "Conflations: none"]
+)
+def test_needed_may_say_anything(note):
+    """split_conflations() too, which another repository's executor calls on what was parsed."""
+    assert ASSERTION_HANDLERS["needed"].split_params([note])[0] == [note]
+    assert split_conflations([note]) == ([note], None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("option", ["conflations=none", "Conflations = GeneProtein", "conflations=which?"])
+def test_needed_refuses_the_option_itself(option):
+    for params in ([option], ["a note", option]):
+        with pytest.raises(ValueError, match="Needed does not take"):
+            ASSERTION_HANDLERS["needed"].split_params(params)
+
+
+@pytest.mark.unit
+def test_a_mistaken_conflations_option_is_quoted_escaped_and_cut_short():
+    with pytest.raises(ValueError) as excinfo:
+        split_conflations(["A:1", "conflations=\x1b[2J" + "x" * 5000])
+    assert "\x1b" not in str(excinfo.value) and "\\x1b" in str(excinfo.value)
+    assert len(str(excinfo.value)) < 500
+
+
+@pytest.mark.unit
+def test_free_text_is_not_an_option(nodenorm):
+    """A label or a search can be any text, such as a SMILES string or a "topic: subtopic" title."""
+    for text in ("CC(=O)O", "a theory of conflation: x = y", "conflations", "conflation: x", "Conflation:foo"):
+        assert split_conflations(["A:1", text]) == (["A:1", text], None)
+        assert ASSERTION_HANDLERS["haslabel"].split_params(["A:1", text])[0] == ["A:1", text]
+        assert ASSERTION_HANDLERS["searchbyname"].split_params([text, "A:1"])[0] == [text, "A:1"]
+        assert ASSERTION_HANDLERS["shouldnothavesynonym"].split_params(["A:1", text])[0] == ["A:1", text]
+    [result] = ASSERTION_HANDLERS["haslabel"].test_with_nodenorm([["A:1", "CC(=O)O"]], nodenorm, "test")
+    assert "expected 'CC(=O)O'" in result.message
 
 
 class TempGroupingHandler(NodeNormTest):
