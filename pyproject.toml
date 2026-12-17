@@ -24,7 +24,6 @@ dependencies = [
 # used only by the suite under tests/.
 [dependency-groups]
 dev = [
-    "black>=25.9.0",
     "deepdiff>=8.6.1",
     "openapi-spec-validator>=0.7.2",
     "pytest-subtests",
@@ -47,6 +46,8 @@ build-backend = "hatchling.build"
 # The usual src layout: the wheel installs one top-level package, `babel_validation`. It used to
 # package all of `src/`, which installed a top-level package named `src` that collides with any
 # other project's own `src` package (Babel has one).
+# src/feedback_triage is left out on purpose: it is experimental, works only with a private
+# repository, and is run from a checkout, where an editable install finds it under src/.
 packages = ["src/babel_validation"]
 
 [tool.pytest.ini_options]
@@ -59,23 +60,53 @@ testpaths = ["tests"]
 # until `uv sync` was re-run. This also lets a bare `pytest` run with no install at all.
 pythonpath = ["src"]
 timeout = 300
+# Run one xdist worker per core by default, at most 8 (pytest_xdist_auto_num_workers in
+# tests/conftest.py). A later -n on the command line wins: `-n 16` for more, `-n 0` for one
+# process. --pdb works as it is, since xdist turns itself off for it under `auto` (but not under
+# a fixed `-n N`). This makes pytest-xdist, in the dev dependency group, required:
+# `-p no:xdist` or a `uv sync --no-dev` environment fails with "unrecognized arguments: -n".
+addopts = "-n auto"
+# Canonical marker definitions. Every test that talks to a live service or downloads the
+# Google Sheet is unmarked, so `pytest -m unit` is the offline subset CI can run on every PR.
 markers = [
-    "unit: unit tests that do not require network access",
+    "unit: fast offline tests with no external dependencies",
+    # Set by GoogleSheetTestCases.test_rows(), never by hand: tests/conftest.py fails a test carrying it.
+    "expectation_problem(message): this test's entry in tests/expectations.yaml cannot be applied",
+    # Set by GoogleSheetTestCases.test_rows(); tests/conftest.py records it as a user property.
+    "row_expectation(expect): the tests/expectations.yaml entry, pass or fail, applied to this sheet row",
 ]
 
-# ruff is used only as a check that no `src.babel_validation` import comes back; black still
-# formats the code. Under pytest, `src.babel_validation` still resolves (tests/__init__.py puts
-# the repository root on sys.path, where src/ counts as a namespace package), so a test using it
-# passes. But it loads a second copy of every module, with its own from_url() singletons and
-# caches, and the same import fails with "No module named 'src'" anywhere outside pytest. Banning
-# `src` catches every form: `from src.babel_validation.x import y`, `import src.babel_validation.x`
-# and `from src import ...`.
+# Linting and formatting, with NCATSTranslator/Babel's settings so the two repositories format
+# alike, plus TID251 (below), which is ours alone. CI runs `ruff check` and `ruff format --check`.
 [tool.ruff]
+line-length = 120
 # log-analysis/ holds exploratory notebooks, not maintained code: one cell does not even parse.
+# Linting them would gate CI on scratch work nobody imports.
 extend-exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
-select = ["TID251"]
+select = [
+    "E",       # pycodestyle errors
+    "F",       # pyflakes
+    "I",       # isort (import sorting)
+    "UP",      # pyupgrade
+    "TID251",  # banned imports: see banned-api below. Ours alone, not part of the Babel settings.
+]
 
+ignore = [
+    "E501",  # let ruff format handle wrapping
+]
+
+fixable = ["ALL"]
+unfixable = []
+
+# Under pytest, `src.babel_validation` still resolves (tests/__init__.py puts the repository root
+# on sys.path, where src/ counts as a namespace package), so a test using it passes. But it loads a
+# second copy of every module, with its own from_url() singletons and caches, and the same import
+# fails with "No module named 'src'" anywhere outside pytest. Banning `src` catches every import
+# statement: `from src.babel_validation.x import y`, `import src.babel_validation.x` and
+# `from src import ...`. It cannot see the dotted path written as a string
+# (`monkeypatch.setattr("src.babel_validation...")`, `mock.patch(...)`,
+# `importlib.import_module(...)`); tests/unit/test_no_src_prefix.py catches those.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "src" = { msg = "Import babel_validation, not src.babel_validation (see AGENTS.md, 'Library')" }

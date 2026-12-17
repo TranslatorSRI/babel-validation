@@ -42,9 +42,13 @@ rather than adding a `CLAUDE.md`.
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from repo root:
 
 ```bash
-# With -n (xdist), always pass the tests path explicitly (`pytest tests -n 8 ...`):
-# without it, workers do not load tests/conftest.py early enough to know the
-# custom options, and every worker dies at argparse — or collects nothing.
+# Every command runs one worker per core, at most 8 (`addopts = "-n auto"` in pyproject.toml,
+# capped in tests/conftest.py); add `-n 0` for one process or `-n 16` for a fixed count. --pdb
+# needs nothing extra under the default, but fails with a fixed `-n N`. pytest-xdist is required:
+# `-p no:xdist` fails on the `-n auto` default, so use `-n 0`. If the xdist workers die at argparse on
+# one of this suite's options, or collect nothing, pass the tests path explicitly
+# (`pytest tests ...`) so they load tests/conftest.py; dashboard.yaml always does.
+pytest -m unit                         # Offline unit tests only — no network, no live services (what CI runs)
 pytest --target dev                    # Run all tests against dev environment (default if no --target)
 pytest --target prod                   # Run against production
 pytest --target dev --target prod      # Run against multiple targets
@@ -57,21 +61,21 @@ pytest tests/nodenorm/test_nodenorm_from_gsheet.py  # Run a specific test file
 pytest "tests/nodenorm/test_nodenorm_from_gsheet.py::test_normalization[test_nodenorm_from_gsheet.test_row:row=42-dev]"
 ```
 
+`-m unit` and `--category "Unit Tests"` are unrelated despite the names. `-m unit` selects the
+offline tests marked `unit`; `--category "Unit Tests"` selects Google Sheet rows whose Category
+column says "Unit Tests", and those still call a live NodeNorm or NameRes.
+
 ### Code Formatting
 
 ```bash
-black tests/    # Format Python test code
-ruff check .    # Only checks that nothing imports src.babel_validation (see "Library" below)
+ruff check .            # Lint (pycodestyle, pyflakes, import order, pyupgrade, banned imports)
+ruff check --fix .      # ...and fix what it can
+ruff format .           # Format
 ```
 
-Note that the repository is *not* currently black-clean — `black --check tests/ src/` reports
-~30 files it would reformat. Running `black` across the tree would bury a real change in
-unrelated churn, so format only the files you touch, or match the surrounding style.
-"Files you touch" means files that are already black-clean:
-`src/babel_validation/services/service_checks.py`, `src/babel_validation/core/babel_release.py`,
-`tests/unit/test_service_checks.py` and `tests/nodenorm/test_nodenorm_api.py` use single quotes,
-and running `black` on them after a ten-line edit rewrote every string in the file. Check
-`black --check <file>` on the committed version first; if it is not clean, edit by hand.
+CI fails a pull request on either `ruff check .` or `ruff format --check .`, and the whole tree
+is clean, so formatting a file touches only the lines you changed. The settings in
+`pyproject.toml` follow NCATSTranslator/Babel's, so the two repositories format alike.
 
 ### Dashboard Website (website/)
 
@@ -91,6 +95,21 @@ Beware: the root `.gitignore`'s Python-template `lib/` pattern matches *any* dir
 `lib`, anywhere in the tree, including `website/src/lib/` — a file there builds locally but
 never reaches CI. Check `git status` shows new files as tracked.
 
+### Open pull requests
+
+A dozen or more PRs are usually open, many stacked on one another, so before changing a file
+look for open PRs that touch it:
+
+```bash
+gh pr list --state open --limit 100 --json number,title,files \
+  --jq '.[] | select([.files[].path] | index("<path>")) | "#\(.number) \(.title)"'
+```
+
+A change that reshapes what another PR also edits (a field's type, a file both create) needs a
+note on both PRs saying how to reconcile them, whichever merges second. #194 changed
+`TestRow.BiolinkClasses` from a set to a list without this check, and found only afterwards
+that #175 and #176 both build on it as a set.
+
 ## Architecture
 
 ### Library (`src/babel_validation/`)
@@ -101,23 +120,60 @@ because `tests/__init__.py` makes pytest put the repository root on `sys.path` a
 counts as a namespace package, so a test using it passes. But it loads a second copy of each
 module, so `from_url()` hands out a different instance with its own cache, and the same import
 fails with "No module named 'src'" from anywhere else, including `python -m` from outside the
-repository. `ruff check` rejects it (TID251, configured in `pyproject.toml`), and CI runs that on
-every pull request; a branch cut before the rename needs
-`git grep -l 'src\.babel_validation' | xargs sed -i '' 's/src\.babel_validation/babel_validation/g'`.
+repository. `ruff check` rejects it in an import statement (TID251, configured in
+`pyproject.toml`), and CI runs that on every pull request. Ruff cannot see it written as a
+string, as in `monkeypatch.setattr("src.babel_validation...")` or `mock.patch(...)`, which is
+worse: the patch lands on the second copy, so the code under test never sees it. The unit test
+`tests/unit/test_no_src_prefix.py` fails on any `.py` file under `src/` or `tests/` that mentions
+it. To fix a branch cut before the rename, run
+`git grep -l 'src\.babel_validation' -- '*.py' | xargs perl -pi -e 's/src\.babel_validation/babel_validation/g'`
+(Perl because `sed -i` takes different arguments on macOS and Linux), then fix by hand anything
+`git grep 'src\.babel_validation'` still finds outside the documentation of this rule, such as a
+`python -m src.babel_validation...` in a workflow, which ruff does not check. Limit the rewrite to
+`*.py`: this file, `pyproject.toml` and `tests.yaml` mention `src.babel_validation` on purpose.
 
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
-- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()` and `require_babel_release()` for gating a test on a release, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
+- `core/expectations.py` — loads and checks `tests/expectations.yaml` (`load_expectations()`, `Expectations.for_sheet_row()`, `for_issue()`); it only reads the file, and the expectation is applied where it is set: `GoogleSheetTestCases.test_rows()` for rows, `tests/github_issues/test_github_issues.py` for issues
+- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `offered_babel_releases()` and `babel_release_params()` for asking NodeNorm ES for a particular release it holds, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
+- `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
+- `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
+- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/release_triage.py` — sorts one target's `--report-jsonl` outcomes by what to do about them after a Babel release (rows and issues needing an entry in `tests/expectations.yaml`, entries to delete, tests to read) and proposes the entries with `reason: TODO`; `--baseline` lists what changed between two runs. It takes `parse_nodeid`, `classify_record`, `annotate_result`, `is_blocklist` and `sanitize` from `generate_report.py`, so it counts outcomes as the dashboard does, escapes everything it prints and never describes a blocklist test. It reads each test's outcome against the entry its run applied (the `row_expectation` and `issue_expectation` properties), not against the file as it is now, so a test that an entry can apply to must record that property. On a target other than `ci` it only lists where that target differs, since the file is kept for `ci`
 - `tools/csv_to_babeltests.py` — the `csv-to-babeltests` CLI: turns a CSV (or a Google Sheet's CSV export, with `--from-google-sheet`) of CURIEs and expected labels, types or equivalent CURIEs into a `babel_tests:` block for an issue, optionally checking each row against a `targets.ini` NodeNorm. A sheet's export URL contains its ID, so a failed download reports only the status line, as `fetch_sheet_csv()` does
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
 as `generate_report.py`, or the library itself — look in `services/service_checks.py`:
 `get_status()`, `get_openapi()`, `get_normalized_node()` and `assert_x_translator()` already
 check the response's shape and escape what the service returned, and the `/status` and OpenAPI
-fetches are cached per target.
+fetches are cached per target. Both serve either service: `get_status(target_info)` fetches
+NodeNorm's `/status` and `get_status(target_info, "NameResURL")` NameRes's.
+
+**Every GitHub issue search must name `is:issue` or `is:pull-request`.** For some tokens
+(seen on 2026-12-01 with one limited to public repositories) GitHub accepts no other kind:
+REST answers 422, and GraphQL answers with no results and no error, so the search looks like
+it found nothing. The token from `gh auth token` did not need it, so a search tested only
+with that passes. Build the query with `search_query()` in
+`sources/github/github_issues_test_cases.py`, which refuses any other kind; the harness and
+`assertion_authors.py` both do. For the same reason, read the token with `github_token()` from
+that file, never with a fallback to `gh auth token`: everything should run with the token CI
+runs with. The one exception is `src/feedback_triage/`, which reads a private
+tracker through the `gh` command: the CI token cannot read it, and the tool never runs in CI.
+
+### Feedback triage (`src/feedback_triage/`)
+
+An experimental tool, kept apart from the library because it is of little use without a private triage
+repository that most people who clone this one cannot see. It is the deterministic part of triaging
+reports from an upstream tracker (Translator's private feedback repository) into Babel issues, as
+`docs/feedback-triage.md` describes. Run it from a checkout with `uv run python -m feedback_triage`:
+the wheel leaves it out, so it is not installed with `babel_validation`. It may import
+`babel_validation`, but **nothing in `babel_validation` may import it**, or the installed library
+would fail on that import. Its tests are in `tests/feedback/unit/`.
+
+`survey` computes each report's state from its comments and the component issues it links and moves an answered entry to `queue/waiting/`, where a short acknowledgement does not bring it back while it waits for a fix, `next`/`claim`/`release` hand out reports to sessions working in parallel (a claim is an exclusive file create, and every Git operation in the private triage clone runs here under one lock), `file-issue` files a component issue only after checking the draft (nothing of the report's own text, tests that fail on `ci`, no other entry or open issue about the same CURIEs) and adds the notice that nobody reviewed it, `wait` marks an answered report's comments read (the maintainer's call), `sync` checks every queue entry and pushes, `check` runs a draft's BabelTests on several targets and `link` builds a Babel Explorer link. `classify()`, `load_entry()`, `entry_status()` and the renderers are pure, so its tests need no network. The tracker and the queue are private, so the module names neither: `config.yaml` in the triage repository does
 
 ### Test Framework (`tests/`)
 
@@ -129,13 +185,42 @@ The core of this project. Tests validate NodeNorm and NameRes services across mu
 Google Sheet. Its ID comes from the `BABEL_VALIDATION_SHEET_ID` environment variable (`.env`
 locally, a repository secret in Actions) and is deliberately not checked in.
 `src/babel_validation/sources/google_sheets/google_sheet_test_cases.py` fetches and parses
-the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`.
+the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`. A row's NodeNorm request always names both conflations (`TestRow.nodenorm_conflation_params()`): `true` for each one its Conflations cell lists and `false` for the rest, because NodeNorm Redis's GET and NodeNorm ES default `drug_chemical_conflate` differently (NCATSTranslator/NodeNormalization#398), and a row that left it out was a different question on each. A BabelTest assertion names both too, as `true` (`AssertionHandler.CONFLATIONS`) unless its params list has a `conflations=` option: `split_conflations()` reads it, and the handler is given a `ConflatedNodeNorm` that applies it, so a handler never passes conflation parameters itself. A failing row's report gets a "Google Sheet row" section with its category, source and query (`pytest_runtest_makereport` in `conftest.py`, from the properties the test records; like any report section, it is printed only under the default `--show-capture=all`); the ID deliberately stays the row number, since the dashboard's history is keyed on it. Most rows cite their Source URL under the old `TranslatorSRI/{Babel,NodeNormalization,NameResolution}` names, which aren't in the `Repositories` allowlist, so `TestRow.from_data_row` rewrites them to `NCATSTranslator` (`current_source_url()` in `core/testrow.py`); GitHub redirects the result, including to issues since transferred to Babel.
+
+**Expectations overlay:** `tests/expectations.yaml` records where a test case is expected to do
+something other than what its own source says: a sheet row whose cell says "expected to pass"
+but which fails on `ci`, an open issue whose BabelTests all pass but which is held open, a
+closed issue whose fix is not in the Babel release `ci` serves. Each entry has `expect: pass`
+or `expect: fail`, a `reason` and the Babel release it was recorded `since`, and applies on
+every target; `ci` is the reference, so the file is kept such that a run against `ci` is clear
+and other targets show where they differ. **After a new Babel release, follow
+`docs/release-triage.md`** rather than editing the sheet or the issues; `docs/test-data/README.md`
+says why expectations live here. Three rules keep the file from hiding anything:
+
+- **An entry that cannot be applied fails its test; it is never skipped.** A sheet entry carries
+  the row's Query ID, Query Label or Preferred ID, because rows are numbered by position; an
+  entry that does not match its row, or that says what the sheet or the issue's state already
+  says, fails that test with a message naming the entry. For a sheet row this is the
+  `expectation_problem` marker plus an autouse fixture in `tests/conftest.py`, and the row gets
+  no xfail mark alongside it: a strict xfail would absorb the fixture's failure. The one
+  exception is a row that `--category` or `--category-exclude` filters out, which its test
+  skips as it skips any other; an unfiltered run, such as the dashboard's, still fails it.
+- **An entry that names nothing fails a live test**:
+  `test_sheet_expectations_name_rows_with_tests` in `tests/test_environment/test_env.py` and
+  `test_issue_expectations_name_collected_issues` in `tests/github_issues/test_github_issues.py`.
+- **Never close an issue because its BabelTests pass**, and never add an entry without a
+  researched reason (the loader rejects `reason: TODO`). An `expect: pass` entry on an open
+  issue is the record that it is waiting to be verified and closed, which is separate work.
 
 **Category filtering:** Google Sheet rows have a Category column. The `test_category` fixture (from conftest.py) returns a callable that tests use to `pytest.skip()` rows not matching `--category`/`--category-exclude` filters.
+
+**End-of-run summary:** after pytest's own list of failed tests and just above its final counts line, `pytest_terminal_summary` in `conftest.py` (a `tryfirst` wrapper, so it prints last: a plain hook would land above that list) prints the targets and category filters, a one-line result per service (NodeNorm, NameRes, Other), and a table with a row per target under each service, then under "Other" one per remaining directory of `tests/` with the files it holds. Skipped and xfailed tests (category-filtered rows, known failures) are left out of the rate, which `pass_rate()` keeps to 1–99% unless everything or nothing passed, so 100% means nothing failed; a strict XPASS counts as a failure. It then lists every test that failed, errored or xpassed anywhere, and (with several `--target`s) every test whose outcome differs between targets, grouped by pattern ("failed on dev; passed on prod"), failures first, with each test's full node ID from the target where it went wrong (so it can be found in the log or rerun) and, when there is one, an allowlisted link to the GitHub issue or sheet Source URL behind it. Links come from the dashboard's `annotate_result` in `generate_report.py`, so the two agree: a GitHub issue test links to its issue and a Google Sheet row (`*_from_gsheet.py`, `:row=N`) to its recorded `source_url`, each only if it points into a `Repositories` repo, because this output lands in public Actions logs. `--summary-max-listed` sets how many tests it lists (0 for counts only, -1 for all). `build_summary` in `tests/_pytest_helpers.py` does the counting, reusing `classify_record`/`parse_nodeid` from `generate_report.py` so outcomes are counted the way the dashboard counts them; `render_summary` returns lines of `(text, markup)` segments, which conftest writes through `terminalreporter.write()` so pytest drops the colour for `--color=no`, `NO_COLOR` and piped output. Unit tests compare `plain_text()` of the rendering.
 
 **Test modules:**
 - `tests/nodenorm/` — NodeNorm tests (normalization accuracy, preferred IDs/labels, Biolink types, conflation, descriptions, OpenAPI spec, setid endpoint)
 - `tests/nameres/` — NameRes tests (label lookup, autocomplete, Biolink type filtering, blocklist, taxon_specific flag)
+- `tests/unit/` (and `tests/github_issues/unit/`) — Offline tests for the library in `src/babel_validation/`: service caching, Google Sheet parsing and downloading, the report generator, the issue parser. Marked `unit`. CI runs `pytest -m unit` on every PR, so it is the marker that makes a test offline, not the directory: `tests/test_cache_dir.py`, `tests/test_environment/test_assertions_docs.py` and the `unit`-marked tests in `tests/test_environment/test_assertions.py` run there too, while the rest of `tests/test_environment/` is live
+- `tests/feedback/unit/` — Offline tests for the feedback-triage tool, marked `unit` and kept apart from the library's as its code is
 - `tests/nodenorm/by_issue/` — Per-issue regression tests for NodeNorm, one or more GitHub issues each; `by_issue/biothings/` holds those for NodeNorm ES bugs filed in `biothings/NodeNormalizationAPI` and `biothings/pending.api`
 
 ### Dashboard Website
@@ -172,6 +257,12 @@ hostile, not merely as data that might be malformed:
   can write one, and we parse it into live NodeNorm/NameRes calls.
 - **The Google Sheet** (`src/babel_validation/sources/google_sheets/`) — anyone with edit access.
 - **Anything off the network**, including a service's response.
+- **Reports in an upstream tracker** (`src/feedback_triage/`) — anyone who can file one, and
+  the tracker is private while this repository and Babel's are public. So besides being
+  hostile text, a report is confidential: only a link to it and a restatement of the problem
+  from what NodeNorm and NameRes return may go into an issue, a commit, a pull request or a
+  file here. The queue that quotes reports lives in a private repository cloned under `data/`
+  (`docs/feedback-triage.md`).
 
 `tests/targets.ini` is the exception: its URLs and its `Repositories` list are checked-in config,
 so they are trusted, and guards belong on what the issue supplies rather than on them.
@@ -206,7 +297,9 @@ allowlist *before* the call, or the value reaches the GitHub API as a URL path.
 
 **Fail loudly; skipping looks like passing.** Reject a bad issue rather than silently running a
 truncated part of it. The same goes for missing credentials: the GitHub issue tests *skip* without
-a token, so a green run may have tested nothing.
+a token, so a green run may have tested nothing. A search that finds no issue at all, though,
+fails the run (`github-search-found-nothing` in `tests/github_issues/conftest.py`), because GitHub
+answers some searches it does not accept with an empty result rather than an error.
 
 **The dashboard publishes untrusted text on a public website.**
 `src/babel_validation/tools/generate_report.py` is the choke point between the raw pytest
@@ -215,7 +308,7 @@ responses through a key whitelist, only emits issue ids and source URLs that mat
 `targets.ini` `Repositories` allowlist, and withholds blocklist test details entirely (that
 sheet may not be public — do not add `ids=` to the blocklist parametrize or link to it).
 Anything that aggregates over `results`, in Python or in the website, must exclude blocklist
-rows the same way. The Vue components that render the report have rules of their own, in
+rows the same way (in Python, with `is_blocklist()`). The Vue components that render the report have rules of their own, in
 `website/AGENTS.md`.
 
 **Never leak the Google Sheet ID or the GitHub token.** The report, the website, and any
@@ -230,6 +323,13 @@ and repository secrets in Actions), resolved through
 labels, category, source — often a GitHub issue link) is fine to publish once it passes the
 generator's validation. The sheet is expected to be fully replaced by the GitHub issue
 system over the next few months, at which point it can be removed from this repo entirely.
+
+The exception is a row's **Source URL**, a free-text cell that could link to another sheet.
+A test's own output reaches public Actions logs and the `raw-jsonl` artifact without going
+through the generator, so a test uses it only after `validate_source_url()` with the
+`repositories_allowlist` fixture, and `TestRow`'s repr and str show it only if it links into
+one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
+traceback prints `test_row = TestRow(...)` for every failure (#197).
 
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,
@@ -264,8 +364,8 @@ the two halves of the codebase disagreed about where the cache was.
 
 ## Key Dependencies
 
-- Python >=3.11, pytest, requests, pygithub, pyyaml (runtime); deepdiff, openapi-spec-validator, the pytest plugins, black, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
-- `uv` for Python dependency management (no requirements.txt — uses pyproject.toml)
+- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
+- `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
 
@@ -284,11 +384,14 @@ issue, so they stay here:
   `'1e-06'` and the validator reports `'1e-06' is not of type 'number'` against JSON that is
   perfectly valid. The spurious error is also first, so it masks the real one further down the
   document.
-- **`pytest tests/github_issues` is expected to be red, and that is the tool working.** An open
-  issue whose assertions all pass is a strict XPASS, meaning it looks closeable; a closed issue
-  with failing assertions means it looks like it should be reopened. Those results are findings
-  about Babel, not defects in this repo — do not "fix" them by editing the assertions. Only a
-  hard ERROR (an unknown assertion name, a rejected issue body) is a problem here.
+- **A red `pytest tests/github_issues` is a finding about Babel, not a defect in this repo.**
+  An open issue whose assertions all pass is a strict XPASS, meaning it looks closeable; a
+  closed issue with failing assertions means its fix is not deployed or the bug is back. Do
+  not "fix" either by editing the assertions, and do not close the issue: record it in
+  `tests/expectations.yaml` with a reason (`docs/release-triage.md`), which is how a run
+  against `ci` is kept clear. On other targets such results are expected, since entries are
+  written for `ci`. Only a hard ERROR (an unknown assertion name, a rejected issue body, an
+  entry that repeats the issue's state) is a problem here.
 - When checking that a new test really fails without its fix, **clear `__pycache__` between runs**.
   A same-length edit (`%r` for `%s`, say) leaves the source's size unchanged, and if the mtime lands
   in the same granularity the `.pyc` is not invalidated — so the mutation appears to pass a test
@@ -307,7 +410,7 @@ issue, so they stay here:
   present in `os.environ`, so this defeats the token in the developer's `.env` file
 - **Anything fetched at collection time must go through a shared cache.**
   `pytest_generate_tests` runs in *every* xdist worker, so an uncached download is one request
-  per worker (8 in `dashboard.yaml`, 14 on a laptop with `-n auto`), fired simultaneously at an
+  per worker (8 in `dashboard.yaml` and by default, more with an explicit `-n`), fired simultaneously at an
   unauthenticated endpoint. If one of them fails or comes back different, that worker collects a
   different set of tests and xdist aborts the whole run before executing anything:
   `ERROR gw2 - Different tests were collected between gw0 and gw2`. Use
@@ -315,3 +418,10 @@ issue, so they stay here:
   `FileLock`, rather than calling `requests.get` from a generate-tests hook. The same failure
   mode reappears if a cache's TTL can expire *during* a run, which is why
   `pytest_configure` deletes `gsheet_*.csv` before collection starts.
+- **To tell what a branch changes from what the services did, run it and `main` back to back**
+  against the same target, each with `--report-jsonl`, and compare per-test outcomes: the
+  live services change between runs, so a result from an earlier day is not a baseline. Run
+  `main` from a worktree (`git worktree add <dir> origin/main`) with
+  `uv run --env-file <this checkout>/.env pytest tests ...`, because a worktree outside the
+  checkout has no `.env` of its own, and `--env-file` loads it without printing it. Give both
+  runs the same `PYTHONHASHSEED`: a test that iterates a set can change outcome with it (#193).

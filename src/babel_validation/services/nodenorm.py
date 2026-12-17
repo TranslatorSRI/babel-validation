@@ -3,7 +3,7 @@ Cached client for the NodeNorm ``get_normalized_nodes`` API.
 
 Caching model
 -------------
-Each response is stored under the key ``(curie, frozenset(params.items()))``.
+Each response is stored under the key ``(curie, params_key(params))``.
 Entries are never evicted automatically; call ``invalidate_curie()`` to force
 a fresh lookup for a specific identifier.
 
@@ -18,11 +18,18 @@ immediately from cache — no additional HTTP traffic.
 
 import logging
 import time
+from collections.abc import Collection
 from typing import Protocol
 
 import requests
 
+from babel_validation.services import params_key
+
 cached_node_norms_by_url = {}
+
+# The conflations NodeNorm can apply, as Babel names them, and the get_normalized_nodes parameter
+# that turns each on.
+CONFLATION_FLAGS = {"GeneProtein": "conflate", "DrugChemical": "drug_chemical_conflate"}
 
 
 class NodeNormService(Protocol):
@@ -48,7 +55,7 @@ class CachedNodeNorm:
         return f"CachedNodeNorm({self.nodenorm_url})"
 
     @staticmethod
-    def from_url(nodenorm_url: str) -> 'CachedNodeNorm':
+    def from_url(nodenorm_url: str) -> "CachedNodeNorm":
         """Return the singleton ``CachedNodeNorm`` for *nodenorm_url*.
 
         The singleton ensures that cache entries accumulated during one part of
@@ -82,15 +89,15 @@ class CachedNodeNorm:
             raise ValueError(f"curies must be a list when calling normalize_curies({curies}, {params}) on {self}")
 
         time_started = time.time_ns()
-        params_key = frozenset(params.items())
+        key = params_key(params)
         curies_set = set(curies)
-        cached_curies = {c for c in curies_set if (c, params_key) in self.cache}
+        cached_curies = {c for c in curies_set if (c, key) in self.cache}
         curies_to_be_queried = curies_set - cached_curies
 
         # Make query.
         if curies_to_be_queried:
             api_params = dict(params)
-            api_params['curies'] = list(curies_to_be_queried)
+            api_params["curies"] = list(curies_to_be_queried)
 
             self.logger.debug("Called NodeNorm %s with params %s", self, api_params)
             response = requests.post(self.nodenorm_url + "get_normalized_nodes", json=api_params, timeout=30)
@@ -98,17 +105,24 @@ class CachedNodeNorm:
             result = response.json()
 
             for curie in curies_to_be_queried:
-                self.cache[(curie, params_key)] = result.get(curie, None)
+                self.cache[(curie, key)] = result.get(curie, None)
 
-        time_taken_sec = (time.time_ns() - time_started) / 1E9
-        self.logger.info("Normalizing %d CURIEs %s (with %d CURIEs cached) with params %s on %s in %.3fs",
-                         len(curies_to_be_queried), curies_to_be_queried, len(cached_curies), params, self, time_taken_sec)
+        time_taken_sec = (time.time_ns() - time_started) / 1e9
+        self.logger.info(
+            "Normalizing %d CURIEs %s (with %d CURIEs cached) with params %s on %s in %.3fs",
+            len(curies_to_be_queried),
+            curies_to_be_queried,
+            len(cached_curies),
+            params,
+            self,
+            time_taken_sec,
+        )
 
         # Build the result from *curies*, not from the response: NodeNorm may
         # silently omit a requested CURIE, and a missing key is invisible to a
         # caller that iterates the returned dict. Every CURIE is in the cache by
         # this point, either from a previous call or from the loop above.
-        return {curie: self.cache[(curie, params_key)] for curie in curies}
+        return {curie: self.cache[(curie, key)] for curie in curies}
 
     def normalize_curie(self, curie: str, **params) -> dict | None:
         """Normalize a single *curie*, returning the NodeNorm result or ``None``.
@@ -122,7 +136,7 @@ class CachedNodeNorm:
         that silently omits a requested CURIE returns ``None`` instead of
         raising ``KeyError``.
         """
-        cache_key = (curie, frozenset(params.items()))
+        cache_key = (curie, params_key(params))
         if cache_key in self.cache:
             return self.cache[cache_key]
         return self.normalize_curies([curie], **params).get(curie)
@@ -136,3 +150,38 @@ class CachedNodeNorm:
         keys_to_delete = [k for k in self.cache if k[0] == curie]
         for k in keys_to_delete:
             del self.cache[k]
+
+
+class ConflatedNodeNorm:
+    """A NodeNormService that asks *nodenorm* every question with one set of conflations.
+
+    Every request names every conflation, on or off. One left out takes the server's default,
+    which deployments do not agree on: see biothings/NodeNormalizationAPI#63 (Elasticsearch) and
+    NCATSTranslator/NodeNormalization#398 (Redis).
+
+    Answers are cached by the service it wraps, separately for each set of conflations. Its
+    ``str()`` names the conflations, so a message that names the service says what was asked.
+    """
+
+    def __init__(self, nodenorm: NodeNormService, conflations: Collection[str]):
+        """:param conflations: the names from CONFLATION_FLAGS to turn on; the rest are turned off."""
+        unknown = set(conflations) - set(CONFLATION_FLAGS)
+        if unknown:
+            raise ValueError(f"Unknown conflations {sorted(unknown)!r}, expected some of {list(CONFLATION_FLAGS)}")
+        self.nodenorm = nodenorm
+        self.conflations = frozenset(conflations)
+        self._flags = {flag: name in self.conflations for name, flag in CONFLATION_FLAGS.items()}
+
+    def __str__(self):
+        # As a BabelTest writes it (assertions/README.md, "Choosing Conflations").
+        names = [name for name in CONFLATION_FLAGS if name in self.conflations]
+        return f"{self.nodenorm} [conflations={'+'.join(names) or 'none'}]"
+
+    def normalize_curies(self, curies: list[str], **params) -> dict[str, dict | None]:
+        return self.nodenorm.normalize_curies(curies, **self._flags, **params)
+
+    def normalize_curie(self, curie: str, **params) -> dict | None:
+        return self.nodenorm.normalize_curie(curie, **self._flags, **params)
+
+    def invalidate_curie(self, curie: str) -> None:
+        self.nodenorm.invalidate_curie(curie)

@@ -27,12 +27,17 @@ covering the library in `src/babel_validation/`, but others sit beside the code 
 [`./tests/github_issues/unit`](./tests/github_issues/unit/) and [`./tests/test_environment`](./tests/test_environment/).
 The marker, not the directory, is what decides whether a test is offline, so a new offline test needs
 `pytestmark = pytest.mark.unit` wherever you put it.
-They are what GitHub Actions runs on every pull request.
+They are what GitHub Actions runs on every pull request, alongside `ruff check` and `ruff format --check`.
 Everything else needs a live NodeNorm or NameRes, and is run on demand against a chosen target.
 
-To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/).
+To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) 0.4.27 or later
+(the first release that reads the `[dependency-groups]` table in `pyproject.toml`, where the test and formatting
+tools are listed; `uv self update` upgrades a standalone install).
 You can then use `uv` to run the tests. The file [`tests/targets.ini`](./tests/targets.ini) allows you to
 control which NodeNorm instance is tested. The `[DEFAULT]` section applies defaults for all the environments.
+Tests run in parallel by default, one worker per core up to 8 (`-n auto` in `pyproject.toml`). Pass
+`-n 16` for a fixed number of workers, or `-n 0` to run in one process; `--pdb` turns parallelism off by
+itself. To turn it off, use `-n 0` rather than `-p no:xdist`, which fails on the `-n auto` default.
 For example, to run all the tests on the `dev` instance, you can use `--target`:
 
 ```shell
@@ -81,7 +86,7 @@ ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
 
 ### GitHub issue tests
 
-Assertions can also be embedded directly in GitHub issue bodies — see
+Assertions can also be embedded directly in GitHub issue descriptions (comments are not read) — see
 [`src/babel_validation/assertions/README.md`](./src/babel_validation/assertions/README.md)
 for the syntax and the available assertion types. The repositories scanned for them are
 listed under `Repositories` in the `[DEFAULT]` section of
@@ -138,6 +143,112 @@ resets every 60 seconds, so its counter is often back at zero by the time you lo
 ```shell
 $ curl -s -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit
 ```
+
+### After a Babel release
+
+A new Babel release changes which Google Sheet rows and which issues' assertions pass. Neither
+the sheet nor the issues are edited to match it. Where the `ci` target does something other
+than what a row's "expected to pass" cell or an issue's open/closed state says, an entry in
+[`tests/expectations.yaml`](./tests/expectations.yaml) says so, with a reason: an `expect: fail`
+on a row that fails for a known cause, an `expect: pass` on an open issue whose assertions pass
+but which has not been verified and closed yet. A run against `ci` is kept clear this way, so
+that anything red on another target is a difference from `ci`.
+
+```shell
+$ uv run pytest tests --target ci -m "not unit" --report-jsonl data/ci.jsonl
+$ uv run python -m babel_validation.tools.release_triage --jsonl data/ci.jsonl --target ci
+```
+
+The second command sorts everything that failed or unexpectedly passed by what to do about it,
+and proposes the entries. [`docs/release-triage.md`](./docs/release-triage.md) is the whole
+procedure, and [`docs/test-data/README.md`](./docs/test-data/README.md) explains why
+expectations are kept in this repository.
+
+#### Who wrote each assertion
+
+An issue's author is whoever reported the problem; who turned the report into a test is in the
+issue's edit history. `assertion_authors` reads that history for every issue and pull request
+that carries an assertion, and writes one JSON record for each: who opened it, who first put an
+assertion in it and when, and, where the assertion was added later, the report as it stood
+before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
+reports would be measured against.
+
+```shell
+$ uv run python -m babel_validation.tools.assertion_authors \
+    --targets-ini tests/targets.ini --out data/assertion-authors/assertion-authors.json
+```
+
+It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
+is gitignored. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
+do and do not mean.
+
+## Use as a library
+
+Other repositories can install `babel_validation` to run the BabelTest assertions written in
+GitHub issues (the `{{BabelTest|...}}` and ```` ```yaml babel_tests: ```` syntax, described in
+[`assertions/README.md`](./src/babel_validation/assertions/README.md)). Reading issues needs a
+GitHub token.
+
+```shell
+$ uv add --dev "babel-validation @ git+https://github.com/TranslatorSRI/babel-validation"
+```
+
+**Run every issue's tests against a chosen NodeNorm/NameRes pair**, and see which issues look
+closeable, due to be reopened, or in need of a look:
+
+```python
+from babel_validation import CachedNameRes, CachedNodeNorm, GitHubIssuesTestCases, run_issue_tests
+
+cases = GitHubIssuesTestCases(github_token, ["NCATSTranslator/Babel"])
+reports = run_issue_tests(
+    cases,
+    nodenorm=CachedNodeNorm.from_url("https://nodenorm.transltr.io/"),
+    nameres=CachedNameRes.from_url("https://name-lookup.transltr.io/"),
+)
+for r in reports:
+    if r.closeable:
+        print(f"{r.issue_id} now passes; consider closing it ({r.url})")
+    elif r.reopened:
+        print(f"{r.issue_id} fails again; consider reopening it ({r.url})")
+        for failure in r.failed_results:
+            print(f"    {failure.assertion}: {failure.message!r}")
+    if r.needs_attention:
+        print(
+            f"{r.issue_id} needs a look ({r.url}): error={r.error!r}, "
+            f"unknown assertions={r.unknown_assertions!r}, tested nothing={r.tested_nothing}"
+        )
+```
+
+**Check a draft before posting it**, with the same parser and limits an issue body gets:
+
+```python
+from babel_validation import parse_babel_tests
+
+for assertion in parse_babel_tests(open("draft.md").read(), source_id="draft.md"):
+    ...  # assertion.run(nodenorm, nameres) yields TestResults
+```
+
+**Run the assertions against your own data** (a pipeline checking its output before it reaches
+NodeNorm, say): each `Assertion` has the assertion's name, its param sets and the issue's state.
+
+```python
+from babel_validation import split_conflations
+
+for issue in cases.get_issues_with_tests():
+    for assertion in cases.get_test_issues_from_issue(issue):
+        # assertion.assertion: "Resolves", "HasLabel", ...; assertion.issue_state: "open" or "closed"
+        for param_set in assertion.param_sets:
+            params, conflations = split_conflations(param_set)
+            ...  # check params against your local data
+```
+
+`conflations` is the set of conflations the test asks for, empty if it asks for none, or `None` if it
+doesn't say, which for a NodeNorm assertion means both
+([Choosing Conflations](./src/babel_validation/assertions/README.md#choosing-conflations)).
+
+Messages in the results come from issue bodies and service responses, which nobody reviews, so
+format them with `!r` before they reach a terminal or a web page.
 
 ## Log Analysis
 
