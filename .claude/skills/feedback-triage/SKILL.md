@@ -56,6 +56,8 @@ to hold in mind while doing so.
 3. Search for an existing issue before drafting one. Run `check` on the draft, then
    `file-issue`: its BabelTests must fail on `ci`, or this is a `fixed` reply and not a new
    issue. Read everything `file-issue` lists as overlapping before using `--allow-overlap`.
+   Before a `fixed` reply asks the reporter to look again, run `graphs`: results in the UI keep
+   the old answer until the knowledge graphs are built on a Babel release that has the fix.
 4. Write `queue/<N>.yaml` and `queue/<N>.reply.md`, then `sync`. Set `waiting_for` to `fix`
    if the reply leaves the reporter waiting on a component issue, or `detail` if it asks
    somebody for more. If a follow-up needs no answer at all, say so in the entry (verdict

@@ -91,6 +91,7 @@ T file-issue N --repo NCATSTranslator/Babel --title "..." --body-file draft.md -
 # ... write queue/<N>.yaml and queue/<N>.reply.md ...
 T sync -m "Draft #N"          # check every entry, rebuild the index, commit and push
 T status                      # what is claimed, what is waiting for review
+T graphs [--target ci]        # the Babel releases the knowledge graphs were built on
 T wait N [--for fix|detail]   # the maintainer only: every comment on N is read, none needs an answer
 ```
 
@@ -115,6 +116,10 @@ T wait N [--for fix|detail]   # the maintainer only: every comment on N is read,
   listed under `babel.available_versions` in its `/status`. NodeNorm Redis (`dev`, `exp`) and NameRes
   ignore the parameter and answer from the release they have, so check that the response's
   `X-Babel-Version` header names the one you asked for. `check` cannot do this yet (#241).
+- **To see whether a fix has reached Translator's results, run `T graphs`.** They come from
+  knowledge graphs normalized when they were built, so a fix in NodeNorm shows only in results from
+  graphs built on the Babel release that has it, or a later one. `T graphs` prints the releases in
+  each tier of each environment's Retriever, and names the graphs when a tier has more than one.
 - **For an autocomplete report, use the query the UI uses.** Babel Explorer's autocomplete page
   has the UI's three query shapes as presets. Say so when the UI's order cannot be reproduced.
 - **Look up the identifier, not only its preferred partner.** A drug's ChEBI ID can be right
@@ -241,7 +246,7 @@ problem it is, links Babel Explorer and the issue, and promises nothing the main
 already promised (no dates). A `fixed` reply says which release fixed it and where that release
 is deployed. It asks the reporter to confirm only once they can see the fix: results in the UI
 come from knowledge graphs built earlier, so a name, type or clique that NodeNorm has right can
-still be wrong there until the graphs are rebuilt. Until then, say what the report is staying open
+still be wrong there until the graphs are rebuilt, which `T graphs` shows. Until then, say what the report is staying open
 for, and set `waiting_for: fix`. Babel's `docs/FeedbackTriage.md` ("Checking what the UI's graphs
 were built on") says how to check.
 
@@ -306,7 +311,7 @@ An entry waits for one of two things, `waiting_for`:
   all of them must close. Otherwise they don't count, because they include broad parent issues that
   stay open long after the report's own problem is fixed. **Nothing brings a report back when a
   graph built on the fixed Babel release is deployed**, so if that is what it waits for, say so under
-  `next`, with the release (#243).
+  `next`, with the release (#243), and look for it with `T graphs`.
 - **`detail`**: somebody on the report to say more (an example, a confirmation that it is fixed,
   another team's answer). Any comment from someone else brings it back, and nothing else does, an
   issue closing included.
