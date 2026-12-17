@@ -68,9 +68,16 @@ label string; for `ResolvesWithType` the first element is a Biolink type.
 
 Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
 combine them into one result: **GeneProtein** conflation combines a protein-coding gene with the
-proteins it encodes, and **DrugChemical** conflation combines a chemical with the drugs made from
-it. NodeNorm assertions run with both on, because that is what Translator users generally mean by
+proteins it encodes, and **DrugChemical** conflation combines a drug with its active ingredient.
+NodeNorm assertions run with both on, because that is what Translator users generally mean by
 "these two concepts should be combined". **Most tests need nothing more.**
+
+What DrugChemical conflation does with a drug that has several active ingredients is less settled.
+Babel [means to join it to none of them](https://github.com/NCATSTranslator/Babel/blob/main/src/createcompendia/drugchemical.py),
+since it would otherwise join its ingredients to each other, but some get through: in Babel
+2026jul22, an omeprazole / sodium bicarbonate capsule (`UMLS:C1704026`) is kept apart from
+omeprazole, while an acetaminophen / codeine tablet (`UMLS:C1244781`) normalizes to codeine. So
+check what NodeNorm returns for such a drug before writing a test that depends on it.
 
 To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
 lists the conflations to turn on, and any it does not name is turned off:
