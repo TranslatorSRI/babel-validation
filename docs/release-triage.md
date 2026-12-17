@@ -192,6 +192,32 @@ an `expect: fail` entry for an ES bug fails as a strict XPASS on `dev`, and dele
 `ci` red. These are what to report instead: a fix that has not been promoted, a NodeNorm Redis or
 NameRes ES discrepancy that needs an issue or a `by_issue/` test.
 
+## When Retriever's knowledge graphs change
+
+NodeNorm and NameRes serving a Babel release does not put it in Translator's results: those come
+from knowledge graphs normalized when they were built, weeks or months later. `dev`, `ci`, `test`
+and `prod` each have a Retriever that says which release each graph is on, and
+`tests/retriever_graphs.yaml` records it. This is separate from a Babel release, and can happen at
+any time, in one environment at a time.
+
+```shell
+uv run pytest tests/retriever --target dev --target ci --target test --target prod
+```
+
+- **`test_graphs_are_on_the_expected_babel_releases` fails**: new graphs were deployed. Read the
+  differences before accepting them, because graphs can move to an *older* release, which takes
+  away fixes that users could see. Then paste the entry the failure prints over that target's.
+- **`test_graphs_are_all_on_one_babel_release` fails**: the graphs are on more than one release, so
+  a node's name and equivalent identifiers depend on which graph it came from. Look for an issue
+  about it (NCATSTranslator/translator-ingests#612 was the first), or draft one for the maintainer,
+  and name it as that target's `known_mix`.
+- **The same test reports an XPASS**: the mix is gone from that target. Delete its `known_mix`.
+- **`test_every_graph_names_its_babel_release` fails**: Retriever is down, or its metadata has
+  changed shape (`src/babel_validation/services/retriever.py` describes the shape it reads).
+
+Graphs that are all on one release older than NodeNorm's fail nothing: that is the usual state
+after a Babel release. The dashboard's Environments table shows it.
+
 ## When this goes wrong
 
 - **Many "failed before they ran" rows at once**: someone inserted or deleted rows in the sheet.

@@ -28,7 +28,7 @@ covering the library in `src/babel_validation/`, but others sit beside the code 
 The marker, not the directory, is what decides whether a test is offline, so a new offline test needs
 `pytestmark = pytest.mark.unit` wherever you put it.
 They are what GitHub Actions runs on every pull request, alongside `ruff check` and `ruff format --check`.
-Everything else needs a live NodeNorm or NameRes, and is run on demand against a chosen target.
+Everything else needs a live NodeNorm, NameRes or Retriever, and is run on demand against a chosen target.
 
 To run those, you need to [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) 0.4.27 or later
 (the first release that reads the `[dependency-groups]` table in `pyproject.toml`, where the test and formatting
@@ -260,13 +260,14 @@ logs from NodeNorm (and, someday, NameRes) instances.
 The Astro site in `website/` is deployed to https://translatorsri.github.io/babel-validation/.
 It shows the results of running this test suite against every environment in
 `tests/targets.ini`, alongside each environment's `/status` information (Babel version,
-database sizes, NameRes latency). Because test expectations are pinned to the environment
+database sizes, NameRes latency) and the Babel release Translator's knowledge graphs were built
+on, as its Retriever reports. Because test expectations are pinned to the environment
 where a new Babel version lands first, environments are not expected to all be green — the
 dashboard's purpose is to show *which* issues are visible in *which* environment.
 
 The `.github/workflows/dashboard.yaml` workflow regenerates and deploys it daily (or on
 manual dispatch): it runs pytest per target with `--report-jsonl`, turns the raw outcomes
-and `/status` responses into `report.json` and `history.jsonl` with
+and the services' responses into `report.json` and `history.jsonl` with
 `babel_validation.tools.generate_report`, and publishes the built site to the
 `gh-pages` branch.
 

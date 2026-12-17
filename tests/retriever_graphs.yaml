@@ -1,0 +1,45 @@
+# The Babel release each environment's knowledge graphs are on, as its Retriever reports.
+#
+# This records what is deployed, not what we would like to be. Graphs are rebuilt and deployed
+# without notice, and can move to an older Babel release as well as a newer one, so
+# tests/retriever/test_retriever_graphs.py fails when a target (one with a RetrieverURL in
+# targets.ini) stops matching its entry. The failure prints the entry to paste in here.
+#
+# tier_0 and tier_1 each take one release for the whole tier, or a `release` for most of it and an
+# `except` listing the graphs on another. A graph that is not listed is expected on `release`, so a
+# new source on it needs no change here.
+#
+# known_mix is the issue about a target whose graphs are on more than one Babel release. It makes
+# that test an expected failure there; delete it when the test reports an XPASS.
+#
+# docs/release-triage.md has the steps, and src/babel_validation/core/graph_expectations.py
+# describes each field and rejects anything else.
+
+dev:
+  known_mix: NCATSTranslator/translator-ingests#612
+  tier_0: 2026jul22
+  tier_1: 2025sep1
+
+ci:
+  known_mix: NCATSTranslator/translator-ingests#612
+  tier_0: 2026jul22
+  tier_1:
+    release: 2025sep1
+    except:
+      2026jul22: [ctkp, dakp, gtopdb, semmeddb, ubergraph]
+
+test:
+  known_mix: NCATSTranslator/translator-ingests#612
+  tier_0: 2026jul22
+  tier_1:
+    release: 2025sep1
+    except:
+      2026jul22: [ctkp, dakp, gtopdb, semmeddb, ubergraph]
+
+prod:
+  known_mix: NCATSTranslator/translator-ingests#612
+  tier_0: 2026jul22
+  tier_1:
+    release: 2025sep1
+    except:
+      2026jul22: [ctkp, dakp, gtopdb, semmeddb, ubergraph]
