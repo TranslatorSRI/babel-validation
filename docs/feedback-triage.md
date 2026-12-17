@@ -159,15 +159,18 @@ fourth itself:
    paraphrase: check for both yourself.
 2. **A link to the report** and a Babel Explorer link.
 3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
-   there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
-   issue whose tests pass shows up as an unexpected pass. When the expected value is a decision
-   nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
+   there, this is normally a `fixed` reply, not a new issue: an open issue whose tests pass
+   shows up as an unexpected pass. The exception is a problem with the cliques themselves.
+   BabelTests run with GeneProtein and DrugChemical conflation both on, which is what
+   Translator users generally mean by two concepts being combined, so two cliques that only a
+   conflation joins pass a `ResolvesWith`. If the problem is still there with one of them off,
+   it is not fixed, and no BabelTest can show it yet (#169): use the `Needed` placeholder and
+   say which conflation must be off to see it. When the expected value is a decision
+   nobody has made (which Biolink type should this be?), use `Needed` too, and say
    what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
    `CHEBI 15365`, a `ResolvesWithType` whose type is not first or lacks `biolink:`) would fail
    whatever is true, so it is `rejected` and the draft refused. Tests go in the issue body: the
-   harness does not read comments. They run with GeneProtein and DrugChemical conflation both
-   on, so a problem seen only with one of them off cannot be tested yet (#169): use `Needed`
-   and say which conflation it needs.
+   harness does not read comments.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
    maintainer has checked it. `--agent` says who. Most issues in these trackers are written by
    coding agents and carry no such notice, because only developers and their agents read them.
