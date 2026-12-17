@@ -13,7 +13,7 @@ report does not say so and the reporter often cannot tell. Somebody has to:
 That loop is slow, because a Babel release is slow, and a report can sit for months between
 steps 3 and 4. This document describes how a coding agent does most of the work while a
 maintainer checks everything that is said to a reporter. `.claude/skills/feedback-triage/` is
-the short version for Claude Code, and `src/babel_validation/tools/feedback_triage.py` is the
+the short version for Claude Code, and `src/feedback_triage/` is the
 deterministic part.
 
 Nothing here is specific to the Feedback repository: the tool reads whichever tracker its
@@ -76,14 +76,14 @@ checkout's clone of the triage repository and its `tests/targets.ini` itself.
 
 ```bash
 gh repo clone <owner>/<triage repository> data/babel-triage
-uv run python -m babel_validation.tools.feedback_triage survey
+uv run python -m feedback_triage survey
 ```
 
 ## The loop
 
 ```bash
 # A function, not T="uv run ...": zsh, the macOS default, does not split a variable into words.
-T() { uv run python -m babel_validation.tools.feedback_triage "$@"; }
+T() { uv run python -m feedback_triage "$@"; }
 T survey                      # recompute states; drop entries whose reply was posted
 T next                        # claim the next unclaimed report and its group (or: next --state all-linked-closed, claim N)
 # ... investigate; find the issue, or draft one and file it:
@@ -159,8 +159,14 @@ fourth itself:
    paraphrase: check for both yourself.
 2. **A link to the report** and a Babel Explorer link.
 3. **BabelTests, at least one of which fails on `ci`**, the reference target. If they all pass
-   there, the problem is already fixed and this is a `fixed` reply, not a new issue: an open
-   issue whose tests pass shows up as an unexpected pass. When the expected value is a decision
+   there, this is normally a `fixed` reply, not a new issue: an open issue whose tests pass
+   shows up as an unexpected pass. The exception is a problem with the cliques themselves.
+   BabelTests run with GeneProtein and DrugChemical conflation both on unless they say
+   otherwise, which is what Translator users generally mean by two concepts being combined, so
+   two cliques that only a conflation joins pass a `ResolvesWith`. To ask about the cliques, add
+   `conflations=none` to the test, or name the one conflation to leave on
+   ([Choosing Conflations](../src/babel_validation/assertions/README.md#choosing-conflations)).
+   If it then fails, the problem is not fixed. When the expected value is a decision
    nobody has made (which Biolink type should this be?), use the `Needed` placeholder and say
    what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
    `CHEBI 15365`, a `ResolvesWithType` whose type is not first or lacks `biolink:`) would fail
@@ -369,7 +375,7 @@ reports and names reporters, so keep it out of this repository and out of issues
 
 ```bash
 uv run python - <<'EOF'
-from babel_validation.tools import feedback_triage as ft
+import feedback_triage as ft
 
 config = ft.parse_config((ft.find_triage_dir(None) / "config.yaml").read_text(encoding="utf8"))
 me = config["me"] or ft.gh_json("api", "user")["login"]

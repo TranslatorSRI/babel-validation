@@ -14,12 +14,16 @@ param_set   — One set of parameters for a single invocation of an assertion.
               Often the first element is "special" (e.g. an expected label or
               Biolink type) and the remaining elements are CURIEs to test,
               but the interpretation is assertion-specific.
-              Example: ["CHEBI:15365", "PUBCHEM.COMPOUND:1"]
+              Example: ["CHEBI:15365", "PUBCHEM.COMPOUND:2244"]
+
+              One element may instead be an option, "conflations=none" for
+              example, which says how to run the others. It stays in the
+              param_set as written; split_conflations() separates it.
 
 param_sets  — The full list of param_sets for one assertion in one issue.
               A list of lists (list[list[str]]). YAML syntax allows many
               param_sets for one assertion type in a single block.
-              Example: [["CHEBI:15365", "PUBCHEM.COMPOUND:1"],
+              Example: [["CHEBI:15365", "PUBCHEM.COMPOUND:2244"],
                         ["MONDO:0005015", "DOID:9351"]]
 """
 
@@ -132,7 +136,8 @@ class Assertion:
     It holds strings rather than the PyGithub ``Issue`` it was parsed from, so it can be pickled,
     built in a test, or built by a tool that read the BabelTests from somewhere other than a
     GitHub issue. A tool running its own executor (against a local database, say) can read
-    ``assertion`` and ``param_sets`` directly; :meth:`run` evaluates it against live services.
+    ``assertion`` and ``param_sets`` directly, passing each param_set through
+    ``split_conflations()``; :meth:`run` evaluates it against live services.
     """
 
     def __init__(
@@ -164,6 +169,16 @@ class Assertion:
                 f"Invalid assertion name in issue {issue_id}: {assertion!r} — expected letters, "
                 f"digits and underscores only, starting with a letter, at most 64 characters"
             )
+        # A mistaken conflations= option is refused here, for both syntaxes, rather than reported as
+        # a failing result: an open issue is expected to fail, so nobody would see the mistake. An
+        # unknown assertion is left to whoever runs it, who reports its name.
+        handler = ASSERTION_HANDLERS.get(assertion.lower())
+        if handler is not None:
+            for param_set in param_sets or []:
+                try:
+                    handler.split_params(param_set)
+                except ValueError as e:
+                    raise ValueError(f"Invalid {handler.display_name()} in issue {issue_id}: {e}") from e
         self.assertion = assertion
         self.param_sets = param_sets if param_sets is not None else []
         self.issue_id = issue_id

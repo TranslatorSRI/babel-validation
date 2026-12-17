@@ -62,6 +62,13 @@ When writing new tests:
   on an ES deployment that is simply one release behind. A target whose `/status` fails or
   reports no well-formed `babel_version` *fails* rather than skips: skipping would turn a
   broken `/status` into a green run that tested nothing.
+- **A test of facts that a later Babel release will change asks NodeNorm ES for its release by
+  name**: pass `**babel_release_params(target_info, "2026jul22")` to `get_normalized_node()` in
+  place of calling `require_babel_release()`, as `by_issue/biothings/test_issue_62.py` does. ES keeps
+  several releases loaded, so the test goes on testing the same data when the target's default moves
+  on. Use `require_babel_release()` when the expectation should hold on every later release too,
+  since holding such a test to an old release would hide a regression in the new one. NodeNorm Redis
+  has one release and ignores `babel_version`, so the helper never sends it there.
 - **A test of a node's Biolink ancestor types gates on the Biolink Model, not the Babel
   release.** Babel gives each clique one type; NodeNorm adds its ancestors at query time from
   the Biolink Model the deployment loads, so a Biolink upgrade changes the `type` list with

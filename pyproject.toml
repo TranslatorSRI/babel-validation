@@ -42,6 +42,8 @@ build-backend = "hatchling.build"
 # The usual src layout: the wheel installs one top-level package, `babel_validation`. It used to
 # package all of `src/`, which installed a top-level package named `src` that collides with any
 # other project's own `src` package (Babel has one).
+# src/feedback_triage is left out on purpose: it is experimental, works only with a private
+# repository, and is run from a checkout, where an editable install finds it under src/.
 packages = ["src/babel_validation"]
 
 [tool.pytest.ini_options]
