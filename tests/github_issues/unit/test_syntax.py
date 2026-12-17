@@ -279,6 +279,11 @@ class TestConflationsOption:
         with pytest.raises(ValueError, match=message):
             github_issues_test_cases.get_test_issues_from_issue(_mock_issue(body))
 
+    def test_a_note_about_conflation_does_not_stop_the_parse(self, github_issues_test_cases):
+        body = "{{BabelTest|Needed|conflation: which should be on?}}\n{{BabelTest|Resolves|CHEBI:15365}}"
+        tests = github_issues_test_cases.get_test_issues_from_issue(_mock_issue(body))
+        assert [test.assertion for test in tests] == ["Needed", "Resolves"]
+
     def test_an_unknown_assertion_is_still_reported_by_name(self, github_issues_test_cases):
         mock = _mock_issue(f"{{{{BabelTest|{INVALID_NAME}|A:1|conflation=none}}}}")
         [test] = github_issues_test_cases.get_test_issues_from_issue(mock)

@@ -50,9 +50,17 @@ label string; for `ResolvesWithType` the first element is a Biolink type.
 
 Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
 combine them into one result: **GeneProtein** conflation combines a protein-coding gene with the
-proteins it encodes, and **DrugChemical** conflation combines a chemical with the drugs made from
-it. NodeNorm assertions run with both on, because that is what Translator users generally mean by
+proteins it encodes, and **DrugChemical** conflation combines a drug with its active ingredient.
+NodeNorm assertions run with both on, because that is what Translator users generally mean by
 "these two concepts should be combined". **Most tests need nothing more.**
+
+What DrugChemical conflation does with a drug that has several active ingredients is less settled.
+Babel [means to join it to none of them](https://github.com/NCATSTranslator/Babel/blob/main/src/createcompendia/drugchemical.py),
+since it would otherwise join its ingredients to each other, but some get through
+([Babel#1459](https://github.com/NCATSTranslator/Babel/issues/1459)): in Babel 2026jul22, an
+omeprazole / sodium bicarbonate capsule (`UMLS:C1704026`) is kept apart from omeprazole, while an
+acetaminophen / codeine tablet (`UMLS:C1244781`) normalizes to codeine. So check what NodeNorm
+returns for such a drug before writing a test that depends on it.
 
 To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
 lists the conflations to turn on, and any it does not name is turned off:
@@ -98,10 +106,13 @@ accepted anywhere in the params list. Join two conflations with `+`, not a comma
 read as the start of another parameter.
 
 A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
-twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is any
-other `name=value` where a CURIE belongs. As an ordinary failure it would look like the failure an
-open issue is expected to have, and nobody would notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
-the conflated identifier, so there is nothing to choose.
+twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is
+`conflations:none` or any other `name=value` where a CURIE belongs. As an ordinary failure it would
+look like the failure an open issue is expected to have, and nobody would notice. Labels, searches
+and synonyms are free text, so one such as `conflation: a review` is left alone; only a single word
+like `conflation=` is refused there. NameRes assertions and `Needed` refuse the parameter in the
+same way: NameRes indexes its names under the conflated identifier, so there is nothing to choose.
+A note in `Needed` can otherwise say anything.
 
 ## Limits
 
@@ -383,7 +394,9 @@ babel_tests:
    counted or passed on.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
-   and `SearchByName`.
+   and `SearchByName`. The others are taken for free text, in which a mistaken
+   `conflations=` is mostly let through: if they are not, override `non_text_params()`
+   too, as `ResolvesWithType` does.
 
 5. Import it in `__init__.py` and add an instance to `ASSERTION_HANDLERS`. Order does not
    matter — this file groups handlers by the service they test.
