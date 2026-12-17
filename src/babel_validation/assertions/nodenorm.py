@@ -257,6 +257,9 @@ class ResolvesWithTypeHandler(NodeNormTest):
     def curie_params(self, params: ParamsList) -> ParamsList:
         return params[1:]
 
+    def non_text_params(self, params: ParamsList) -> ParamsList:
+        return params  # the Biolink type is not free text either
+
     def _rejection(self, index: int, params: ParamsList, label: str) -> TestResult | None:
         """Also reject a type that is not first or has no prefix. A Biolink type looks like a CURIE,
         so the base class's checks accept it anywhere, and the test then fails whatever is true."""

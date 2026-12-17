@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from babel_validation.assertions import AssertionHandler, ParamsList
+from babel_validation.assertions import CONFLATIONS_KEY, AssertionHandler, ParamsList
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nameres import NameResService
 from babel_validation.services.nodenorm import NodeNormService
@@ -17,6 +17,15 @@ class NeededHandler(AssertionHandler):
 
     def curie_params(self, params: ParamsList) -> ParamsList:
         return []  # nor do they have to be CURIEs
+
+    def split_params(self, params: ParamsList) -> tuple[ParamsList, frozenset[str]]:
+        # They may be a note about conflation, so only the option itself is refused, not what
+        # resembles it: "conflation=none or both?" must not stop the issue's other tests.
+        for param in params:
+            key, separator, _ = param.partition("=")
+            if separator and key.strip().lower() == CONFLATIONS_KEY:
+                raise ValueError(f"{self.display_name()} does not take {CONFLATIONS_KEY}=: only NodeNorm assertions do")
+        return params, self.CONFLATIONS
 
     def why_rejected(self, params: ParamsList, label: str = "") -> str | None:
         return None  # its params are ignored, so none can be wrong

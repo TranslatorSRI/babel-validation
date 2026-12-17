@@ -116,10 +116,13 @@ accepted anywhere in the params list. Join two conflations with `+`, not a comma
 read as the start of another parameter.
 
 A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
-twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is any
-other `name=value` where a CURIE belongs. As an ordinary failure it would look like the failure an
-open issue is expected to have, and nobody would notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
-the conflated identifier, so there is nothing to choose.
+twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is
+`conflations:none` or any other `name=value` where a CURIE belongs. As an ordinary failure it would
+look like the failure an open issue is expected to have, and nobody would notice. Labels, searches
+and synonyms are free text, so one such as `conflation: a review` is left alone; only a single word
+like `conflation=` is refused there. NameRes assertions and `Needed` refuse the parameter in the
+same way: NameRes indexes its names under the conflated identifier, so there is nothing to choose.
+A note in `Needed` can otherwise say anything.
 
 ## Limits
 
@@ -185,7 +188,9 @@ ADDING_NEW = """\
    counted or passed on.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
-   and `SearchByName`.
+   and `SearchByName`. The others are taken for free text, in which a mistaken
+   `conflations=` is mostly let through: if they are not, override `non_text_params()`
+   too, as `ResolvesWithType` does.
 
 5. Import it in `__init__.py` and add an instance to `ASSERTION_HANDLERS`. Order does not
    matter — this file groups handlers by the service they test.

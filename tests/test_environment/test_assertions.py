@@ -340,11 +340,6 @@ def test_params_lists_with_different_conflations_get_their_own_answers(nodenorm)
 @pytest.mark.parametrize(
     "params, message",
     [
-        (["A:1", "conflation=none"], "Unknown option 'conflation=none'"),
-        (["A:1", "drug_chemical_conflate=false"], "Unknown option"),
-        # These two pass for CURIEs, so they would otherwise be looked up.
-        (["A:1", "conflations:none"], "Unknown option"),
-        (["A:1", "conflations:x=none"], "Unknown option"),
         (["A:1", "conflations="], "Unknown conflations"),
         (["A:1", "conflations=drug_chemical"], "Unknown conflations"),
         (["A:1", "conflations=none+GeneProtein"], "Unknown conflations"),
@@ -357,6 +352,31 @@ def test_params_lists_with_different_conflations_get_their_own_answers(nodenorm)
 def test_a_mistaken_conflations_option_is_an_error(params, message):
     with pytest.raises(ValueError, match=message):
         split_conflations(params)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("resolves", ["A:1", "conflation=none"]),
+        ("resolves", ["A:1", "drug_chemical_conflate=false"]),
+        # These two pass for CURIEs, so they would otherwise be looked up.
+        ("resolves", ["A:1", "conflations:none"]),
+        ("resolves", ["A:1", "conflations:x=none"]),
+        ("haslabel", ["A:1", "conflation=none"]),
+        ("shouldnothavesynonym", ["A:1", "x", "conflation=none"]),
+        ("searchbyname", ["water", "conflations:none"]),
+        # A Biolink type is not a CURIE to look up, but it is not free text either.
+        ("resolveswithtype", ["conflations:none", "biolink:Gene", "A:1"]),
+        # One param too many, so the option may be the one standing where the free text belongs.
+        ("haslabel", ["A:1", "alpha", "conflations:none"]),
+        ("haslabel", ["A:1", "conflations:none", "alpha"]),
+        ("searchbyname", ["conflations:none", "water", "A:1"]),
+    ],
+)
+def test_an_option_named_almost_like_conflations_is_an_error(name, params):
+    with pytest.raises(ValueError, match="Unknown option"):
+        ASSERTION_HANDLERS[name].split_params(params)
 
 
 @pytest.mark.unit
@@ -376,8 +396,21 @@ def test_a_misspelled_option_is_an_error_where_a_curie_belongs(name, params):
 
 
 @pytest.mark.unit
-def test_needed_may_say_anything():
-    assert ASSERTION_HANDLERS["needed"].split_params(["which label, x=y?"])[0] == ["which label, x=y?"]
+@pytest.mark.parametrize(
+    "note", ["which label, x=y?", "conflation: which should be on?", "conflation=none or both?", "Conflations: none"]
+)
+def test_needed_may_say_anything(note):
+    """split_conflations() too, which another repository's executor calls on what was parsed."""
+    assert ASSERTION_HANDLERS["needed"].split_params([note])[0] == [note]
+    assert split_conflations([note]) == ([note], None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("option", ["conflations=none", "Conflations = GeneProtein", "conflations=which?"])
+def test_needed_refuses_the_option_itself(option):
+    for params in ([option], ["a note", option]):
+        with pytest.raises(ValueError, match="Needed does not take"):
+            ASSERTION_HANDLERS["needed"].split_params(params)
 
 
 @pytest.mark.unit
@@ -389,10 +422,11 @@ def test_a_mistaken_conflations_option_is_quoted_escaped_and_cut_short():
 
 
 @pytest.mark.unit
-def test_free_text_with_an_equals_sign_is_not_an_option(nodenorm):
-    """A label or a search can be any text, such as a SMILES string."""
-    for text in ("CC(=O)O", "a theory of conflation: x = y", "conflations"):
+def test_free_text_is_not_an_option(nodenorm):
+    """A label or a search can be any text, such as a SMILES string or a "topic: subtopic" title."""
+    for text in ("CC(=O)O", "a theory of conflation: x = y", "conflations", "conflation: x", "Conflation:foo"):
         assert split_conflations(["A:1", text]) == (["A:1", text], None)
+        assert ASSERTION_HANDLERS["haslabel"].split_params(["A:1", text])[0] == ["A:1", text]
         assert ASSERTION_HANDLERS["searchbyname"].split_params([text, "A:1"])[0] == [text, "A:1"]
         assert ASSERTION_HANDLERS["shouldnothavesynonym"].split_params(["A:1", text])[0] == ["A:1", text]
     [result] = ASSERTION_HANDLERS["haslabel"].test_with_nodenorm([["A:1", "CC(=O)O"]], nodenorm, "test")

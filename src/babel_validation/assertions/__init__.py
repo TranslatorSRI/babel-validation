@@ -59,6 +59,12 @@ def _shown(param: str) -> str:
     return repr(param[:100] + "..." if len(param) > 100 else param)
 
 
+def _named_like_the_option(param: str, separator: str) -> bool:
+    """Whether *param* is one word that mentions conflation, then *separator*: "conflation=none"."""
+    key, found, _ = param.partition(separator)
+    return bool(found) and ":" not in key and "conflat" in key.lower() and len(key.split()) == 1
+
+
 def split_conflations(params: ParamsList) -> tuple[ParamsList, frozenset[str] | None]:
     """Separate a ``conflations=`` option from the other params of a params_list.
 
@@ -66,20 +72,16 @@ def split_conflations(params: ParamsList) -> tuple[ParamsList, frozenset[str] | 
     set for ``conflations=none``, or None if there is no such option and the assertion's default
     applies. assertions/README.md, "Choosing Conflations", describes the syntax.
 
-    Raises ValueError for anything that looks like an attempt at the option but is not a valid
-    one. Such a param must not be left among the others: it would fail as a malformed CURIE, and
-    in an open issue that failure is the expected result, so nobody would see the mistake.
+    Raises ValueError for an option that is not valid. One with its name misspelled is left among
+    the other params, because only the assertion knows which of them are free text that may say
+    anything: AssertionHandler.split_params() refuses it when an Assertion with a known name is made.
     """
     others, chosen = [], None
     for param in params:
-        # "conflations:none" would pass for a CURIE, so a colon counts as an attempt too.
-        key, separator, _ = param.replace(":", "=").partition("=")
-        if not separator or "conflat" not in key.lower() or len(key.split()) != 1:
+        key, separator, value = param.partition("=")
+        if not separator or key.strip().lower() != CONFLATIONS_KEY:
             others.append(param)
             continue
-        key, _, value = param.partition("=")
-        if key.strip().lower() != CONFLATIONS_KEY:
-            raise ValueError(f"Unknown option {_shown(param)}: {_CONFLATIONS_USAGE}")
         if chosen is not None:
             raise ValueError(f"{CONFLATIONS_KEY}= is given twice, the second time as {_shown(param)}")
         by_lowercase = {name.lower(): name for name in CONFLATION_FLAGS}
@@ -193,17 +195,33 @@ class AssertionHandler:
         Default: all params are CURIEs. Subclasses override when some params are non-CURIEs."""
         return params
 
+    def non_text_params(self, params: ParamsList) -> ParamsList:
+        """Return the subset of params that are not free text, so cannot be just anything.
+        Default: the CURIEs. Subclasses override when some other param is not free text either."""
+        return self.curie_params(params)
+
     def split_params(self, params: ParamsList) -> tuple[ParamsList, frozenset[str]]:
         """Separate a params_list into its params and the conflations to run it with.
 
         Raises ValueError for a mistaken ``conflations=`` option, or one on an assertion that does
-        not take it. A ``name=value`` where a CURIE belongs, or past the last param, counts as a
-        mistaken one, however it is spelled; free text such as a label is left alone. Assertion() calls this for every params_list it is created with, so such a
-        mistake stops an issue from being parsed, as a malformed YAML block does.
+        not take it. Left as a param, a mistaken one would fail as a malformed CURIE, and in an open
+        issue that failure is the expected result, so nobody would see the mistake. Assertion() calls
+        this for every params_list it is created with, so it stops an issue from being parsed, as a
+        malformed YAML block does.
+
+        A ``conflation=none`` counts as a mistaken option anywhere. Free text such as a label is
+        otherwise left alone, but where it does not belong, or past the last param, so does
+        ``conflations:none``, which would pass for a CURIE, and any ``name=value``.
         """
         others, chosen = split_conflations(params)
         surplus = [] if self.MAX_PARAMS is None else others[self.MAX_PARAMS :]
-        for param in [*self.curie_params(others), *surplus]:
+        not_text = [*self.non_text_params(others), *surplus]
+        # With a param too many, the option may be the one standing where the free text belongs.
+        with_colon = others if surplus else not_text
+        for param in others:
+            if _named_like_the_option(param, "=") or (param in with_colon and _named_like_the_option(param, ":")):
+                raise ValueError(f"Unknown option {_shown(param)}: {_CONFLATIONS_USAGE}")
+        for param in not_text:
             if "=" in param and ":" not in param:
                 raise ValueError(f"{_shown(param)} is neither a CURIE nor an option: {_CONFLATIONS_USAGE}")
         if chosen is None:
