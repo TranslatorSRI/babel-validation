@@ -74,10 +74,11 @@ NodeNorm assertions run with both on, because that is what Translator users gene
 
 What DrugChemical conflation does with a drug that has several active ingredients is less settled.
 Babel [means to join it to none of them](https://github.com/NCATSTranslator/Babel/blob/main/src/createcompendia/drugchemical.py),
-since it would otherwise join its ingredients to each other, but some get through: in Babel
-2026jul22, an omeprazole / sodium bicarbonate capsule (`UMLS:C1704026`) is kept apart from
-omeprazole, while an acetaminophen / codeine tablet (`UMLS:C1244781`) normalizes to codeine. So
-check what NodeNorm returns for such a drug before writing a test that depends on it.
+since it would otherwise join its ingredients to each other, but some get through
+([Babel#1459](https://github.com/NCATSTranslator/Babel/issues/1459)): in Babel 2026jul22, an
+omeprazole / sodium bicarbonate capsule (`UMLS:C1704026`) is kept apart from omeprazole, while an
+acetaminophen / codeine tablet (`UMLS:C1244781`) normalizes to codeine. So check what NodeNorm
+returns for such a drug before writing a test that depends on it.
 
 To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
 lists the conflations to turn on, and any it does not name is turned off:
