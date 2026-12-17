@@ -308,6 +308,22 @@ google_sheet:
       since: 2026jul22
 
 github_issues:
+  - issue: NCATSTranslator/Babel#553
+    expect: pass
+    reason: >-
+      UMLS:C0699142 (Tylenol) and CHEBI:46195 (acetaminophen) are separate cliques in 2026jul22, joined
+      only by DrugChemical conflation, which BabelTests run with (babel-validation#218), on ci, prod and
+      dev. Held open: a maintainer's comment on it gives that conflation as the answer for this pair and
+      keeps the issue for the other Tylenol entries, which its BabelTest does not name.
+    since: 2026jul22
+  - issue: NCATSTranslator/Babel#715
+    expect: pass
+    reason: >-
+      Its three oxaliplatin identifiers are three cliques in 2026jul22, joined only by DrugChemical
+      conflation, which BabelTests run with (babel-validation#218), on ci, prod and dev. Held open: the
+      work described in its comments is to combine the cliques themselves, which a BabelTest cannot check
+      until it can turn conflation off (babel-validation#169).
+    since: 2026jul22
   - issue: NCATSTranslator/Babel#900
     expect: pass
     reason: >-
