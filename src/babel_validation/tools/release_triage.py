@@ -423,7 +423,7 @@ def _yaml_string(value) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def proposed_row_entry(item: Item, expect: str, since: str) -> list:
+def proposed_row_entry(item: Item, expect: str, checked_on: str) -> list:
     """
     The lines of a tests/expectations.yaml entry for a sheet row, with `reason: TODO`.
 
@@ -452,30 +452,35 @@ def proposed_row_entry(item: Item, expect: str, since: str) -> list:
         return lines
     lines.append(f"    - row: {item.info['row']}")
     lines.extend(match_lines)
-    lines.extend([f"      expect: {expect}", "      reason: TODO", f"      since: {since}"])
+    lines.extend([f"      expect: {expect}", "      reason: TODO", f"      checked_on: {checked_on}"])
     return lines
 
 
-def proposed_issue_entry(item: Item, expect: str, since: str) -> list:
+def proposed_issue_entry(item: Item, expect: str, checked_on: str) -> list:
     """The lines of a tests/expectations.yaml entry for a GitHub issue, with `reason: TODO`."""
     lines = [f"  # {item.message}"] if item.message else []
     lines.extend(
-        [f"  - issue: {item.info['issue']}", f"    expect: {expect}", "    reason: TODO", f"    since: {since}"]
+        [
+            f"  - issue: {item.info['issue']}",
+            f"    expect: {expect}",
+            "    reason: TODO",
+            f"    checked_on: {checked_on}",
+        ]
     )
     return lines
 
 
-def render(result: Triage, since: str | None) -> str:
+def render(result: Triage, checked_on: str | None) -> str:
     """
     The triage as text, ending with the entries it proposes for tests/expectations.yaml.
 
-    :param since: The Babel release the target serves, to stamp proposed entries with. None
-        leaves `since: TODO`, which the loader rejects, so it has to be filled in.
+    :param checked_on: The Babel release the target serves, to stamp proposed entries with. None
+        leaves `checked_on: TODO`, which the loader rejects, so it has to be filled in.
     """
     out = []
     total = sum(result.counts.values())
-    out.append(f"Triage of {total:,} tests on {result.target}" + (f" (Babel {since})" if since else ""))
-    since = since or "TODO"
+    out.append(f"Triage of {total:,} tests on {result.target}" + (f" (Babel {checked_on})" if checked_on else ""))
+    checked_on = checked_on or "TODO"
     out.append("  " + " · ".join(f"{outcome} {result.counts[outcome]:,}" for outcome in OUTCOME_SEVERITY))
     if result.rows_with_entries_but_none_recorded:
         out.append("")
@@ -630,12 +635,12 @@ def render(result: Triage, since: str | None) -> str:
     row_proposals = {service: [] for service in SHEET_SERVICES}
     for expect, items in (("fail", result.rows_to_expect_fail), ("pass", result.rows_to_expect_pass)):
         for item in items:
-            row_proposals[item.service].extend(proposed_row_entry(item, expect, since))
+            row_proposals[item.service].extend(proposed_row_entry(item, expect, checked_on))
     issue_proposals = []
     for item in result.issues_passing_while_open:
-        issue_proposals.extend(proposed_issue_entry(item, "pass", since))
+        issue_proposals.extend(proposed_issue_entry(item, "pass", checked_on))
     for item in result.issues_failing_while_closed:
-        issue_proposals.extend(proposed_issue_entry(item, "fail", since))
+        issue_proposals.extend(proposed_issue_entry(item, "fail", checked_on))
     if any(row_proposals.values()) or issue_proposals:
         out.append("")
         out.append("== Proposed entries for tests/expectations.yaml")
@@ -692,7 +697,7 @@ def main(argv=None):
     parser.add_argument("--expectations", default="tests/expectations.yaml", help="Path to expectations.yaml")
     parser.add_argument("--baseline", default=None, help="An earlier run's JSONL, to list what changed since")
     parser.add_argument(
-        "--since",
+        "--checked-on",
         default=None,
         help="The Babel release to stamp proposed entries with (default: what the target's NodeNorm /status reports)",
     )
@@ -701,8 +706,8 @@ def main(argv=None):
     targets, allowlist, config = read_targets(args.targets_ini)
     if args.target not in targets:
         parser.error(f"--target {args.target!r} is not one of {targets} in {args.targets_ini}")
-    if args.since is not None and babel_release_date(args.since) is None:
-        parser.error(f"--since {args.since!r} is not a Babel release name such as 2026jul22")
+    if args.checked_on is not None and babel_release_date(args.checked_on) is None:
+        parser.error(f"--checked-on {args.checked_on!r} is not a Babel release name such as 2026jul22")
     expectations = load_expectations(args.expectations, allowlist)
 
     items = collect(read_jsonl(args.jsonl), args.target, targets, allowlist)
@@ -712,8 +717,8 @@ def main(argv=None):
 
     # Fetched only when there is something to stamp, so a clear run needs no network.
     result = triage(items, args.target, expectations)
-    since = args.since or (current_babel_release(config, args.target) if result.needs_attention else None)
-    sys.stdout.write(render(result, since))
+    checked_on = args.checked_on or (current_babel_release(config, args.target) if result.needs_attention else None)
+    sys.stdout.write(render(result, checked_on))
     if args.baseline:
         before = collect(read_jsonl(args.baseline), args.target, targets, allowlist)
         sys.stdout.write(render_changes(diff_runs(before, items)))

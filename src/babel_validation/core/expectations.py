@@ -12,12 +12,12 @@ release, and this file records where the two disagree, each entry with a reason:
           expect: fail              # or pass
           reason: NodeNorm ES returns null for a CURIE that NodeNorm Redis resolves
           issue: biothings/NodeNormalizationAPI#99    # optional: where the reason is tracked
-          since: 2026jul22          # the Babel release the ci target served when this was recorded
+          checked_on: 2026jul22     # the Babel release the ci target served when this entry was last checked
     github_issues:
       - issue: NCATSTranslator/Babel#900
         expect: pass
         reason: BabelTests pass; held open until the whole issue is verified
-        since: 2026jul22
+        checked_on: 2026jul22
 
 The file is checked in, so it is trusted in the way tests/targets.ini is, but it decides which
 tests are allowed to fail, so nothing in it is ignored: an unknown key, a missing reason or a
@@ -70,7 +70,7 @@ EXPECTATION_PROBLEM_MARK = "expectation_problem"
 ROW_EXPECTATION_MARK = "row_expectation"
 
 _EXPECT_VALUES = {"pass": True, "fail": False}
-_COMMON_KEYS = {"expect", "reason", "since"}
+_COMMON_KEYS = {"expect", "reason", "checked_on"}
 _SHEET_KEYS = _COMMON_KEYS | {"row", "issue"} | set(SHEET_ROW_MATCH_FIELDS)
 _ISSUE_KEYS = _COMMON_KEYS | {"issue"}
 # "org/repo#N". Each part is a disjoint character class or a literal, so nothing backtracks.
@@ -89,7 +89,7 @@ class SheetRowExpectation:
     row: int
     expect_pass: bool
     reason: str
-    since: str
+    checked_on: str
     query_id: str | None = None
     query_label: str | None = None
     preferred_id: str | None = None
@@ -121,7 +121,7 @@ class IssueExpectation:
     issue: str
     expect_pass: bool
     reason: str
-    since: str
+    checked_on: str
 
 
 @dataclass(frozen=True)
@@ -218,7 +218,7 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
         return value
 
     def common(entry, where):
-        """The expect, reason and since of an entry already known to be a mapping with known keys."""
+        """The expect, reason and checked_on of an entry already known to be a mapping with known keys."""
         if "expect" not in entry:
             fail(where, "needs 'expect'")
         expect = entry["expect"]
@@ -229,12 +229,12 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
             fail(where, "needs 'reason': a sentence saying why the expectation differs")
         if reason.strip().lower().startswith("todo"):
             fail(where, "'reason' still says TODO: say why the expectation differs")
-        if "since" not in entry:
-            fail(where, "needs 'since': the Babel release the ci target served when this was recorded")
-        since = entry["since"]
-        if babel_release_date(since) is None:
-            fail(where, f"'since' must be a Babel release such as '2026jul22', not {since!r}")
-        return _EXPECT_VALUES[expect], reason.strip(), since
+        if "checked_on" not in entry:
+            fail(where, "needs 'checked_on': the Babel release the ci target served when this entry was last checked")
+        checked_on = entry["checked_on"]
+        if babel_release_date(checked_on) is None:
+            fail(where, f"'checked_on' must be a Babel release such as '2026jul22', not {checked_on!r}")
+        return _EXPECT_VALUES[expect], reason.strip(), checked_on
 
     def issue_id(value, where):
         if not isinstance(value, str) or not _ISSUE_ID_RE.fullmatch(value):
@@ -267,7 +267,7 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
             # Row 1 is the header. bool is an int in Python, and YAML reads `yes` as one.
             if isinstance(row, bool) or not isinstance(row, int) or row < 2:
                 fail(where, f"'row' must be a row number in the sheet (2 or more), not {row!r}")
-            expect_pass, reason, since = common(entry, where)
+            expect_pass, reason, checked_on = common(entry, where)
             match_fields = {}
             for key in SHEET_ROW_MATCH_FIELDS:
                 if key in entry:
@@ -288,7 +288,7 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
                 row=row,
                 expect_pass=expect_pass,
                 reason=reason,
-                since=since,
+                checked_on=checked_on,
                 issue=issue_id(entry["issue"], where) if "issue" in entry else None,
                 **match_fields,
             )
@@ -303,7 +303,7 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
         if "issue" not in entry:
             fail(where, "needs 'issue'")
         issue = issue_id(entry["issue"], where)
-        expect_pass, reason, since = common(entry, where)
+        expect_pass, reason, checked_on = common(entry, where)
         repository = issue.partition("#")[0].lower()
         if allowed_repositories is not None and repository not in allowed_repositories:
             fail(
@@ -313,6 +313,8 @@ def parse_expectations(text: str, repositories=None, source: str = "expectations
             )
         if issue.lower() in issues:
             fail(where, f"more than one entry for issue {issue}")
-        issues[issue.lower()] = IssueExpectation(issue=issue, expect_pass=expect_pass, reason=reason, since=since)
+        issues[issue.lower()] = IssueExpectation(
+            issue=issue, expect_pass=expect_pass, reason=reason, checked_on=checked_on
+        )
 
     return Expectations(sheet_rows, issues)

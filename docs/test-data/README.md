@@ -65,7 +65,7 @@ but it is not in the release `ci` serves".
   check turns every insertion into a round of fixing `row:` values, and the entries should be
   keyed by something stable sooner than planned (or the rows moved out of the sheet first).
 - **Entries pile up with thin reasons.** A file that grows every release and is never pruned is
-  a list of ignored failures. `since:` is there so old entries can be found and re-examined.
+  a list of ignored failures. `checked_on:` is there so old entries can be found and re-examined.
 - **People are misled by the sheet.** A row whose cell says "expected to pass" while an entry
   here says otherwise is confusing to someone who only reads the sheet. If that happens in
   practice, the sheet needs a column that says "overridden", or the cell has to be edited after
