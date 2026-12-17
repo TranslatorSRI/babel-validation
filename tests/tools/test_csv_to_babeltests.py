@@ -14,10 +14,12 @@ import requests
 import yaml
 from click.testing import CliRunner
 
+from babel_validation import parse_babel_tests
 from babel_validation.core.testrow import TestStatus
 from babel_validation.tools.csv_to_babeltests import (
     BlockEntry,
     build_blocks,
+    conflations_option,
     emit_yaml,
     main,
     read_csv,
@@ -295,6 +297,70 @@ def test_validate_blocks_never_sends_a_bad_cell_to_nodenorm():
         (3, TestStatus.Failed),
         (4, TestStatus.Failed),
     ]
+
+
+def test_validate_blocks_reports_a_cell_the_issue_parser_would_refuse():
+    blocks = {"Resolves": [BlockEntry(2, ["CHEBI:15365"]), BlockEntry(3, ["CHEBI=15365"])]}
+    nodenorm = RecordingNodeNorm()
+    results = validate_blocks(blocks, nodenorm)
+    assert [(r.row_idx, r.status) for r in results] == [(2, TestStatus.Passed), (3, TestStatus.Failed)]
+    assert "would be refused" in results[1].messages[0]
+    assert set(nodenorm.requested) == {"CHEBI:15365"}
+
+
+# --- --conflations-column ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cell, option",
+    [
+        ("", "conflations=none"),
+        (" none ", "conflations=none"),
+        ("gene_protein", "conflations=GeneProtein"),
+        ("drug_chemical", "conflations=DrugChemical"),
+        ("DrugChemical", "conflations=DrugChemical"),
+        # Both is what a BabelTest runs with when it names none.
+        ("gene_protein|drug_chemical", None),
+        ("DrugChemical + GeneProtein", None),
+    ],
+)
+def test_conflations_option(cell, option):
+    assert conflations_option(cell) == option
+
+
+def _with_conflations(*cells, **options):
+    rows = [{"CURIE": "CHEBI:1", "Equiv": "CHEBI:2", "Conflations": cell} for cell in cells]
+    arguments = {"label_column": None, "type_column": None, "emit_resolves": True, "dedupe": True, "skip_empty": True}
+    return build_blocks(rows, curie_column="CURIE", equivalent_curie_column="Equiv", **(arguments | options))
+
+
+def test_each_row_runs_with_its_own_conflations_and_the_issue_parser_reads_them():
+    blocks, _ = _with_conflations("", "gene_protein|drug_chemical", "", conflations_column="Conflations")
+    [with_equivalent, resolves] = parse_babel_tests(emit_yaml(blocks))
+    # The third row repeats the first; the second asks a different question, so it is not a duplicate.
+    assert with_equivalent.param_sets == [["CHEBI:1", "CHEBI:2", "conflations=none"], ["CHEBI:1", "CHEBI:2"]]
+    assert resolves.param_sets == [["CHEBI:1", "conflations=none"], ["CHEBI:1"]]
+
+
+def test_without_the_column_nothing_is_said_about_conflations():
+    blocks, _ = _with_conflations("gene_protein")
+    assert [e.param_set for e in blocks["ResolvesWith"]] == [["CHEBI:1", "CHEBI:2"]]
+
+
+def test_an_unknown_conflation_names_its_row():
+    with pytest.raises(click.ClickException, match="row 3: unknown conflations 'drug_protein'"):
+        _with_conflations("", "drug_protein", conflations_column="Conflations")
+
+
+def test_main_takes_the_conflations_column(tmp_path):
+    path = tmp_path / "in.csv"
+    path.write_text("CURIE,Conflations\nCHEBI:1,drug_chemical\n")
+    result = CliRunner().invoke(main, [str(path), "--curie-column", "CURIE", "--conflations-column", "Conflations"])
+    assert result.exit_code == 0, result.output
+    [resolves] = parse_babel_tests(result.output)
+    assert resolves.param_sets == [["CHEBI:1", "conflations=DrugChemical"]]
+    result = CliRunner().invoke(main, [str(path), "--curie-column", "CURIE", "--conflations-column", "Missing"])
+    assert result.exit_code == 1 and "--conflations-column 'Missing' not found" in result.output
 
 
 # --- CSV data-asset tests (csv_to_babeltests_fixture.csv, next to this file) ---

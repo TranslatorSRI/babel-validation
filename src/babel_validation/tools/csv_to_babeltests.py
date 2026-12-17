@@ -24,6 +24,7 @@ from __future__ import annotations
 import configparser
 import csv
 import io
+import re
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -33,9 +34,9 @@ import click
 import requests
 import yaml
 
-from babel_validation.assertions import ASSERTION_HANDLERS
+from babel_validation.assertions import ASSERTION_HANDLERS, CONFLATIONS_KEY
 from babel_validation.core.testrow import TestStatus
-from babel_validation.services.nodenorm import CachedNodeNorm
+from babel_validation.services.nodenorm import CONFLATION_FLAGS, CachedNodeNorm
 from babel_validation.sources.google_sheets import _redacted_reason
 
 # --- YAML emission ---------------------------------------------------------
@@ -128,6 +129,26 @@ def parse_csv_text(text: str, delimiter: str | None = None) -> list[dict[str, st
     return list(reader)
 
 
+def conflations_option(cell: str) -> str | None:
+    """The ``conflations=`` option for a conflations cell, or None if the default already says it.
+
+    The cell lists the conflations to turn on, as the Babel Validation Google Sheet does
+    (``gene_protein|drug_chemical``) or as a BabelTest does (``GeneProtein+DrugChemical``). Blank
+    means none, as it does in that sheet, although a BabelTest that says nothing runs with both.
+    Raises ValueError for any other name: ignoring it would ask a different question.
+    """
+    by_spelling = {name.lower(): name for name in CONFLATION_FLAGS}
+    asked_for = [name for name in re.split(r"[|+,]", cell) if name.strip()]
+    if [name.strip().lower() for name in asked_for] == ["none"]:
+        asked_for = []
+    chosen = {by_spelling.get(name.strip().lower().replace("_", "")) for name in asked_for}
+    if None in chosen:
+        raise ValueError(f"unknown conflations {cell[:100]!r}, expected some of {list(CONFLATION_FLAGS)}")
+    if chosen == set(CONFLATION_FLAGS):
+        return None
+    return f"{CONFLATIONS_KEY}=" + ("+".join(name for name in CONFLATION_FLAGS if name in chosen) or "none")
+
+
 def build_blocks(
     rows: list[dict[str, str]],
     *,
@@ -138,17 +159,23 @@ def build_blocks(
     emit_resolves: bool,
     dedupe: bool,
     skip_empty: bool,
+    conflations_column: str | None = None,
 ) -> tuple[dict[str, list[BlockEntry]], list[str]]:
     """Turn CSV rows into ``{assertion_name: [BlockEntry, ...]}``.
 
     Returns ``(blocks, warnings)``. Warnings is a list of human-readable
     strings the caller can dump to stderr (e.g. "row 17: empty OutputID").
+
+    With ``conflations_column``, each assertion made from a row runs with the conflations its
+    cell lists (see ``conflations_option()``). Without it, they run with both, the default.
     """
     blocks: dict[str, list[BlockEntry]] = defaultdict(list)
     warnings: list[str] = []
     seen: dict[str, set[tuple[str, ...]]] = defaultdict(set)
 
     def add(assertion: str, param_set: list[str], row_idx: int) -> None:
+        if option is not None:
+            param_set = [*param_set, option]
         key = tuple(param_set)
         if dedupe and key in seen[assertion]:
             return
@@ -162,6 +189,13 @@ def build_blocks(
         if not curie:
             warnings.append(f"row {row_idx}: empty {curie_column!r} — skipping")
             continue
+
+        option = None
+        if conflations_column is not None:
+            try:
+                option = conflations_option(row.get(conflations_column) or "")
+            except ValueError as e:
+                raise click.ClickException(f"row {row_idx}: {e}") from None
 
         if label_column is not None:
             label = (row.get(label_column) or "").strip()
@@ -254,25 +288,39 @@ def validate_blocks(
     attributed back to its source CSV row. ``CachedNodeNorm`` deduplicates
     network calls per CURIE, so the per-row loop is no slower than batching.
     """
-    # Pre-warm the cache, one request per assertion. prepare_params_lists() rejects whatever
+    # A cell such as "CHEBI=15365" makes the handlers raise rather than fail, as the issue parser
+    # would for the whole block. Report it against its row like any other bad cell.
+    refused: dict[tuple[str, int], str] = {}
+    for assertion, entries in blocks.items():
+        for index, entry in enumerate(entries):
+            try:
+                ASSERTION_HANDLERS[assertion.lower()].split_params(entry.param_set)
+            except ValueError as e:
+                refused[(assertion, index)] = f"An issue with this test would be refused: {e}"
+
+    # Pre-warm the cache, one request per assertion and set of conflations. prepare_params_lists() rejects whatever
     # test_with_nodenorm() would (a blank cell, a malformed CURIE, the wrong number of params)
     # and warms only the rest, so a bad cell never reaches NodeNorm, not even in this batch.
     # The rejected entries get their failure message from the per-entry run below.
     for assertion, entries in blocks.items():
         handler = ASSERTION_HANDLERS[assertion.lower()]
-        handler.prepare_params_lists([entry.param_set for entry in entries], nodenorm, label="pre-warm")
+        usable = [entry.param_set for index, entry in enumerate(entries) if (assertion, index) not in refused]
+        handler.prepare_params_lists(usable, nodenorm, label="pre-warm")
 
     results: list[ValidationResult] = []
     for assertion, entries in blocks.items():
         handler = ASSERTION_HANDLERS[assertion.lower()]
-        for entry in entries:
-            test_results = list(
-                handler.test_with_nodenorm(
-                    [entry.param_set],
-                    nodenorm,
-                    label=f"row {entry.row_idx}",
+        for index, entry in enumerate(entries):
+            if (assertion, index) in refused:
+                test_results = [handler.failed(refused[(assertion, index)])]
+            else:
+                test_results = list(
+                    handler.test_with_nodenorm(
+                        [entry.param_set],
+                        nodenorm,
+                        label=f"row {entry.row_idx}",
+                    )
                 )
-            )
             if test_results and all(r.status == TestStatus.Passed for r in test_results):
                 status = TestStatus.Passed
                 messages: list[str] = []
@@ -378,6 +426,15 @@ def load_nodenorm_url(target_name: str, targets_ini_path: Path) -> str:
     help="Column with a CURIE that should merge to the same canonical id → emits a ResolvesWith block.",
 )
 @click.option(
+    "--conflations-column",
+    default=None,
+    help=(
+        "Column with the NodeNorm conflations each row's tests run with, such as "
+        "'gene_protein|drug_chemical' or 'GeneProtein+DrugChemical'; blank means none. "
+        "Default: both, as a BabelTest runs when it names none."
+    ),
+)
+@click.option(
     "--resolves/--no-resolves",
     "emit_resolves_flag",
     default=None,
@@ -415,6 +472,7 @@ def main(
     label_column: str | None,
     type_column: str | None,
     equivalent_curie_column: str | None,
+    conflations_column: str | None,
     emit_resolves_flag: bool | None,
     dedupe: bool,
     skip_empty: bool,
@@ -448,6 +506,7 @@ def main(
         (label_column, "--label-column"),
         (type_column, "--type-column"),
         (equivalent_curie_column, "--equivalent-curie-column"),
+        (conflations_column, "--conflations-column"),
     ]:
         if col_name and rows and col_name not in rows[0]:
             raise click.ClickException(
@@ -463,6 +522,7 @@ def main(
         emit_resolves=emit_resolves,
         dedupe=dedupe,
         skip_empty=skip_empty,
+        conflations_column=conflations_column,
     )
 
     if not blocks:
