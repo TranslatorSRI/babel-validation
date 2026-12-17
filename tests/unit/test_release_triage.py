@@ -97,8 +97,8 @@ def test_a_changed_row_that_has_an_entry_means_delete_the_entry_or_report_a_regr
         """
 google_sheet:
   nodenorm:
-    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
-    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, since: 2026jul22}
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
+    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, checked_on: 2026jul22}
 """
     )
     # As a run with those entries records them (tests/conftest.py, from the row_expectation mark).
@@ -129,8 +129,8 @@ def test_a_row_whose_entry_was_added_after_the_run_needs_nothing_more():
         """
 google_sheet:
   nodenorm:
-    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
-    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, since: 2026jul22}
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
+    - {row: 141, query_id: "UMLS:C0000141", expect: pass, reason: fixed, checked_on: 2026jul22}
 """
     )
     result = run([row("nodenorm", 318), row("nodenorm", 141, "failed", XPASS)], expectations)
@@ -146,8 +146,8 @@ def test_an_issue_whose_entry_was_added_after_the_run_is_not_proposed_again():
     expectations = parse_expectations(
         """
 github_issues:
-  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, since: 2026jul22}
-  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, since: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, checked_on: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, checked_on: 2026jul22}
 """
     )
     result = run(
@@ -201,7 +201,7 @@ def test_an_entry_that_says_what_the_sheet_says_is_to_be_deleted(outcome, msg, a
         f"""
 google_sheet:
   nodenorm:
-    - {{row: 318, query_id: "UMLS:C0000318", expect: {expect}, reason: whatever, since: 2026jul22}}
+    - {{row: 318, query_id: "UMLS:C0000318", expect: {expect}, reason: whatever, checked_on: 2026jul22}}
 """
     )
     props = {"row_expectation": applied} if applied else {}
@@ -230,7 +230,7 @@ def test_an_entry_that_says_what_the_issue_state_says_is_to_be_deleted(state, ms
     expectations = parse_expectations(
         f"""
 github_issues:
-  - {{issue: "NCATSTranslator/Babel#900", expect: {expect}, reason: whatever, since: 2026jul22}}
+  - {{issue: "NCATSTranslator/Babel#900", expect: {expect}, reason: whatever, checked_on: 2026jul22}}
 """
     )
     props = {"issue_expectation": applied} if applied else {}
@@ -280,7 +280,7 @@ def test_a_run_that_recorded_no_applied_entry_is_flagged():
         """
 google_sheet:
   nodenorm:
-    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, since: 2026jul22}
+    - {row: 318, query_id: "UMLS:C0000318", expect: fail, reason: ES returns null, checked_on: 2026jul22}
 """
     )
     old_run = [row("nodenorm", 318, "skipped", "expected", wasxfail=True), row("nodenorm", 2, "passed", None)]
@@ -329,10 +329,10 @@ def test_on_another_target_everything_is_a_difference_from_ci():
         """
 google_sheet:
   nodenorm:
-    - {row: 147, query_id: "UMLS:C0000147", expect: fail, reason: ES serves the Protein clique, since: 2026jul22}
-    - {row: 290, query_id: "UMLS:C0000290", expect: fail, reason: ES serves the Protein clique, since: 2026jul22}
+    - {row: 147, query_id: "UMLS:C0000147", expect: fail, reason: ES serves the Protein clique, checked_on: 2026jul22}
+    - {row: 290, query_id: "UMLS:C0000290", expect: fail, reason: ES serves the Protein clique, checked_on: 2026jul22}
 github_issues:
-  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, since: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1344", expect: fail, reason: not built yet, checked_on: 2026jul22}
 """
     )
     fail = {"row_expectation": "fail"}
@@ -443,8 +443,8 @@ def test_a_changed_issue_that_has_an_entry_means_delete_the_entry_or_report_a_re
     expectations = parse_expectations(
         """
 github_issues:
-  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, since: 2026jul22}
-  - {issue: "NCATSTranslator/Babel#1109", expect: fail, reason: not built yet, since: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#900", expect: pass, reason: held open, checked_on: 2026jul22}
+  - {issue: "NCATSTranslator/Babel#1109", expect: fail, reason: not built yet, checked_on: 2026jul22}
 """
     )
     result = run(
@@ -524,7 +524,7 @@ def test_the_report_never_says_to_close_an_issue():
     result = run([issue("NCATSTranslator/Babel#900", "failed", XPASS, issue_state="open", issue_failing_assertions=0)])
     text = render(result, "2026jul22")
     assert "Do NOT close them from here" in text
-    assert "  - issue: NCATSTranslator/Babel#900\n    expect: pass\n    reason: TODO\n    since: 2026jul22" in text
+    assert "  - issue: NCATSTranslator/Babel#900\n    expect: pass\n    reason: TODO\n    checked_on: 2026jul22" in text
 
 
 def test_proposed_entries_load_once_their_reasons_are_written():
@@ -560,7 +560,7 @@ def test_proposed_entries_load_once_their_reasons_are_written():
 
 def test_without_a_release_the_proposals_cannot_be_loaded_as_they_are():
     text = render(run([row("nodenorm", 318)]), None)
-    assert "since: TODO" in text
+    assert "checked_on: TODO" in text
     assert text.startswith("Triage of 1 tests on ci\n")
 
 
@@ -700,10 +700,10 @@ def workspace(tmp_path):
 
 def test_main_exits_1_when_something_needs_attention(workspace, capsys):
     write, main = workspace
-    assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)]), "--since", "2026jul22") == 1
+    assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)]), "--checked-on", "2026jul22") == 1
     out = capsys.readouterr().out
     assert "Sheet rows that fail but are expected to pass: 1" in out
-    assert "since: 2026jul22" in out
+    assert "checked_on: 2026jul22" in out
 
 
 def test_main_exits_0_on_a_clear_run_without_asking_the_service_anything(workspace, capsys, monkeypatch):
@@ -728,14 +728,14 @@ def test_main_reads_the_release_from_status_when_not_told(workspace, capsys, mon
     monkeypatch.setattr(release_triage, "fetch_status", fake_status)
     assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)])) == 1
     assert asked == [("https://nodenorm.invalid/status", "nodenorm")]
-    assert "since: 2026sep24" in capsys.readouterr().out
+    assert "checked_on: 2026sep24" in capsys.readouterr().out
 
 
 def test_main_leaves_todo_when_status_reports_no_release(workspace, capsys, monkeypatch):
     write, main = workspace
     monkeypatch.setattr(release_triage, "fetch_status", lambda url, service: {"error": "ConnectionError"})
     assert main("--jsonl", write("ci.jsonl", [row("nodenorm", 318)])) == 1
-    assert "since: TODO" in capsys.readouterr().out
+    assert "checked_on: TODO" in capsys.readouterr().out
 
 
 def test_main_exits_2_when_the_file_has_nothing_for_the_target(workspace, capsys):
@@ -762,7 +762,7 @@ def test_main_rejects_an_unknown_target(workspace):
 def test_main_lists_only_differences_on_another_target(workspace, capsys):
     write, main = workspace
     records = [row("nodenorm", 318, target="dev")]
-    assert main("--jsonl", write("dev.jsonl", records), "--target", "dev", "--since", "2026jul22") == 1
+    assert main("--jsonl", write("dev.jsonl", records), "--target", "dev", "--checked-on", "2026jul22") == 1
     out = capsys.readouterr().out
     assert "== Where dev differs from ci: 1" in out
     assert "Proposed entries" not in out

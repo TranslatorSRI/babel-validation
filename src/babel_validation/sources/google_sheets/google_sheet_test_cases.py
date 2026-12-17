@@ -167,8 +167,8 @@ def _row_marks(tr: TestRow, row_count: int, service: str, entry: SheetRowExpecta
     return [
         applied,
         pytest.mark.xfail(
-            reason=f"Test row {row_count} is expected to fail {name} by {EXPECTATIONS_FILE} (since Babel "
-            f"{entry.since}): {entry.reason}" + (f" ({entry.issue})" if entry.issue else "") + f": {tr}",
+            reason=f"Test row {row_count} is expected to fail {name} by {EXPECTATIONS_FILE} (checked on Babel "
+            f"{entry.checked_on}): {entry.reason}" + (f" ({entry.issue})" if entry.issue else "") + f": {tr}",
             strict=True,
         ),
     ]

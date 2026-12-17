@@ -40,7 +40,7 @@ class SearchByNameHandler(NameResTest):
         label: str = "",
     ) -> Iterator[TestResult]:
         [search_query, expected_curie_from_test] = params
-        expected_curie_result = nodenorm.normalize_curie(expected_curie_from_test, **self.NODENORM_PARAMS)
+        expected_curie_result = nodenorm.normalize_curie(expected_curie_from_test)
         if not expected_curie_result:
             yield self.failed(f"Unable to normalize CURIE {expected_curie_from_test} in {label}")
             return
@@ -113,7 +113,7 @@ class ShouldNotHaveSynonymHandler(NameResTest):
         label: str = "",
     ) -> Iterator[TestResult]:
         [curie, *synonyms] = params
-        normalized = nodenorm.normalize_curie(curie, **self.NODENORM_PARAMS)
+        normalized = nodenorm.normalize_curie(curie)
         if not normalized:
             yield self.failed(f"Unable to normalize CURIE {curie!r} in {label}")
             return

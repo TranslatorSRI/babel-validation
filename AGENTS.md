@@ -135,7 +135,7 @@ it. To fix a branch cut before the rename, run
 - `core/testrow.py` — `TestRow` dataclass (models a single Google Sheet test row), `TestStatus` enum, `TestResult` dataclass
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
 - `core/expectations.py` — loads and checks `tests/expectations.yaml` (`load_expectations()`, `Expectations.for_sheet_row()`, `for_issue()`); it only reads the file, and the expectation is applied where it is set: `GoogleSheetTestCases.test_rows()` for rows, `tests/github_issues/test_github_issues.py` for issues
-- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
+- `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `offered_babel_releases()` and `babel_release_params()` for asking NodeNorm ES for a particular release it holds, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
@@ -159,7 +159,20 @@ with that passes. Build the query with `search_query()` in
 `sources/github/github_issues_test_cases.py`, which refuses any other kind; the harness and
 `assertion_authors.py` both do. For the same reason, read the token with `github_token()` from
 that file, never with a fallback to `gh auth token`: everything should run with the token CI
-runs with.
+runs with. The one exception is `src/feedback_triage/`, which reads a private
+tracker through the `gh` command: the CI token cannot read it, and the tool never runs in CI.
+
+### Feedback triage (`src/feedback_triage/`)
+
+An experimental tool, kept apart from the library because it is of little use without a private triage
+repository that most people who clone this one cannot see. It is the deterministic part of triaging
+reports from an upstream tracker (Translator's private feedback repository) into Babel issues, as
+`docs/feedback-triage.md` describes. Run it from a checkout with `uv run python -m feedback_triage`:
+the wheel leaves it out, so it is not installed with `babel_validation`. It may import
+`babel_validation`, but **nothing in `babel_validation` may import it**, or the installed library
+would fail on that import. Its tests are in `tests/feedback/unit/`.
+
+`survey` computes each report's state from its comments and the component issues it links and moves an answered entry to `queue/waiting/`, where a short acknowledgement does not bring it back while it waits for a fix, `next`/`claim`/`release` hand out reports to sessions working in parallel (a claim is an exclusive file create, and every Git operation in the private triage clone runs here under one lock), `file-issue` files a component issue only after checking the draft (nothing of the report's own text, tests that fail on `ci`, no other entry or open issue about the same CURIEs) and adds the notice that nobody reviewed it, `wait` marks an answered report's comments read (the maintainer's call), `sync` checks every queue entry and pushes, `check` runs a draft's BabelTests on several targets and `link` builds a Babel Explorer link. `classify()`, `load_entry()`, `entry_status()` and the renderers are pure, so its tests need no network. The tracker and the queue are private, so the module names neither: `config.yaml` in the triage repository does
 
 ### Test Framework (`tests/`)
 
@@ -171,15 +184,16 @@ The core of this project. Tests validate NodeNorm and NameRes services across mu
 Google Sheet. Its ID comes from the `BABEL_VALIDATION_SHEET_ID` environment variable (`.env`
 locally, a repository secret in Actions) and is deliberately not checked in.
 `src/babel_validation/sources/google_sheets/google_sheet_test_cases.py` fetches and parses
-the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`. A failing row's report gets a "Google Sheet row" section with its category, source and query (`pytest_runtest_makereport` in `conftest.py`, from the properties the test records; like any report section, it is printed only under the default `--show-capture=all`); the ID deliberately stays the row number, since the dashboard's history is keyed on it. Most rows cite their Source URL under the old `TranslatorSRI/{Babel,NodeNormalization,NameResolution}` names, which aren't in the `Repositories` allowlist, so `TestRow.from_data_row` rewrites them to `NCATSTranslator` (`current_source_url()` in `core/testrow.py`); GitHub redirects the result, including to issues since transferred to Babel.
+the rows into `TestRow` dataclasses. Rows marked as not expected to pass are wrapped with `pytest.mark.xfail(strict=True)`. Tests are parametrized by row, with IDs like `gsheet:row=42`. A row's NodeNorm request always names both conflations (`TestRow.nodenorm_conflation_params()`): `true` for each one its Conflations cell lists and `false` for the rest, because NodeNorm Redis's GET and NodeNorm ES default `drug_chemical_conflate` differently (NCATSTranslator/NodeNormalization#398), and a row that left it out was a different question on each. A BabelTest assertion names both too, as `true` (`AssertionHandler.CONFLATIONS`) unless its params list has a `conflations=` option: `split_conflations()` reads it, and the handler is given a `ConflatedNodeNorm` that applies it, so a handler never passes conflation parameters itself. A failing row's report gets a "Google Sheet row" section with its category, source and query (`pytest_runtest_makereport` in `conftest.py`, from the properties the test records; like any report section, it is printed only under the default `--show-capture=all`); the ID deliberately stays the row number, since the dashboard's history is keyed on it. Most rows cite their Source URL under the old `TranslatorSRI/{Babel,NodeNormalization,NameResolution}` names, which aren't in the `Repositories` allowlist, so `TestRow.from_data_row` rewrites them to `NCATSTranslator` (`current_source_url()` in `core/testrow.py`); GitHub redirects the result, including to issues since transferred to Babel.
 
 **Expectations overlay:** `tests/expectations.yaml` records where a test case is expected to do
 something other than what its own source says: a sheet row whose cell says "expected to pass"
 but which fails on `ci`, an open issue whose BabelTests all pass but which is held open, a
 closed issue whose fix is not in the Babel release `ci` serves. Each entry has `expect: pass`
-or `expect: fail`, a `reason` and the Babel release it was recorded `since`, and applies on
-every target; `ci` is the reference, so the file is kept such that a run against `ci` is clear
-and other targets show where they differ. **After a new Babel release, follow
+or `expect: fail`, a `reason` and `checked_on` (the Babel release `ci` served when the entry was
+last checked, not the release with a fix), and applies on every target; `ci` is the reference,
+so the file is kept such that a run against `ci` is clear and other targets show where they
+differ. **After a new Babel release, follow
 `docs/release-triage.md`** rather than editing the sheet or the issues; `docs/test-data/README.md`
 says why expectations live here. Three rules keep the file from hiding anything:
 
@@ -203,9 +217,10 @@ says why expectations live here. Three rules keep the file from hiding anything:
 **End-of-run summary:** after pytest's own list of failed tests and just above its final counts line, `pytest_terminal_summary` in `conftest.py` (a `tryfirst` wrapper, so it prints last: a plain hook would land above that list) prints the targets and category filters, a one-line result per service (NodeNorm, NameRes, Other), and a table with a row per target under each service, then under "Other" one per remaining directory of `tests/` with the files it holds. Skipped and xfailed tests (category-filtered rows, known failures) are left out of the rate, which `pass_rate()` keeps to 1–99% unless everything or nothing passed, so 100% means nothing failed; a strict XPASS counts as a failure. It then lists every test that failed, errored or xpassed anywhere, and (with several `--target`s) every test whose outcome differs between targets, grouped by pattern ("failed on dev; passed on prod"), failures first, with each test's full node ID from the target where it went wrong (so it can be found in the log or rerun) and, when there is one, an allowlisted link to the GitHub issue or sheet Source URL behind it. Links come from the dashboard's `annotate_result` in `generate_report.py`, so the two agree: a GitHub issue test links to its issue and a Google Sheet row (`*_from_gsheet.py`, `:row=N`) to its recorded `source_url`, each only if it points into a `Repositories` repo, because this output lands in public Actions logs. `--summary-max-listed` sets how many tests it lists (0 for counts only, -1 for all). `build_summary` in `tests/_pytest_helpers.py` does the counting, reusing `classify_record`/`parse_nodeid` from `generate_report.py` so outcomes are counted the way the dashboard counts them; `render_summary` returns lines of `(text, markup)` segments, which conftest writes through `terminalreporter.write()` so pytest drops the colour for `--color=no`, `NO_COLOR` and piped output. Unit tests compare `plain_text()` of the rendering.
 
 **Test modules:**
-- `tests/nodenorm/` — NodeNorm tests (normalization accuracy, preferred IDs/labels, Biolink types, conflation, descriptions, OpenAPI spec, setid endpoint)
+- `tests/nodenorm/` — NodeNorm tests (normalization accuracy, preferred IDs/labels, Biolink types, conflation, descriptions, OpenAPI spec, setid endpoint, choosing a Babel release with `babel_version`)
 - `tests/nameres/` — NameRes tests (label lookup, autocomplete, Biolink type filtering, blocklist, taxon_specific flag)
 - `tests/unit/` (and `tests/github_issues/unit/`) — Offline tests for the library in `src/babel_validation/`: service caching, Google Sheet parsing and downloading, the report generator, the issue parser. Marked `unit`. CI runs `pytest -m unit` on every PR, so it is the marker that makes a test offline, not the directory: `tests/test_cache_dir.py`, `tests/test_environment/test_assertions_docs.py` and the `unit`-marked tests in `tests/test_environment/test_assertions.py` run there too, while the rest of `tests/test_environment/` is live
+- `tests/feedback/unit/` — Offline tests for the feedback-triage tool, marked `unit` and kept apart from the library's as its code is
 - `tests/nodenorm/by_issue/` — Per-issue regression tests for NodeNorm, one or more GitHub issues each; `by_issue/biothings/` holds those for NodeNorm ES bugs filed in `biothings/NodeNormalizationAPI` and `biothings/pending.api`
 
 ### Dashboard Website
@@ -242,6 +257,12 @@ hostile, not merely as data that might be malformed:
   can write one, and we parse it into live NodeNorm/NameRes calls.
 - **The Google Sheet** (`src/babel_validation/sources/google_sheets/`) — anyone with edit access.
 - **Anything off the network**, including a service's response.
+- **Reports in an upstream tracker** (`src/feedback_triage/`) — anyone who can file one, and
+  the tracker is private while this repository and Babel's are public. So besides being
+  hostile text, a report is confidential: only a link to it and a restatement of the problem
+  from what NodeNorm and NameRes return may go into an issue, a commit, a pull request or a
+  file here. The queue that quotes reports lives in a private repository cloned under `data/`
+  (`docs/feedback-triage.md`).
 
 `tests/targets.ini` is the exception: its URLs and its `Repositories` list are checked-in config,
 so they are trusted, and guards belong on what the issue supplies rather than on them.

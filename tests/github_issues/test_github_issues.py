@@ -98,8 +98,8 @@ def test_github_issue(
             reason = f"Issue {github_issue.html_url} is expected to fail because the issue is open."
         else:
             reason = (
-                f"Issue {github_issue.html_url} is closed but expected to fail by {EXPECTATIONS_FILE} (since "
-                f"Babel {entry.since}): {entry.reason}. If it now passes, delete the entry."
+                f"Issue {github_issue.html_url} is closed but expected to fail by {EXPECTATIONS_FILE} (checked on "
+                f"Babel {entry.checked_on}): {entry.reason}. If it now passes, delete the entry."
             )
         request.node.add_marker(pytest.mark.xfail(reason=reason, raises=OpenIssueMarkerAbsorbsNothing, strict=True))
 

@@ -64,6 +64,74 @@ The meaning of each element in a params list depends on the assertion type (see 
 For most assertions the elements are CURIEs; for `HasLabel` the second element is a
 label string; for `ResolvesWithType` the first element is a Biolink type.
 
+## Choosing Conflations
+
+Babel keeps some closely related concepts in separate cliques, and NodeNorm can be asked to
+combine them into one result: **GeneProtein** conflation combines a protein-coding gene with the
+proteins it encodes, and **DrugChemical** conflation combines a drug with its active ingredient.
+NodeNorm assertions run with both on, because that is what Translator users generally mean by
+"these two concepts should be combined". **Most tests need nothing more.**
+
+What DrugChemical conflation does with a drug that has several active ingredients is less settled.
+Babel [means to join it to none of them](https://github.com/NCATSTranslator/Babel/blob/main/src/createcompendia/drugchemical.py),
+since it would otherwise join its ingredients to each other, but some get through
+([Babel#1459](https://github.com/NCATSTranslator/Babel/issues/1459)): in Babel 2026jul22, an
+omeprazole / sodium bicarbonate capsule (`UMLS:C1704026`) is kept apart from omeprazole, while an
+acetaminophen / codeine tablet (`UMLS:C1244781`) normalizes to codeine. So check what NodeNorm
+returns for such a drug before writing a test that depends on it.
+
+To ask about the cliques themselves, or about one conflation, add a `conflations=` parameter. It
+lists the conflations to turn on, and any it does not name is turned off:
+
+| Parameter | GeneProtein | DrugChemical |
+| --- | --- | --- |
+| *(left out)* | on | on |
+| `conflations=none` | off | off |
+| `conflations=GeneProtein` | on | off |
+| `conflations=DrugChemical` | off | on |
+| `conflations=GeneProtein+DrugChemical` | on | on |
+
+It applies only to the params list it is in, and is written the same way in both syntaxes:
+
+```
+{{BabelTest|ResolvesWith|CHEBI:31941|PUBCHEM.COMPOUND:43805|conflations=none}}
+```
+
+````
+```yaml
+babel_tests:
+  ResolvesWith:
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805]
+    - [CHEBI:31941, PUBCHEM.COMPOUND:43805, conflations=none]
+```
+````
+
+Those two YAML entries ask different questions. With both conflations on, the two oxaliplatin
+identifiers give one result if anything joins them; with `conflations=none`, only if Babel puts
+them in the same clique.
+
+| To test that… | Write |
+| --- | --- |
+| Translator users see these as one concept | `ResolvesWith` |
+| these are in the same clique | `ResolvesWith` with `conflations=none` |
+| DrugChemical conflation is what joins these | `ResolvesWith` with `conflations=DrugChemical`, and `DoesNotResolveWith` with `conflations=none` |
+| these are different concepts, even when conflated | `DoesNotResolveWith` |
+| these are separate cliques, whether or not a conflation joins them | `DoesNotResolveWith` with `conflations=none` |
+| this CURIE's own clique has this label or type, whatever it is conflated with | `HasLabel` or `ResolvesWithType` with `conflations=none` |
+
+The names are case-insensitive. Put the parameter last, so that it is easy to see, though it is
+accepted anywhere in the params list. Join two conflations with `+`, not a comma, which YAML would
+read as the start of another parameter.
+
+A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
+twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is
+`conflations:none` or any other `name=value` where a CURIE belongs. As an ordinary failure it would
+look like the failure an open issue is expected to have, and nobody would notice. Labels, searches
+and synonyms are free text, so one such as `conflation: a review` is left alone; only a single word
+like `conflation=` is refused there. NameRes assertions and `Needed` refuse the parameter in the
+same way: NameRes indexes its names under the conflated identifier, so there is nothing to choose.
+A note in `Needed` can otherwise say anything.
+
 ## Limits
 
 Issue bodies are untrusted input — anyone can write one, and nothing reviews it before the
@@ -107,6 +175,9 @@ ADDING_NEW = """\
    - `WIKI_EXAMPLES` — complete `{{BabelTest|...}}` lines, reproduced verbatim.
    - `YAML_PARAMS` — indented list entries for the YAML example.
 
+   Every example must pass, since readers copy them to try the syntax:
+   `tests/test_environment/test_assertion_examples.py` runs them against each target.
+
    These are rendered into this file, so write them for someone reading this README
    rather than for someone reading the class.
 
@@ -119,9 +190,15 @@ ADDING_NEW = """\
    subclasses). It receives one params_list at a time, of a length you declared, already
    stripped and — unless the handler sets `VALIDATE_CURIES = False` — with its CURIEs
    validated and pre-warmed in the NodeNorm cache, so you can index into it directly.
+   The NodeNorm service it is given already applies the conflations, including any the
+   params_list chose, so call `normalize_curie()` and `normalize_curies()` without any
+   conflation parameters. A `conflations=` parameter is taken out before the params are
+   counted or passed on.
    Yield one result per thing checked, usually one per CURIE, so a failure names the CURIE
    that failed. Override `curie_params()` if some params are not CURIEs; see `HasLabel`
-   and `SearchByName`.
+   and `SearchByName`. The others are taken for free text, in which a mistaken
+   `conflations=` is mostly let through: if they are not, override `non_text_params()`
+   too, as `ResolvesWithType` does.
 
 5. Import it in `__init__.py` and add an instance to `ASSERTION_HANDLERS`. Order does not
    matter — this file groups handlers by the service they test.
