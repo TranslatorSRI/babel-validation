@@ -165,7 +165,9 @@ fourth itself:
    what is undecided, with the CURIEs it is about. A mistyped test (one CURIE for `ResolvesWith`,
    `CHEBI 15365`, a `ResolvesWithType` whose type is not first or lacks `biolink:`) would fail
    whatever is true, so it is `rejected` and the draft refused. Tests go in the issue body: the
-   harness does not read comments.
+   harness does not read comments. They run with GeneProtein and DrugChemical conflation both
+   on, so a problem seen only with one of them off cannot be tested yet (#169): use `Needed`
+   and say which conflation it needs.
 4. **A notice, last, that a coding agent filed it without review**, to be deleted once a
    maintainer has checked it. `--agent` says who. Most issues in these trackers are written by
    coding agents and carry no such notice, because only developers and their agents read them.
