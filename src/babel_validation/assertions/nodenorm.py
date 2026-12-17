@@ -36,6 +36,7 @@ class DoesNotResolveHandler(NodeNormTest):
     DESCRIPTION = (
         "Each CURIE in each params_list must fail to resolve (return null) in NodeNorm. "
         "Use this to confirm that an identifier is intentionally not normalizable. "
+        "The identifier need not be a well-formed CURIE, but one without a colon fails. "
         f"{_CONFLATION}"
     )
     PARAMETERS = "One or more CURIEs per params_list."
@@ -45,6 +46,20 @@ class DoesNotResolveHandler(NodeNormTest):
     # A param that isn't even a well-formed CURIE trivially does not resolve, and
     # asserting that is the whole point of this assertion — so don't reject it.
     VALIDATE_CURIES = False
+
+    def _rejection(self, index: int, params: ParamsList, label: str) -> TestResult | None:
+        """Also reject a param with no colon. It is more likely a mistake (a prefix left out, a
+        misspelled option) than an identifier, and it would pass whatever NodeNorm holds."""
+        rejection = super()._rejection(index, params, label)
+        if rejection:
+            return rejection
+        without_colon = [param for param in params if ":" not in param]
+        if without_colon:
+            return self.failed(
+                f"{self.display_name()} requires identifiers with a prefix and a colon, "
+                f"but params_list {index} in {label} has {without_colon}"
+            )
+        return None
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:

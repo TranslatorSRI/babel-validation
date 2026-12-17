@@ -116,9 +116,9 @@ accepted anywhere in the params list. Join two conflations with `+`, not a comma
 read as the start of another parameter.
 
 A mistake in it (a misspelling such as `conflation=none`, an unknown conflation, the parameter
-twice or on its own) is an error for the whole issue, as an unknown assertion name is. As an
-ordinary failure it would look like the failure an open issue is expected to have, and nobody would
-notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
+twice or on its own) is an error for the whole issue, as an unknown assertion name is, and so is any
+other `name=value` where a CURIE belongs. As an ordinary failure it would look like the failure an
+open issue is expected to have, and nobody would notice. NameRes assertions and `Needed` refuse it in the same way: NameRes indexes its names under
 the conflated identifier, so there is nothing to choose.
 
 ## Limits

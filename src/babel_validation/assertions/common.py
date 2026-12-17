@@ -15,6 +15,9 @@ class NeededHandler(AssertionHandler):
     WIKI_EXAMPLES = ["{{BabelTest|Needed}}"]
     YAML_PARAMS = "    - placeholder"
 
+    def curie_params(self, params: ParamsList) -> ParamsList:
+        return []  # nor do they have to be CURIEs
+
     def why_rejected(self, params: ParamsList, label: str = "") -> str | None:
         return None  # its params are ignored, so none can be wrong
 

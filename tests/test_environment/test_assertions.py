@@ -109,8 +109,16 @@ def test_resolves_with_blames_the_odd_curie_out(nodenorm):
 @pytest.mark.unit
 def test_does_not_resolve_accepts_a_malformed_identifier(nodenorm):
     """A junk identifier is exactly what DoesNotResolve exists to assert about."""
-    results = list(DoesNotResolveHandler().test_with_nodenorm([["not a curie"]], nodenorm, "test"))
+    results = list(DoesNotResolveHandler().test_with_nodenorm([["NOT A PREFIX: 1"]], nodenorm, "test"))
     assert [status for status, _ in _messages(results)] == [TestStatus.Passed], _messages(results)
+
+
+@pytest.mark.unit
+def test_does_not_resolve_fails_an_identifier_without_a_colon(nodenorm):
+    """It could never resolve, so it would pass whatever NodeNorm holds."""
+    results = list(DoesNotResolveHandler().test_with_nodenorm([["FAKENS:1", "15365"]], nodenorm, "test"))
+    assert [status for status, _ in _messages(results)] == [TestStatus.Failed], _messages(results)
+    assert "'15365'" in results[0].message and nodenorm.post_calls == []
 
 
 @pytest.mark.unit
@@ -352,6 +360,27 @@ def test_a_mistaken_conflations_option_is_an_error(params, message):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("resolves", ["A:1", "conlfations=none"]),
+        ("doesnotresolve", ["A:1", "conlfations=none"]),
+        ("resolveswithtype", ["biolink:Gene", "A:1", "gene_protein=false"]),
+        ("haslabel", ["A:1", "alpha", "conlfations=none"]),
+        ("searchbyname", ["water", "A:1", "conlfations=none"]),
+    ],
+)
+def test_a_misspelled_option_is_an_error_where_a_curie_belongs(name, params):
+    with pytest.raises(ValueError, match="neither a CURIE nor an option"):
+        ASSERTION_HANDLERS[name].split_params(params)
+
+
+@pytest.mark.unit
+def test_needed_may_say_anything():
+    assert ASSERTION_HANDLERS["needed"].split_params(["which label, x=y?"])[0] == ["which label, x=y?"]
+
+
+@pytest.mark.unit
 def test_a_mistaken_conflations_option_is_quoted_escaped_and_cut_short():
     with pytest.raises(ValueError) as excinfo:
         split_conflations(["A:1", "conflations=\x1b[2J" + "x" * 5000])
@@ -364,6 +393,8 @@ def test_free_text_with_an_equals_sign_is_not_an_option(nodenorm):
     """A label or a search can be any text, such as a SMILES string."""
     for text in ("CC(=O)O", "a theory of conflation: x = y", "conflations"):
         assert split_conflations(["A:1", text]) == (["A:1", text], None)
+        assert ASSERTION_HANDLERS["searchbyname"].split_params([text, "A:1"])[0] == [text, "A:1"]
+        assert ASSERTION_HANDLERS["shouldnothavesynonym"].split_params(["A:1", text])[0] == ["A:1", text]
     [result] = ASSERTION_HANDLERS["haslabel"].test_with_nodenorm([["A:1", "CC(=O)O"]], nodenorm, "test")
     assert "expected 'CC(=O)O'" in result.message
 

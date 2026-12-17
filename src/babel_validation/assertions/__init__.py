@@ -197,10 +197,15 @@ class AssertionHandler:
         """Separate a params_list into its params and the conflations to run it with.
 
         Raises ValueError for a mistaken ``conflations=`` option, or one on an assertion that does
-        not take it. Assertion() calls this for every params_list it is created with, so such a
+        not take it. A ``name=value`` where a CURIE belongs, or past the last param, counts as a
+        mistaken one, however it is spelled; free text such as a label is left alone. Assertion() calls this for every params_list it is created with, so such a
         mistake stops an issue from being parsed, as a malformed YAML block does.
         """
         others, chosen = split_conflations(params)
+        surplus = [] if self.MAX_PARAMS is None else others[self.MAX_PARAMS :]
+        for param in [*self.curie_params(others), *surplus]:
+            if "=" in param and ":" not in param:
+                raise ValueError(f"{_shown(param)} is neither a CURIE nor an option: {_CONFLATIONS_USAGE}")
         if chosen is None:
             return others, self.CONFLATIONS
         if not self.TAKES_CONFLATIONS:
