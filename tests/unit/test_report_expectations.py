@@ -60,8 +60,14 @@ TARGETS_INI = (
 )
 
 
-def _record(nodeid, outcome="passed", wasxfail=False, msg=None):
-    return {"id": nodeid, "when": "call", "outcome": outcome, "wasxfail": wasxfail, "props": {}, "msg": msg}
+def _record(nodeid, outcome="passed", wasxfail=False, msg=None, props=None):
+    return {"id": nodeid, "when": "call", "outcome": outcome, "wasxfail": wasxfail, "props": props or {}, "msg": msg}
+
+
+# The properties a run records when it applies an entry (tests/conftest.py and
+# tests/github_issues/test_github_issues.py).
+ROW_FAIL = {"row_expectation": "fail"}
+HELD_OPEN = {"issue_expectation": "pass", "issue_state": "open"}
 
 
 def _expectations(text=EXPECTATIONS_YAML):
@@ -85,7 +91,7 @@ def _report(expectations=None):
 class TestResultExpectation:
     def test_an_overridden_sheet_row_carries_its_entry(self):
         records = [
-            _record(NODENORM_ROW % "dev-", "skipped", wasxfail=True),
+            _record(NODENORM_ROW % "dev-", "skipped", wasxfail=True, props=ROW_FAIL),
             # The same row number in the other service has no entry of its own.
             _record(NAMERES_ROW % ("dev-", 131)),
         ]
@@ -100,7 +106,7 @@ class TestResultExpectation:
 
     def test_an_issue_result_carries_its_entry_whatever_the_case_of_its_id(self):
         records = [
-            _record(ISSUE_TEST % ("dev-", "ncatstranslator/babel#900")),
+            _record(ISSUE_TEST % ("dev-", "ncatstranslator/babel#900"), props=HELD_OPEN),
             _record(ISSUE_TEST % ("dev-", "NCATSTranslator/Babel#71")),
         ]
         results, _, _ = build_results(records, TARGETS, ALLOWLIST, _expectations())
@@ -114,7 +120,7 @@ class TestResultExpectation:
         assert "expectation" not in by_issue["NCATSTranslator/Babel#71"]
 
     def test_the_entry_is_on_the_result_once_whichever_targets_ran(self):
-        records = [_record(NODENORM_ROW % "dev-", "failed"), _record(NODENORM_ROW % "prod-")]
+        records = [_record(NODENORM_ROW % "dev-", "failed", props=ROW_FAIL), _record(NODENORM_ROW % "prod-")]
         results, _, _ = build_results(records, TARGETS, ALLOWLIST, _expectations())
         (result,) = results.values()
         assert set(result["outcomes"]) == {"dev", "prod"}
@@ -134,13 +140,35 @@ class TestResultExpectation:
         assert results[key] == {"kind": "blocklist", "outcomes": {"dev": {"o": "failed"}}}
         # Nor if something upstream were to describe it as a sheet row.
         forged = {"kind": "gsheet", "row": 5}
-        assert result_expectation(key, forged, _expectations(), ALLOWLIST) is None
-        assert result_expectation(NAMERES_ROW % ("", 5), forged, _expectations(), ALLOWLIST)
+        assert result_expectation(key, forged, ROW_FAIL, _expectations(), ALLOWLIST) is None
+        assert result_expectation(NAMERES_ROW % ("", 5), forged, ROW_FAIL, _expectations(), ALLOWLIST)
 
     def test_a_sheet_row_outside_the_two_services_is_not_matched(self):
         # Entries are per service, and the service is the directory the test is in.
         key = "other/test_other_from_gsheet.py::test_x[x:row=131]"
-        assert result_expectation(key, {"kind": "gsheet", "row": 131}, _expectations(), ALLOWLIST) is None
+        assert result_expectation(key, {"kind": "gsheet", "row": 131}, ROW_FAIL, _expectations(), ALLOWLIST) is None
+
+    def test_a_row_the_run_did_not_apply_its_entry_to_has_none(self):
+        # A row inserted above it moves the entry onto another row, which then records only an
+        # expectation problem and fails; the dashboard must not quote the entry beside it.
+        info = {"kind": "gsheet", "row": 131}
+        key = NODENORM_ROW % ""
+        assert result_expectation(key, info, {}, _expectations(), ALLOWLIST) is None
+        # Nor if the run applied an entry that the file has since changed.
+        assert result_expectation(key, info, {"row_expectation": "pass"}, _expectations(), ALLOWLIST) is None
+        results, _, _ = build_results([_record(NODENORM_ROW % "dev-", "error")], TARGETS, ALLOWLIST, _expectations())
+        assert "expectation" not in results[key]
+
+    def test_an_issue_entry_needs_the_run_to_have_applied_it_against_the_state(self):
+        info = {"kind": "issue", "issue": "NCATSTranslator/Babel#900"}
+        key = ISSUE_TEST % ("", info["issue"])
+        assert result_expectation(key, info, HELD_OPEN, _expectations(), ALLOWLIST)
+        # Not recorded: the run did not apply it.
+        assert result_expectation(key, info, {"issue_state": "open"}, _expectations(), ALLOWLIST) is None
+        # Recorded, but the issue is closed, so "expect: pass" repeats its state and the test
+        # fails asking for the entry to be deleted: it overrides nothing.
+        redundant = {"issue_expectation": "pass", "issue_state": "closed"}
+        assert result_expectation(key, info, redundant, _expectations(), ALLOWLIST) is None
 
 
 class TestHostileText:
@@ -152,7 +180,8 @@ class TestHostileText:
         text = EXPECTATIONS_YAML.replace("NodeNorm ES returns null for this CURIE", f'"{hostile}"')
         expectations = _expectations(text)
         assert "\x1b" in expectations.for_sheet_row("nodenorm", 131).reason
-        results, _, _ = build_results([_record(NODENORM_ROW % "dev-", "failed")], TARGETS, ALLOWLIST, expectations)
+        record = _record(NODENORM_ROW % "dev-", "failed", props=ROW_FAIL)
+        results, _, _ = build_results([record], TARGETS, ALLOWLIST, expectations)
         (result,) = results.values()
         listed = build_expectations(expectations, ALLOWLIST)["sheet_rows"][0]
         for reason in (result["expectation"]["reason"], listed["reason"]):
@@ -220,7 +249,8 @@ class TestMain:
         """
         raw = tmp_path / "raw"
         raw.mkdir()
-        (raw / "dev.jsonl").write_text(json.dumps(_record(NODENORM_ROW % "dev-")) + "\n", encoding="utf-8")
+        record = _record(NODENORM_ROW % "dev-", props=ROW_FAIL)
+        (raw / "dev.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
         (tmp_path / "targets.ini").write_text(TARGETS_INI, encoding="utf-8")
         expectations = tmp_path / "expectations.yaml"
         out = tmp_path / "out"

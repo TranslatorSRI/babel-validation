@@ -457,7 +457,7 @@ def build_results(records, targets, allowlist, expectations=None):
     Aggregate raw records into the report's results dict, plus per-target
     outcome counts and whether the GitHub issue tests produced any results.
     With `expectations` (the entries of tests/expectations.yaml), each result
-    an entry applies to also gets an "expectation": see result_expectation().
+    the run applied an entry to also gets an "expectation": see result_expectation().
     """
     # (key, target) -> list of records, plus key -> records across all targets
     by_test = {}
@@ -509,7 +509,7 @@ def build_results(records, targets, allowlist, expectations=None):
             for record in by_key[key]:
                 props.update(record.get("props") or {})
             result.update(annotate_result(key, rest, props, allowlist))
-            expectation = result_expectation(key, result, expectations, allowlist)
+            expectation = result_expectation(key, result, props, expectations, allowlist)
             if expectation:
                 result["expectation"] = expectation
 
@@ -563,6 +563,10 @@ def annotate_result(key, rest, props, allowlist):
     return {"kind": "other"}
 
 
+def _expect(entry):
+    return "pass" if entry.expect_pass else "fail"
+
+
 def _expectation_fields(entry, allowlist, issue=None):
     """
     What the report says about one entry of tests/expectations.yaml: what it
@@ -576,7 +580,7 @@ def _expectation_fields(entry, allowlist, issue=None):
         allowlisted repository, which is what lets the website link it.
     """
     fields = {
-        "expect": "pass" if entry.expect_pass else "fail",
+        "expect": _expect(entry),
         "reason": sanitize(entry.reason, MAX_REASON_CHARS),
         "checked_on": sanitize(entry.checked_on, 50),
     }
@@ -587,16 +591,26 @@ def _expectation_fields(entry, allowlist, issue=None):
     return fields
 
 
-def result_expectation(key, info, expectations, allowlist):
+def result_expectation(key, info, props, expectations, allowlist):
     """
-    The entry of tests/expectations.yaml that applies to one result, as the
-    result's "expectation" ("expect", "reason", "checked_on", and for a sheet row the
-    "issue" its entry names), or None. A result is matched the way
-    release_triage.triage() matches it: a GitHub issue test by its issue, a
-    Google Sheet row by its row number in the service whose directory holds the
-    test (nodenorm/ or nameres/).
+    The entry of tests/expectations.yaml that the run applied to one result, as
+    the result's "expectation" ("expect", "reason", "checked_on", and for a sheet
+    row the "issue" its entry names), or None. A GitHub issue test is looked up
+    by its issue and a Google Sheet row by its row number in the service whose
+    directory holds the test (nodenorm/ or nameres/), as release_triage.triage()
+    does.
+
+    An entry is attached only if the run recorded applying it, as
+    release_triage reads it: a sheet row's `row_expectation` or an issue's
+    `issue_expectation` must say what the entry says. Matching by number alone
+    would put an entry's reason beside a test it was never applied to: a row
+    the entry no longer matches (because a row was inserted above it) gets
+    only an expectation problem and fails. An issue entry must also override
+    the issue's recorded state (`issue_state`), because the test records
+    `issue_expectation` before failing an entry that repeats that state.
 
     :param info: The result's kind and metadata, from annotate_result().
+    :param props: The result's recorded properties, merged across its records.
     :param expectations: An Expectations, or None for a report without them.
     """
     # A blocklist test is told apart by its key before anything else is read:
@@ -605,12 +619,20 @@ def result_expectation(key, info, expectations, allowlist):
         return None
     if info.get("kind") == "issue":
         entry = expectations.for_issue(info["issue"])
+        if entry is None or props.get("issue_expectation") != _expect(entry):
+            return None
+        # An open issue is expected to fail and a closed one to pass, so only
+        # an entry that says otherwise overrides anything.
+        if props.get("issue_state") != ("open" if entry.expect_pass else "closed"):
+            return None
         # The result already carries the issue, so the entry does not repeat it.
-        return _expectation_fields(entry, allowlist) if entry else None
+        return _expectation_fields(entry, allowlist)
     if info.get("kind") == "gsheet":
         # for_sheet_row() knows the services: any other directory has no entries.
         entry = expectations.for_sheet_row(key.partition("/")[0], info["row"])
-        return _expectation_fields(entry, allowlist, entry.issue) if entry else None
+        if entry is None or props.get("row_expectation") != _expect(entry):
+            return None
+        return _expectation_fields(entry, allowlist, entry.issue)
     return None
 
 

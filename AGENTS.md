@@ -245,10 +245,11 @@ and not linked.
   target's `/status`, and writes both data files into `website/public/data/`. It also reads
   `tests/expectations.yaml` (`--expectations`, by default that path from the repository root)
   and fails rather than write a report without it: every entry goes into the report's
-  `expectations` section (`build_expectations()`), and the entry that applies to a result
-  goes on it as `expectation` (`result_expectation()`, matched as `release_triage.triage()`
-  matches: an issue test by its issue, a sheet row by its number in the service whose
-  directory holds the test). `/` lists the issues held open with passing BabelTests and the
+  `expectations` section (`build_expectations()`), and the entry the run applied to a result
+  goes on it as `expectation` (`result_expectation()`). That is read, as `release_triage`
+  reads it, from the `row_expectation` or `issue_expectation` the test recorded, not from a
+  row number or issue id alone: an entry that no longer matches its row, or that repeats an
+  issue's state, fails its test and must not be shown as overriding it. `/` lists the issues held open with passing BabelTests and the
   closed ones expected to fail, each with its reason; `/results/` marks an overridden test,
   shows its reason in the expanded row and filters to them with `?exp=1`.
 - **`scala-validation/`** — Legacy, unmaintained
