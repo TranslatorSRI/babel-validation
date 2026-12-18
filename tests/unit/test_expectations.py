@@ -96,6 +96,11 @@ def test_an_entry_is_per_service():
     assert expectations.for_sheet_row("nameres", 318) is None
     assert expectations.for_sheet_row("nodenorm", 48) is None
     assert expectations.for_sheet_row("nodenorm", 319) is None
+    # Every entry together, each still knowing its service.
+    assert [(entry.service, entry.row) for entry in expectations.all_sheet_rows()] == [
+        ("nodenorm", 318),
+        ("nameres", 48),
+    ]
 
 
 def test_issue_ids_match_whatever_their_case():
@@ -152,6 +157,9 @@ def test_no_expectations_is_empty():
         # What release_triage proposes: it must be replaced by a real reason before it is used.
         (sheet_entry(reason="TODO"), "still says TODO"),
         (sheet_entry(reason="todo - look into this"), "still says TODO"),
+        # The dashboard publishes every reason, and neither sheet may be linked from it.
+        (sheet_entry(reason="see https://docs.google.com/spreadsheets/d/an-id/edit"), "links to docs.google.com"),
+        (issue_entry(reason="see https://DOCS.GOOGLE.COM/spreadsheets/d/an-id"), "links to docs.google.com"),
         (sheet_entry(checked_on=None), "needs 'checked_on'"),
         (sheet_entry(checked_on="latest"), "'checked_on' must be a Babel release"),
         (sheet_entry(checked_on="2026feb30"), "'checked_on' must be a Babel release"),

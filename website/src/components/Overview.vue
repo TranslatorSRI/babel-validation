@@ -11,6 +11,7 @@
 <script>
 import { sortBesideParents, sortByDeploymentOrder, unknownTargets } from '../deploymentOrder.js';
 import DriftPanel from './DriftPanel.vue';
+import ExpectationsPanel from './ExpectationsPanel.vue';
 import StatusMatrix from './StatusMatrix.vue';
 import { fetchReport, formatCount, isInteresting, runLink } from '../reportData.js';
 
@@ -49,7 +50,7 @@ function babelVersion(section) {
 }
 
 export default {
-  components: { DriftPanel, StatusMatrix },
+  components: { DriftPanel, ExpectationsPanel, StatusMatrix },
   props: {
     dataUrl: { type: String, required: true },
     resultsUrl: { type: String, required: true },
@@ -232,6 +233,8 @@ export default {
       :target-names="targetNames"
       :results-url="resultsUrl"
     />
+
+    <ExpectationsPanel :report="report" :results-url="resultsUrl" />
 
     <div class="card mb-4">
       <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">

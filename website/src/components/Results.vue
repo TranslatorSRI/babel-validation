@@ -12,6 +12,10 @@
   against known values; `cat` and `src` cannot be, because their valid values
   only exist after the report loads - so they are used solely as string
   equality tests and never reach markup or a URL.
+
+  A test with an entry in tests/expectations.yaml carries it as its
+  `expectation`: a marker beside its label, and the reason in the expanded
+  row. Both go through expectationOf(), which gives a blocklist row none.
 -->
 <script>
 import { sortByDeploymentOrder } from '../deploymentOrder.js';
@@ -25,6 +29,10 @@ import {
   OUTCOME_LABELS,
   PAGE_SIZES,
   SIGNATURE_PATTERN,
+  EXPECT_LABELS,
+  expectationIssueLink,
+  expectationMarker,
+  expectationOf,
   explorerLink,
   fetchReport,
   formatCount,
@@ -47,6 +55,7 @@ function emptyFilters() {
     src: '',
     env: '', // restricts the outcome filter to one environment
     sig: '', // one outcome pattern across all environments, from the drift panel
+    exp: false, // only tests with an entry in tests/expectations.yaml
   };
 }
 
@@ -72,6 +81,7 @@ export default {
       allOutcomes: ALL_OUTCOMES,
       kindHeadings: KIND_HEADINGS,
       outcomeLabels: OUTCOME_LABELS,
+      expectLabels: EXPECT_LABELS,
     };
   },
   created() {
@@ -141,6 +151,7 @@ export default {
               : row.result.category === this.filters.cat)
         )
         .filter((row) => !this.filters.src || row.result.source === this.filters.src)
+        .filter((row) => !this.filters.exp || expectationOf(row.result))
         .filter(
           (row) =>
             !this.filters.sig || signature(row.result, this.targetNames) === this.filters.sig
@@ -196,6 +207,9 @@ export default {
   methods: {
     formatCount,
     issueLink,
+    expectationOf,
+    expectationIssueLink,
+    expectationMarker,
     facet(field) {
       const seen = new Set();
       for (const result of Object.values(this.report?.results ?? {})) {
@@ -245,6 +259,7 @@ export default {
       this.filters.env = (params.get('env') ?? '').slice(0, 40);
       const sig = params.get('sig') ?? '';
       this.filters.sig = SIGNATURE_PATTERN.test(sig) ? sig : '';
+      this.filters.exp = params.get('exp') === '1';
       this.expandedKey = params.get('test');
       const page = parseInt(params.get('page') ?? '1', 10);
       if (Number.isInteger(page) && page > 1 && page <= 10000) this.page = page;
@@ -266,6 +281,7 @@ export default {
       if (this.filters.src) params.set('src', this.filters.src);
       if (this.filters.env) params.set('env', this.filters.env);
       if (this.filters.sig) params.set('sig', this.filters.sig);
+      if (this.filters.exp) params.set('exp', '1');
       if (this.page > 1) params.set('page', String(this.page));
       if (this.pageSize !== DEFAULT_PAGE_SIZE) params.set('ps', String(this.pageSize));
       if (this.expandedKey) params.set('test', this.expandedKey);
@@ -367,7 +383,18 @@ export default {
               @keydown.enter.prevent="toggleExpanded(row.key)"
               @keydown.space.prevent="toggleExpanded(row.key)"
             >
-              <td>{{ row.label }}</td>
+              <td>
+                {{ row.label }}
+                <!-- The entry's reason is in the expanded row. The title is an
+                     attribute binding, so the reason stays text there too. -->
+                <span
+                  v-if="expectationOf(row.result)"
+                  class="badge text-bg-secondary fw-normal ms-1"
+                  :title="expectationOf(row.result).reason"
+                >
+                  {{ expectationMarker(row.result) }}
+                </span>
+              </td>
               <td class="d-none d-lg-table-cell text-body-secondary">{{ row.result.category }}</td>
               <td v-for="target in targetNames" :key="target" class="text-center">
                 <span
@@ -405,6 +432,26 @@ export default {
                   >
                     {{ link.label }}
                   </a>
+                </div>
+                <div v-if="expectationOf(row.result)" class="mb-2" data-expectation-note>
+                  <strong>
+                    Overridden in <code>tests/expectations.yaml</code>:
+                    {{ expectLabels[expectationOf(row.result).expect] }}
+                  </strong>
+                  on every environment, last checked against Babel
+                  {{ expectationOf(row.result).checked_on }}.
+                  <template v-if="expectationOf(row.result).issue">
+                    Tracked in
+                    <a
+                      v-if="expectationIssueLink(expectationOf(row.result))"
+                      :href="expectationIssueLink(expectationOf(row.result))"
+                    >{{ expectationOf(row.result).issue }}</a>
+                    <span v-else>{{ expectationOf(row.result).issue }}</span>.
+                  </template>
+                  <!-- The entry's reason is someone's words, set apart from this page's own. -->
+                  <blockquote class="border-start border-3 ps-3 mt-2 mb-0" data-expectation-reason>
+                    {{ expectationOf(row.result).reason }}
+                  </blockquote>
                 </div>
                 <template v-for="target in targetNames" :key="target">
                   <div v-if="row.result.outcomes[target]?.msg" class="mb-2">

@@ -6,6 +6,10 @@
 #   - report.json:   the full latest-run report the dashboard renders
 #   - history.jsonl: an append-only one-line-per-run summary for trends
 #
+# It also reads tests/expectations.yaml, so the report says which issues and
+# sheet rows are expected to do something other than their own source says,
+# and why.
+#
 # Everything in the raw records is untrusted (issue bodies, sheet cells, service
 # responses end up in test IDs, properties and failure messages), and report.json
 # is published on a public website. So this module is the choke point: all text
@@ -17,6 +21,13 @@
 #   uv run python -m babel_validation.tools.generate_report \
 #       --raw-dir raw --targets-ini tests/targets.ini \
 #       --history-in old_history.jsonl --out-dir website/public/data
+# --expectations names the expectations file (default: tests/expectations.yaml).
+#
+# To try a change to this module on real outcomes without hours of pytest, run
+# it over the raw JSONL of a dashboard run: `gh run download <run-id> --name
+# raw-jsonl --dir raw` (`gh run list --workflow dashboard.yaml` lists them).
+# Pick a run from a commit this branch contains, since an expectation shows on
+# a result only if the run recorded applying it (see result_expectation()).
 
 import argparse
 import configparser
@@ -44,6 +55,10 @@ logger = logging.getLogger(__name__)
 
 STATUS_TIMEOUT_SECONDS = 30
 MAX_MESSAGE_CHARS = 500
+# An entry's reason in tests/expectations.yaml is a few sentences (the longest
+# is under 450 characters), and the dashboard shows it whole. The cut is only a
+# bound on what one entry can add to report.json.
+MAX_REASON_CHARS = 1000
 
 # Worst outcome wins when a nodeid has several records (phases, subtests).
 OUTCOME_SEVERITY = {
@@ -443,10 +458,12 @@ def read_raw_records(raw_dir):
     return records
 
 
-def build_results(records, targets, allowlist):
+def build_results(records, targets, allowlist, expectations=None):
     """
     Aggregate raw records into the report's results dict, plus per-target
     outcome counts and whether the GitHub issue tests produced any results.
+    With `expectations` (the entries of tests/expectations.yaml), each result
+    the run applied an entry to also gets an "expectation": see result_expectation().
     """
     # (key, target) -> list of records, plus key -> records across all targets
     by_test = {}
@@ -498,6 +515,9 @@ def build_results(records, targets, allowlist):
             for record in by_key[key]:
                 props.update(record.get("props") or {})
             result.update(annotate_result(key, rest, props, allowlist))
+            expectation = result_expectation(key, result, props, expectations, allowlist)
+            if expectation:
+                result["expectation"] = expectation
 
     return results, counts, github_issues_ran
 
@@ -549,6 +569,99 @@ def annotate_result(key, rest, props, allowlist):
     return {"kind": "other"}
 
 
+def _expect(entry):
+    return "pass" if entry.expect_pass else "fail"
+
+
+def _expectation_fields(entry, allowlist, issue=None):
+    """
+    What the report says about one entry of tests/expectations.yaml: what it
+    expects, why, and the Babel release it was recorded against. The file is
+    checked in, so it is trusted in the way targets.ini is, but its text is
+    escaped like everything else that reaches the website. The loader has
+    already refused a reason that links to a Google Sheet.
+
+    :param issue: The "org/repo#N" where the reason is tracked, if the entry
+        names one. It is shown as text; "issue_linked" says it is in an
+        allowlisted repository, which is what lets the website link it.
+    """
+    fields = {
+        "expect": _expect(entry),
+        "reason": sanitize(entry.reason, MAX_REASON_CHARS),
+        "checked_on": sanitize(entry.checked_on, 50),
+    }
+    if issue:
+        fields["issue"] = sanitize(issue, 200)
+        if validate_issue_id(issue, allowlist):
+            fields["issue_linked"] = True
+    return fields
+
+
+def result_expectation(key, info, props, expectations, allowlist):
+    """
+    The entry of tests/expectations.yaml that the run applied to one result, as
+    the result's "expectation" ("expect", "reason", "checked_on", and for a sheet
+    row the "issue" its entry names), or None. A GitHub issue test is looked up
+    by its issue and a Google Sheet row by its row number in the service whose
+    directory holds the test (nodenorm/ or nameres/), as release_triage.triage()
+    does.
+
+    An entry is attached only if the run recorded applying it, as
+    release_triage reads it: a sheet row's `row_expectation` or an issue's
+    `issue_expectation` must say what the entry says. Matching by number alone
+    would put an entry's reason beside a test it was never applied to: a row
+    the entry no longer matches (because a row was inserted above it) gets
+    only an expectation problem and fails. An issue entry must also override
+    the issue's recorded state (`issue_state`), because the test records
+    `issue_expectation` before failing an entry that repeats that state.
+
+    :param info: The result's kind and metadata, from annotate_result().
+    :param props: The result's recorded properties, merged across its records.
+    :param expectations: An Expectations, or None for a report without them.
+    """
+    # A blocklist test is told apart by its key before anything else is read:
+    # nothing describes one, whatever an entry happens to name.
+    if expectations is None or is_blocklist(key):
+        return None
+    if info.get("kind") == "issue":
+        entry = expectations.for_issue(info["issue"])
+        if entry is None or props.get("issue_expectation") != _expect(entry):
+            return None
+        # An open issue is expected to fail and a closed one to pass, so only
+        # an entry that says otherwise overrides anything.
+        if props.get("issue_state") != ("open" if entry.expect_pass else "closed"):
+            return None
+        # The result already carries the issue, so the entry does not repeat it.
+        return _expectation_fields(entry, allowlist)
+    if info.get("kind") == "gsheet":
+        # for_sheet_row() knows the services: any other directory has no entries.
+        entry = expectations.for_sheet_row(key.partition("/")[0], info["row"])
+        if entry is None or props.get("row_expectation") != _expect(entry):
+            return None
+        return _expectation_fields(entry, allowlist, entry.issue)
+    return None
+
+
+def build_expectations(expectations, allowlist):
+    """
+    The report's "expectations" section: every entry of tests/expectations.yaml,
+    whether or not this run produced a result for it, so the dashboard can list
+    the issues held open with passing BabelTests and the ones closed but
+    expected to fail, and count the overridden sheet rows.
+
+    A sheet row is identified by its service and row number only. The entry's
+    Query ID, Query Label and Preferred ID are there to check the entry against
+    the sheet, and a result's own metadata already shows them.
+    """
+    return {
+        "issues": [_expectation_fields(entry, allowlist, entry.issue) for entry in expectations.issues()],
+        "sheet_rows": [
+            {"service": entry.service, "row": entry.row, **_expectation_fields(entry, allowlist, entry.issue)}
+            for entry in expectations.all_sheet_rows()
+        ],
+    }
+
+
 def side_branch_of(section, target, targets):
     """
     The target this one's targets.ini section names as SideBranchOf, or None.
@@ -565,7 +678,7 @@ def side_branch_of(section, target, targets):
     return parent
 
 
-def build_report(results, counts, github_issues_ran, targets, allowlist, config):
+def build_report(results, counts, github_issues_ran, targets, allowlist, config, expectations=None):
     now = datetime.datetime.now(datetime.UTC)
     target_sections = {}
     for target in targets:
@@ -608,6 +721,8 @@ def build_report(results, counts, github_issues_ran, targets, allowlist, config)
         "targets": target_sections,
         "results": results,
     }
+    if expectations is not None:
+        report["expectations"] = build_expectations(expectations, allowlist)
     # Tests without a recognizable target only appear if something ran them.
     if any(counts["?"].values()):
         report["unattributed_counts"] = counts["?"]
@@ -694,6 +809,11 @@ def append_history(history_in_path, history_line):
 
 
 def main(argv=None):
+    # Imported here because core/testrow.py imports this module for
+    # validate_source_url(), and the expectations loader imports the issue
+    # parser, which imports testrow: at module level that is a cycle.
+    from babel_validation.core.expectations import EXPECTATIONS_FILE, load_expectations
+
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -712,13 +832,23 @@ def main(argv=None):
         required=True,
         help="Directory to write report.json and history.jsonl into",
     )
+    parser.add_argument(
+        "--expectations",
+        default=EXPECTATIONS_FILE,
+        help=f"Path to the expectations file (default: {EXPECTATIONS_FILE}, from the repository root)",
+    )
     args = parser.parse_args(argv)
 
     targets, allowlist, config = read_targets(args.targets_ini)
+    # Before anything is read or written, and never caught: a missing or invalid
+    # file raises ExpectationsError, so the workflow stops at this step rather
+    # than publishing a report that shows no held-open issues and no overridden
+    # rows, which is what a report made without the file would say.
+    expectations = load_expectations(args.expectations, allowlist)
     records = read_raw_records(args.raw_dir)
     logger.info("Read %d raw records for targets %s", len(records), targets)
-    results, counts, github_issues_ran = build_results(records, targets, allowlist)
-    report = build_report(results, counts, github_issues_ran, targets, allowlist, config)
+    results, counts, github_issues_ran = build_results(records, targets, allowlist, expectations)
+    report = build_report(results, counts, github_issues_ran, targets, allowlist, config, expectations)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
