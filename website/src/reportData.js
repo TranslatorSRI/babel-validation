@@ -314,6 +314,22 @@ export function expectationOf(result) {
   return isEntry(result.expectation) ? result.expectation : null;
 }
 
+// The short marker beside an overridden test on /results/: what the entry
+// expects, and what it overrides. The generator attaches an issue's entry only
+// where it goes against the issue's state, so an entry expecting a pass is on
+// an open issue and one expecting a failure on a closed one.
+export function expectationMarker(result) {
+  const entry = expectationOf(result);
+  if (!entry) return null;
+  const overridden =
+    result.kind === 'issue'
+      ? `the ${entry.expect === 'pass' ? 'open' : 'closed'} issue`
+      : result.kind === 'gsheet'
+        ? 'the sheet'
+        : 'its test';
+  return `${EXPECT_LABELS[entry.expect]}: expectations.yaml overrides ${overridden}`;
+}
+
 // The link to the issue an entry names, or null. The generator shows an issue
 // in any repository as text, and sets issue_linked only for one in the
 // repository allowlist; the URL is still built here, from the id's parts.

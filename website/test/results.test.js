@@ -184,10 +184,10 @@ describe('Results expectations', () => {
     const wrapper = await mountAt('/?all=1', overridden());
     const marked = wrapper
       .findAll('tbody tr[role="button"]')
-      .filter((row) => row.text().includes('overridden'));
+      .filter((row) => row.text().includes('expectations.yaml overrides'));
     expect(marked).toHaveLength(1);
     expect(marked[0].text()).toContain('row 1');
-    expect(marked[0].text()).toContain('overridden: expected to fail');
+    expect(marked[0].text()).toContain('expected to fail: expectations.yaml overrides the sheet');
     expect(marked[0].find('.badge[title]').attributes('title')).toBe(
       'NodeNorm ES returns null for this CURIE'
     );
@@ -253,7 +253,7 @@ describe('Results expectations', () => {
     const row = wrapper
       .findAll('tbody tr[role="button"]')
       .find((tr) => tr.text().includes('blocklist entry (details withheld)'));
-    expect(row.text()).not.toContain('overridden');
+    expect(row.text()).not.toContain('expectations.yaml');
     expect(wrapper.html()).not.toContain('a blocked term');
   });
 });

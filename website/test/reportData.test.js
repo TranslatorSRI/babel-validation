@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   expectationIssueLink,
+  expectationMarker,
   expectationOf,
   expectationSummary,
   explorerLink,
@@ -70,6 +71,20 @@ describe('expectations', () => {
       expect(expectationOf({ kind: 'gsheet', expectation: { ...entry, expect: expect_ } })).toBeNull();
     }
     expect(expectationOf({ kind: 'gsheet', expectation: 'fail' })).toBeNull();
+  });
+
+  it('says in the marker what an entry overrides', () => {
+    expect(expectationMarker({ kind: 'gsheet', expectation: entry })).toBe(
+      'expected to fail: expectations.yaml overrides the sheet'
+    );
+    expect(expectationMarker({ kind: 'issue', expectation: { ...entry, expect: 'pass' } })).toBe(
+      'expected to pass: expectations.yaml overrides the open issue'
+    );
+    expect(expectationMarker({ kind: 'issue', expectation: entry })).toBe(
+      'expected to fail: expectations.yaml overrides the closed issue'
+    );
+    expect(expectationMarker({ kind: 'blocklist', expectation: entry })).toBeNull();
+    expect(expectationMarker({ kind: 'gsheet' })).toBeNull();
   });
 
   it('links an issue only when the generator allowlisted it and it is shaped like one', () => {

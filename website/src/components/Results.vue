@@ -31,6 +31,7 @@ import {
   SIGNATURE_PATTERN,
   EXPECT_LABELS,
   expectationIssueLink,
+  expectationMarker,
   expectationOf,
   explorerLink,
   fetchReport,
@@ -208,6 +209,7 @@ export default {
     issueLink,
     expectationOf,
     expectationIssueLink,
+    expectationMarker,
     facet(field) {
       const seen = new Set();
       for (const result of Object.values(this.report?.results ?? {})) {
@@ -390,7 +392,7 @@ export default {
                   class="badge text-bg-secondary fw-normal ms-1"
                   :title="expectationOf(row.result).reason"
                 >
-                  overridden: {{ expectLabels[expectationOf(row.result).expect] }}
+                  {{ expectationMarker(row.result) }}
                 </span>
               </td>
               <td class="d-none d-lg-table-cell text-body-secondary">{{ row.result.category }}</td>
