@@ -23,7 +23,7 @@ Nothing here queries NodeNorm or NameRes. The site renders two files that
 
 - **`data/report.json`** — one entry per test, with an outcome per environment, plus each
   deployment's `/status` and the entries of `tests/expectations.yaml` (under `expectations`, and
-  as `expectation` on each test one applies to). Written by
+  as `expectation` on each test the run applied one to). Written by
   `src/babel_validation/tools/generate_report.py` from the JSONL that `pytest --report-jsonl`
   emits.
 - **`data/history.jsonl`** — one summary line per run, appended to the previously published file.

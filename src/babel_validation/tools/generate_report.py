@@ -22,6 +22,12 @@
 #       --raw-dir raw --targets-ini tests/targets.ini \
 #       --history-in old_history.jsonl --out-dir website/public/data
 # --expectations names the expectations file (default: tests/expectations.yaml).
+#
+# To try a change to this module on real outcomes without hours of pytest, run
+# it over the raw JSONL of a dashboard run: `gh run download <run-id> --name
+# raw-jsonl --dir raw` (`gh run list --workflow dashboard.yaml` lists them).
+# Pick a run from a commit this branch contains, since an expectation shows on
+# a result only if the run recorded applying it (see result_expectation()).
 
 import argparse
 import configparser
