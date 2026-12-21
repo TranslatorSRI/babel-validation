@@ -196,8 +196,9 @@ $ uv run python -m babel_validation.tools.draft_assertions \
     --out data/draft-assertions/draft-assertions.json --model claude-opus-5-5
 ```
 
-It needs Claude Code installed and signed in, and prints a summary of the counts. The counts
-are exact matches only: a draft can say the same thing with an equivalent identifier, or be right
+It needs Claude Code installed and signed in, and prints a summary of the counts. Claude Code
+tells the model your account's email address, which a report could get it to repeat, so read
+`--out` before sharing it. The counts are exact matches only: a draft can say the same thing with an equivalent identifier, or be right
 where the hand-written assertion is wrong, so read the pairs where the two disagree before
 reporting a score. The comment at the top of
 [`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the

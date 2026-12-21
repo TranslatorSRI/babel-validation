@@ -8,12 +8,20 @@
 # drafts with the assertions the issue carries today.
 #
 # The model runs through Claude Code in print mode (`claude -p`) with every tool turned off: it
-# sees the report's title and text and the assertion syntax (assertions/README.md) and nothing
-# else, so it cannot look an identifier up in NodeNorm or NameRes. That makes this a floor, not
-# an estimate of what an agent with the services to hand would do. Being tool-less is also what
-# makes it safe to feed it untrusted issue bodies (see AGENTS.md, "Untrusted Input"): an
-# injected instruction can change only the text that comes back, which is itself treated as
-# untrusted and is only parsed, never run.
+# gets the report's original title and text and the assertion syntax (assertions/README.md), and
+# cannot look an identifier up in NodeNorm or NameRes. That makes this a floor, not an estimate of
+# what an agent with the services to hand would do.
+#
+# The report is untrusted (see AGENTS.md, "Untrusted Input"), and turning the tools off is not
+# enough to make it safe to send: Claude Code itself reads a file that a prompt mentions as
+# `@path` and attaches its contents. So draft() also replaces every `@` in the report, turns
+# attachments off, and runs in an empty directory. An injected instruction can then change only
+# the text that comes back, which is itself untrusted and is only parsed, never run.
+#
+# Claude Code still adds some context of its own: the signed-in user's email address, the
+# (temporary) working directory, the platform and the date. A report could get the model to
+# repeat those, so read --out before sharing it. `--bare` leaves most of them out, but it needs
+# an API key.
 #
 # What the comparison does and does not mean:
 #   - The reference is the issue's assertions today, not the first ones written: several first
@@ -24,6 +32,8 @@
 #     reading of the pairs are the check on that.
 #   - A CURIE the draft uses that is nowhere in the report came from the model's own knowledge,
 #     and may be invented. They are counted separately.
+#   - The report is the body just before the first assertion, so anything the maintainer had
+#     already added to it is in there too.
 #   - These issues are public, with their assertions, so the model may have seen the answer in
 #     training.
 #
@@ -36,10 +46,14 @@ import argparse
 import concurrent.futures
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+import yaml
 
 from babel_validation.assertions import ASSERTION_HANDLERS
 from babel_validation.sources.github.github_issues_test_cases import parse_babel_tests
@@ -99,8 +113,16 @@ def pairs_from(authors: dict, maintainer: str | None) -> list[dict]:
 
 
 def draft(item: dict, model: str, syntax: str) -> dict:
-    """Ask the model for assertions from one report. Returns its text and what the call cost."""
-    prompt = REPORT.format(title=item["title"], body=item["body_before_assertion"])
+    """
+    Ask the model for assertions from one report. Returns its text and what the call cost.
+
+    A call that fails or times out is a result with an `error` and no text, not an exception,
+    which would lose every other draft in the run.
+    """
+    prompt = REPORT.format(title=item["original_title"], body=item["body_before_assertion"])
+    # Claude Code attaches the contents of any file a prompt mentions as @path, whatever --tools
+    # says. A fullwidth @ reads the same to the model and is not a mention.
+    prompt = prompt.replace("@", "\uff20")
     command = [
         "claude",
         "-p",
@@ -115,11 +137,24 @@ def draft(item: dict, model: str, syntax: str) -> dict:
         "--output-format",
         "json",
         "--system-prompt",
-        INSTRUCTIONS.format(syntax=syntax),
+        # Not str.format(), which would turn the {{BabelTest|...}} in the rules into {BabelTest|...}.
+        INSTRUCTIONS.replace("{syntax}", syntax),
     ]
-    completed = subprocess.run(
-        command, input=prompt, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT_SECONDS, check=False
-    )
+    try:
+        with tempfile.TemporaryDirectory() as empty_directory:
+            completed = subprocess.run(
+                command,
+                input=prompt,
+                capture_output=True,
+                text=True,
+                timeout=CLAUDE_TIMEOUT_SECONDS,
+                check=False,
+                cwd=empty_directory,
+                # A second guard against @path, in case a later version accepts other spellings.
+                env={**os.environ, "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"},
+            )
+    except subprocess.TimeoutExpired:
+        return {"text": None, "error": f"claude did not answer within {CLAUDE_TIMEOUT_SECONDS} seconds"}
     if completed.returncode != 0:
         return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
     try:
@@ -139,29 +174,39 @@ def parse(text: str | None, source_id: str) -> dict:
         return {"assertions": [], "error": None, "unknown": []}
     try:
         assertions = parse_babel_tests(text, source_id=source_id)
-    except ValueError as error:
+    # Malformed YAML is a YAMLError, which is not a ValueError; a list as a mapping key, a TypeError.
+    except (ValueError, TypeError, yaml.YAMLError) as error:
         return {"assertions": [], "error": repr(str(error)[:300]), "unknown": []}
     unknown = sorted({a.assertion for a in assertions if a.assertion.lower() not in ASSERTION_HANDLERS})
     return {"assertions": assertions, "error": None, "unknown": unknown}
 
 
 def claims(assertions) -> set[tuple]:
-    """Each assertion's param sets as the separate statements they make, in a comparable form."""
+    """
+    Each assertion's param sets as the separate statements they make, in a comparable form.
+
+    Each starts with the assertion's name and the conflations it runs with: the same CURIEs with
+    and without a conflation are different statements, and naming the default changes nothing.
+    """
     out = set()
     for assertion in assertions:
         name = assertion.assertion.lower()
+        handler = ASSERTION_HANDLERS.get(name)
         for params in assertion.param_sets:
             params = [p.strip() for p in params if p.strip()]
+            # An unknown assertion has no default, and nothing has checked its options.
+            params, conflations = handler.split_params(params) if handler else (params, None)
+            key = (name, conflations)
             if name in ("resolves", "doesnotresolve"):
-                out.update((name, p) for p in params)
+                out.update((*key, p) for p in params)
             elif name in ("resolveswith", "doesnotresolvewith"):
-                out.add((name, frozenset(params)))
+                out.add((*key, frozenset(params)))
             elif name == "resolveswithtype" and params:
-                out.update((name, params[0].lower(), p) for p in params[1:])
+                out.update((*key, params[0].lower(), p) for p in params[1:])
             elif name in ("haslabel", "searchbyname", "shouldnothavesynonym") and params:
-                out.add((name, params[0].lower(), *params[1:]))
+                out.add((*key, params[0].lower(), *params[1:]))
             else:
-                out.add((name, tuple(params)))
+                out.add((*key, tuple(params)))
     return out
 
 
@@ -180,11 +225,14 @@ def compare(item: dict, drafted: dict) -> dict:
     reference = parse(reference_text, source_id)
     candidate = parse(drafted["text"], source_id)
     reference_claims, draft_claims = claims(reference["assertions"]), claims(candidate["assertions"])
-    report_curies = curies(item["title"]) | curies(item["body_before_assertion"])
-    reference_curies, draft_curies = curies(reference_text), curies(drafted["text"])
+    report_curies = curies(item["original_title"]) | curies(item["body_before_assertion"])
+    # From the draft's assertions, not its text: the sentence after NONE can mention CURIEs too.
+    draft_params = [p for a in candidate["assertions"] for params in a.param_sets for p in params]
+    reference_curies, draft_curies = curies(reference_text), curies(" ".join(draft_params))
     declined = bool(drafted["text"]) and drafted["text"].strip().upper().startswith("NONE")
     return {
         "declined": declined,
+        "draft_had_no_assertions": not (declined or candidate["error"] or candidate["assertions"]),
         "draft_parse_error": candidate["error"],
         "draft_unknown_assertions": candidate["unknown"],
         "reference_parse_error": reference["error"],
@@ -211,6 +259,8 @@ def summarise(records: list[dict]) -> dict:
         "failed_calls": sum(1 for r in records if not r["comparison"]),
         "declined": sum(c["declined"] for c in results),
         "draft_did_not_parse": sum(bool(c["draft_parse_error"]) for c in results),
+        # Prose, or a syntax the parser does not recognise, so there was nothing to fail to parse.
+        "draft_had_no_assertions": sum(c["draft_had_no_assertions"] for c in results),
         "draft_used_unknown_assertion": sum(bool(c["draft_unknown_assertions"]) for c in results),
         "reference_did_not_parse_or_unknown": sum(
             bool(c["reference_parse_error"] or c["reference_unknown_assertions"]) for c in results
@@ -246,6 +296,8 @@ def main(argv=None):
 
     authors = json.loads(args.authors.read_text())
     pairs = pairs_from(authors, args.maintainer)[: args.limit]
+    if any("original_title" not in item for item in pairs):
+        sys.exit(f"{args.authors} has no original titles: write it again with this version of assertion_authors.")
     syntax = SYNTAX_DOC.read_text()
 
     def one(item):
@@ -254,7 +306,7 @@ def main(argv=None):
             "repository": item["repository"],
             "number": item["number"],
             "url": item["url"],
-            "title": item["title"],
+            "title": item["original_title"],
             "report": item["body_before_assertion"],
             "reference": item["assertions"],
             "draft": drafted,
