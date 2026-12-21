@@ -30,6 +30,8 @@
 #     should share a clique, one (query, CURIE) search. Two drafts can say the same thing about
 #     a different but equivalent identifier and still share no claim; the CURIE overlap and a
 #     reading of the pairs are the check on that.
+#   - The conflations are part of a claim. A draft that adds conflations=none to the maintainer's
+#     CURIEs asks a stricter question, so it shares no claim although it names the same identifiers.
 #   - A CURIE the draft uses that is nowhere in the report came from the model's own knowledge,
 #     and may be invented. They are counted separately.
 #   - The report is the body just before the first assertion, so anything the maintainer had
