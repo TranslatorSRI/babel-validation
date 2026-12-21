@@ -13,6 +13,9 @@
 # wrote from it. Those pairs are what an automatic report-to-assertion step would be measured
 # against.
 #
+# A title has no edit history of its own, but GitHub records each renaming, so `original_title`
+# is what the reporter called it: a maintainer's new title often states the conclusion.
+#
 # What the numbers do and do not mean:
 #   - An edit made on someone's behalf (dictated, pasted from a chat) counts as the editor's.
 #   - GitHub keeps no history for a body that was never edited, so the author of an unedited
@@ -83,7 +86,11 @@ EDITS_PER_PAGE = 25
 MAX_EDITS = 2000
 
 _EDITS = "pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt editor { login } diff }"
-_ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount }"
+# Timeline items come oldest first, so the first renaming's previous title is the original one.
+_FIRST_RENAME = (
+    "timelineItems(first: 1, itemTypes: [RENAMED_TITLE_EVENT]) { nodes { ... on RenamedTitleEvent { previousTitle } } }"
+)
+_ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount } " + _FIRST_RENAME
 
 SEARCH_QUERY = f"""
 query($q: String!, $after: String) {{
@@ -144,6 +151,8 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
     versions = versions_of(node, edits)
     assertions = assertion_texts_in(node["body"])
     first = next((index for index, version in enumerate(versions) if body_has_tests(version["body"])), None)
+    # A null stands for an event GitHub reported an error for; that is in the warnings.
+    renames = [event for event in node["timelineItems"]["nodes"] if event]
     item = {
         "repository": repository,
         "number": node["number"],
@@ -151,6 +160,7 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "kind": "pull_request" if node["__typename"] == "PullRequest" else "issue",
         "state": node["state"].lower(),
         "title": node["title"],
+        "original_title": renames[0]["previousTitle"] if renames else node["title"],
         "opened_by": _login(node["author"]),
         "opened_at": node["createdAt"],
         "versions": len(versions),

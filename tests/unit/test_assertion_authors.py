@@ -30,6 +30,7 @@ def _node(number=1, author="reporter", body=REPORT, typename="Issue", edits=0):
         "author": {"login": author} if author else None,
         "body": body,
         "userContentEdits": {"totalCount": edits},
+        "timelineItems": {"nodes": []},
     }
 
 
@@ -85,6 +86,14 @@ def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it(
     assert item["body_before_assertion"] == REPORT
     assert item["first_assertions"] == [ASSERTION]
     assert item["history_incomplete"] is False
+
+
+def test_the_original_title_is_the_one_before_the_first_renaming():
+    node = _node()
+    assert describe(node, [], REPO)["original_title"] == node["title"]
+    node["timelineItems"]["nodes"] = [{"previousTitle": "Problem with aspirin"}]
+    item = describe(node, [], REPO)
+    assert (item["original_title"], item["title"]) == ("Problem with aspirin", node["title"])
 
 
 def test_an_assertion_present_from_the_start_is_the_authors_and_has_no_report_before_it():
