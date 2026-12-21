@@ -298,9 +298,14 @@ def trim_status(raw, service):
         releases = _babel_releases(available)
         if releases is not None:
             trimmed["babel_available_versions"] = releases[-50:]
+    # The Biolink Model release NodeNorm computes ancestor types from: the Redis
+    # NodeNorm reports it as biolink_model.tag, NodeNorm ES as
+    # biolink_model_toolkit_version. Both are a tag such as "v4.4.3".
     biolink = raw.get("biolink_model")
     if isinstance(biolink, dict) and "tag" in biolink:
         trimmed["biolink_version"] = sanitize(biolink["tag"], 100)
+    elif "biolink_model_toolkit_version" in raw:
+        trimmed["biolink_version"] = sanitize(raw["biolink_model_toolkit_version"], 100)
 
     databases = raw.get("databases")
     if isinstance(databases, dict):

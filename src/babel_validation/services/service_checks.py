@@ -49,6 +49,12 @@ OPENAPI_TIMEOUT_SECONDS = 30
 # NodeNorm ES is a Python project). A fourth number ('1.2.3.4') is not a suffix: rejected.
 NODENORM_VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?!\d|\.\d)")
 
+# A NameRes /status nameres_version: a release number with an optional 'v', ignoring anything
+# after it ('v1.7.0', '1.8.0-rc1', '1.8.0.dev3'), as nodenorm_version() does: a pre-release of
+# the version that added a feature normally has it. A fourth number ('1.2.3.4') is not a
+# suffix: rejected. Bounded, since int() refuses a string of more than 4300 digits.
+NAMERES_VERSION = re.compile(r"v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\d|\.\d)")
+
 
 @functools.cache
 def _fetch_json(url, timeout):
@@ -252,6 +258,32 @@ def nodenorm_version(target_info):
     return tuple(int(part or 0) for part in match.groups())
 
 
+def parse_nameres_version(nameres_version):
+    """Return a NameRes /status nameres_version as a tuple of three ints, or None if it has no release number."""
+    match = NAMERES_VERSION.match(nameres_version) if isinstance(nameres_version, str) else None
+    return tuple(map(int, match.groups())) if match else None
+
+
+def nameres_version(target_info):
+    """
+    Return the NameRes release a target's /status reports, as a tuple of three ints.
+
+    Only the Solr-backed NameRes reports one: the Elasticsearch-backed NameRes has no
+    nameres_version, so check ``NameResBackend`` before gating a test on this. A target that
+    reports no version we can read fails rather than guessing which side of a gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info, "NameResURL")
+    reported = status_json.get("nameres_version")
+    version = parse_nameres_version(reported)
+    assert version is not None, (
+        f"{status_url} reports no NameRes release number such as 'v1.7.0': {truncated_repr(reported)}"
+    )
+    return version
+
+
 def require_babel_release(target_info, minimum_version):
     """
     Skip the calling test unless the target serves Babel ``minimum_version`` or later.
@@ -274,12 +306,128 @@ def require_babel_release(target_info, minimum_version):
         pytest.skip(f"{status_url} serves Babel {babel_version}; this test needs {minimum_version} or later")
 
 
+def offered_babel_releases(target_info):
+    """
+    Return the Babel releases an Elasticsearch-backed NodeNorm can be asked for.
+
+    NodeNorm ES answers from any release it has loaded when a request names it with
+    ``babel_version`` (biothings/NodeNormalizationAPI#53), and lists them in /status. The
+    Redis-backed NodeNorm holds one release and ignores the parameter, so calling this for a
+    Redis target is a mistake in the test and fails it.
+
+    :param target_info: The target information for this set of tests.
+    :return: A tuple of the release used when a request names none, and the set of every
+        release on offer. Each is a well-formed release name.
+    """
+    assert target_info["NodeNormBackend"] == "elasticsearch", "Only NodeNorm ES can be asked for a Babel release"
+
+    status_url, status_json = get_status(target_info)
+    babel = status_json.get("babel")
+    available = babel.get("available_versions") if isinstance(babel, dict) else None
+    assert isinstance(available, dict) and available, (
+        f"{status_url} does not list the Babel releases it offers in babel.available_versions: {truncated_repr(babel)}"
+    )
+    releases = {parse_babel_version(status_url, {"babel_version": release}) for release in available}
+    default = parse_babel_version(status_url, {"babel_version": babel.get("default_version")})
+    assert default in releases, f"{status_url} does not offer its own default release {default!r}: {sorted(releases)}"
+    return default, releases
+
+
+def babel_release_params(target_info, release):
+    """
+    Return the get_normalized_nodes parameters that ask a target for Babel ``release``.
+
+    For a test of facts about one release, such as a CURIE that Babel gave two cliques only in
+    that release. NodeNorm ES is asked for the release by name for as long as it offers it, so
+    the test goes on testing the same data after the target's default moves on.
+
+    Any other target answers from the release it serves, so this calls require_babel_release()
+    and returns no parameters: NodeNorm Redis, which has only one, and an Elasticsearch target
+    that has retired ``release``. That last case runs against a later release rather than
+    skipping, so that a strict xfail XPASSes and somebody looks at the test, where a skip would
+    leave it testing nothing.
+
+    :param target_info: The target information for this set of tests.
+    :param release: The Babel release name the test's expectations describe.
+    :return: A dictionary to pass to get_normalized_node() as keyword arguments.
+    """
+    assert babel_release_date(release) is not None, f"{release!r} is not a Babel release name"
+    if target_info["NodeNormBackend"] == "elasticsearch" and release in offered_babel_releases(target_info)[1]:
+        return {"babel_version": release}
+    require_babel_release(target_info, release)
+    return {}
+
+
+def biolink_model_version(target_info):
+    """
+    Return the Biolink Model release a target's NodeNorm /status says it loaded, as three ints.
+
+    The Redis NodeNorm reports it as ``biolink_model.tag`` and the Elasticsearch one as
+    ``biolink_model_toolkit_version``, both a tag such as 'v4.4.3'. Parsed as nodenorm_version()
+    parses its version, so 'v4.4.0-rc1' compares as 4.4.0. A target that reports no tag we can
+    read fails, and that includes a branch name such as 'master', which the Redis NodeNorm
+    loads when its deployment does not set BIOLINK_MODEL_TAG: we cannot tell which side of a
+    gate it is on.
+
+    :param target_info: The target information for this set of tests.
+    :return: The version as (major, minor, patch).
+    """
+    status_url, status_json = get_status(target_info)
+    redis_shape = status_json.get("biolink_model")
+    if isinstance(redis_shape, dict) and "tag" in redis_shape:
+        version = redis_shape["tag"]
+    else:
+        version = status_json.get("biolink_model_toolkit_version")
+    match = NODENORM_VERSION.match(version) if isinstance(version, str) else None
+    assert match, f"{status_url} reports no Biolink Model release such as 'v4.4.3': {truncated_repr(version)}"
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def require_biolink_model(target_info, minimum_version):
+    """
+    Skip the calling test unless the target's NodeNorm loaded Biolink Model ``minimum_version`` or later.
+
+    For a test of something NodeNorm computes from the Biolink Model rather than reads from
+    Babel's data, such as the ancestors in a node's ``type`` list: those follow the model the
+    deployment loads, whatever Babel release it serves. A target that reports no Biolink
+    Model release we can read fails rather than skips, as in require_babel_release().
+
+    :param target_info: The target information for this set of tests.
+    :param minimum_version: The earliest Biolink Model release the test is valid for, such as '4.4.0'.
+    """
+    minimum_match = NODENORM_VERSION.fullmatch(minimum_version)
+    assert minimum_match, f"{minimum_version!r} is not a Biolink Model release such as '4.4.0'"
+    minimum = tuple(int(part or 0) for part in minimum_match.groups())
+
+    version = biolink_model_version(target_info)
+    if version < minimum:
+        status_url, _ = get_status(target_info)  # Cached: no second request.
+        pytest.skip(
+            f"{status_url} loads Biolink Model {'.'.join(map(str, version))}; "
+            f"this test needs {minimum_version} or later"
+        )
+
+
+class NotNormalizable(AssertionError):
+    """
+    Raised by get_normalized_node() when NodeNorm answers a CURIE with null, and by nothing else.
+
+    A test for a known bug whose signature is "NodeNorm does not know this CURIE" gives its
+    strict xfail ``raises=NotNormalizable``, so that an outage, an HTTP error or a response of
+    the wrong shape still fails the test rather than reading as the known bug.
+    """
+
+
 def get_normalized_node(target_info, curie, **params):
     """
     POST one CURIE to a target's get_normalized_nodes, and return its node.
 
     Asserts the response is an object whose entry for curie is itself an object, so that
-    an unexpected shape fails with a readable message rather than an AttributeError.
+    an unexpected shape fails with a readable message rather than an AttributeError. A CURIE
+    that NodeNorm answers with null raises NotNormalizable, an AssertionError of its own.
+
+    Given a ``babel_version``, also asserts that the X-Babel-Version header names that release,
+    because NodeNorm Redis ignores the parameter and answers from the release it has.
 
     :param target_info: The target information for this set of tests.
     :param curie: The CURIE to normalize.
@@ -289,9 +437,20 @@ def get_normalized_node(target_info, curie, **params):
     url = urllib.parse.urljoin(target_info["NodeNormURL"], "get_normalized_nodes")
     response = requests.post(url, json={"curies": [curie], "conflate": False, **params})
     assert response.ok, f"POST {url} returned HTTP {response.status_code}: {truncated_repr(response.text)}"
+    if "babel_version" in params:
+        # Before the node is looked at, so that another release's null is not NotNormalizable.
+        answered_from = response.headers.get("X-Babel-Version")
+        assert answered_from == params["babel_version"], (
+            f"POST {url} was asked for Babel {params['babel_version']!r}, but its X-Babel-Version header says "
+            f"{truncated_repr(answered_from)}"
+        )
     result = response.json()
     assert isinstance(result, dict), f"{url} did not return a JSON object: {truncated_repr(result)}"
-    node = result.get(curie)
-    assert node is not None, f"{curie} is not normalizable on {url}"
+    # Only an explicit null counts: a response that leaves the CURIE out altogether is a
+    # response of the wrong shape, which a test expecting NotNormalizable should not absorb.
+    assert curie in result, f"{url} returned no entry for {curie}: {truncated_keys_repr(result)}"
+    node = result[curie]
+    if node is None:
+        raise NotNormalizable(f"{curie} is not normalizable on {url}")
     assert isinstance(node, dict), f"{url} returned a non-object for {curie}: {truncated_repr(node)}"
     return node

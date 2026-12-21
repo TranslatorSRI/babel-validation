@@ -5,7 +5,7 @@ import requests
 
 from babel_validation.sources.google_sheets.google_sheet_test_cases import GoogleSheetTestCases
 from babel_validation.tools.generate_report import validate_source_url
-from tests._pytest_helpers import deselected_by_markexpr
+from tests._pytest_helpers import deselected_by_markexpr, repo_expectations
 
 # Configuration options
 NAMERES_TIMEOUT = 10  # If we don't get a response in 10 seconds, that's a fail.
@@ -30,7 +30,12 @@ def pytest_generate_tests(metafunc):
         return
     metafunc.parametrize(
         "test_row",
-        _get_gsheet().test_rows("test_nameres_from_gsheet.test_label", test_nodenorm=False, test_nameres=True),
+        _get_gsheet().test_rows(
+            "test_nameres_from_gsheet.test_label",
+            test_nodenorm=False,
+            test_nameres=True,
+            expectations=repo_expectations(),
+        ),
     )
 
 
@@ -49,6 +54,9 @@ def test_label(target_info, test_row, test_category, record_property, repositori
     record_property("source_url", source_url)
     record_property("query_id", test_row.QueryID)
     record_property("query_label", test_row.QueryLabel)
+    # Not shown in the report: release_triage uses it to propose an expectations.yaml entry for
+    # a row that has neither of the two above.
+    record_property("preferred_id", test_row.PreferredID)
 
     category = test_row.Category
     if not test_category(category):
