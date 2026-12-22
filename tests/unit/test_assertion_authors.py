@@ -211,6 +211,39 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     assert "\x1b" not in printed and "not-a-real-token" not in printed
 
 
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://docs.google.com/spreadsheets/d/FAKE_SHEET_ID/edit?gid=0#gid=0",
+        "http://docs.google.com/spreadsheets/u/0/d/FAKE_SHEET_ID",
+        "docs.google.com/a/example.org/spreadsheets/d/FAKE_SHEET_ID/edit",
+        "HTTPS://Docs.Google.com/spreadsheets/d/FAKE_SHEET_ID/gviz/tq?tqx=out:csv&sheet=Tests",
+    ],
+)
+def test_main_writes_no_link_to_a_google_sheet(tmp_path, monkeypatch, link):
+    """The output gets committed, and no commit may hold the test sheet's ID (AGENTS.md)."""
+    report = f"See [the sheet]({link}), row 7. {REPORT}"
+    assertion = "{{BabelTest|HasLabel|CHEBI:1|" + link + "}}"
+    node = _node(body=f"{report}\n\n{assertion}", edits=2)
+    node["title"] = f"Wrong in {link}"
+    edits = [_edit(LATER, "maintainer", node["body"]), _edit(CREATED, "reporter", report)]
+    ini = tmp_path / "targets.ini"
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [(repos[0], node)])
+    monkeypatch.setattr(assertion_authors, "all_edits", lambda github, node: (edits, True))
+
+    out = tmp_path / "authors.json"
+    assertion_authors.main(["--targets-ini", str(ini), "--out", str(out)])
+
+    written = out.read_text(encoding="utf8")
+    assert "FAKE_SHEET_ID" not in written
+    item = json.loads(written)["items"][0]
+    # Only the link goes: the report around it is what a model is measured on.
+    assert item["body_before_assertion"] == f"See [the sheet](SHEET-LINK-REMOVED), row 7. {REPORT}"
+    assert item["title"] == "Wrong in SHEET-LINK-REMOVED"
+
+
 class _Response:
     """Just enough of requests.Response for GitHub.graphql()."""
 
