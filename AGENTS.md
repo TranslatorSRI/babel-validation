@@ -337,6 +337,12 @@ through the generator, so a test uses it only after `validate_source_url()` with
 one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
 traceback prints `test_row = TestRow(...)` for every failure (#197).
 
+**`assertion_authors.py`'s output can hold the link too**: it copies issue bodies as they were
+written, and Babel#308's links to the sheet. Before committing its output, or
+`draft_assertions.py`'s, `grep` it for `docs.google.com/spreadsheets` and replace each link with
+`SHEET-LINK-REMOVED`, as `docs/draft-assertions/` does. Do it before the first commit, because
+removing the link in a later one leaves it in the history.
+
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,
 `Read`ing it, `grep`ping it, `echo $BABEL_VALIDATION_SHEET_ID` or printing a CSV export URL
