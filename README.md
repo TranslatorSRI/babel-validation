@@ -204,6 +204,9 @@ reporting a score. The comment at the top of
 [`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the
 comparison does not show.
 
+[`docs/draft-assertions/`](./docs/draft-assertions/README.md) records one run, on 2026-12-21, with each
+pair read by hand.
+
 ## Use as a library
 
 Other repositories can install `babel_validation` to run the BabelTest assertions written in
