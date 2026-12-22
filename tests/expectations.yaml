@@ -323,12 +323,6 @@ github_issues:
       and any report upstream of it, still has to be checked before it is closed. This one asks for a
       bad MONDO exactMatch to be reported to MONDO, which the tests cannot show.
     checked_on: 2026jul22
-  - issue: NCATSTranslator/Babel#1125
-    expect: pass
-    reason: >-
-      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
-      and any report upstream of it, still has to be checked before it is closed.
-    checked_on: 2026jul22
   - issue: NCATSTranslator/Babel#1242
     expect: pass
     reason: >-
