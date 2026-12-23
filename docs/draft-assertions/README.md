@@ -3,7 +3,7 @@
 This is a record of one run of [`draft_assertions`](../../src/babel_validation/tools/draft_assertions.py)
 (README, "Can a model draft the assertion from the report?"), with each pair read by hand. The three JSON
 files beside this page are its inputs and outputs, so the counts below can be checked against them, except
-that `assertion-authors.json` was written again a day later ([below](#the-later-assertion-authorsjson)).
+that they were written again a day later ([below](#the-later-files)).
 
 ## What was run
 
@@ -32,15 +32,29 @@ tool's own counts are exact matches only: every one of the maintainer's claims w
 15 pairs by Opus and 12 by Sonnet, and on a further 4 and 5 the only difference was the draft's
 `conflations=none`. The classification below is a reading of each pair.
 
-### The later `assertion-authors.json`
+### The later files
 
-`assertion-authors.json` was written again on 2026-12-23, at commit 04330f8, to add each issue's
-`assertion_history`; the models were not run again. The 44 pairs are the same, with the same titles, reports and
-assertions as in the two draft files, and scoring the drafts against it gives the summaries stored in them.
-Elsewhere it is a day newer than the run: it has one more issue with an assertion (Babel#1569), so 202 in all,
-and one more assertion on Babel#1352. It also has no report for Babel#308, which is not one of the pairs,
-because GitHub no longer returns that version of the issue. The file the run used is in this repository's
-history, at commit 9852f66; `SHEET-LINK-REMOVED` in it stands for a link to a Google Sheet.
+All three files were written again on 2026-12-23, at commit 2b89027, without running the models again:
+
+- `assertion-authors.json`, to add each issue's `assertion_history`. The 44 pairs are the same, with the same
+  titles, reports and assertions. Elsewhere it is a day newer than the run: it has one more issue with an
+  assertion (Babel#1569), so 202 in all, and later edits to the assertions on Babel#1352 and Babel#1554. It also
+  has no report for Babel#308, which is not one of the pairs, because GitHub no longer returns that version of
+  the issue.
+- The two draft files, to compare the same drafts again after percent-encoded CURIEs in a report
+  (`UMLS%3AC0027603`, in Babel#70 and Babel#382) were recognised as being in it. That lowered
+  `drafts_using_curies_not_in_report` from 12 to 10 for Opus and from 10 to 8 for Sonnet, and raised
+  `reference_curies_in_report` from 140 to 144. No other count changed.
+
+```shell
+$ uv run python -m babel_validation.tools.draft_assertions \
+    --authors docs/draft-assertions/assertion-authors.json \
+    --rescore docs/draft-assertions/draft-assertions-opus.json \
+    --out data/draft-assertions/draft-assertions-opus.json
+```
+
+The `assertion-authors.json` that the run used is in this repository's history, at commit 9852f66;
+`SHEET-LINK-REMOVED` in it stands for a link to a Google Sheet.
 
 ## What it showed
 

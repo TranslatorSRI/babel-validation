@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-23T06:28:03+00:00",
+ "generated_at": "2026-12-23T18:01:36+00:00",
  "repositories": [
   "NCATSTranslator/Babel",
   "NCATSTranslator/NodeNormalization",
@@ -9,7 +9,7 @@
  ],
  "summary": {
   "maintainer": "gaurav",
-  "mention_the_keywords": 354,
+  "mention_the_keywords": 356,
   "carry_an_assertion": 202,
   "carry_an_assertion_issues": 197,
   "carry_an_assertion_pull_requests": 5,
@@ -123,7 +123,8 @@
      "added": [
       "DoesNotResolve|CHEBI:CHEBI:41423|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -160,10 +161,11 @@
       "DoesNotResolve|UMLS:C0650607|conflations=DrugChemical+GeneProtein",
       "DoesNotResolve|UMLS:C1268823|conflations=DrugChemical+GeneProtein",
       "DoesNotResolve|UMLS:C1277075|conflations=DrugChemical+GeneProtein",
-      "HasLabel|umls:c0021641|Insulin|conflations=none",
+      "HasLabel|UMLS:C0021641|Insulin|conflations=none",
       "Resolves|UMLS:C0021641|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -205,13 +207,14 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mesh:d000375|Aging|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0004955|metabolic syndrome|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0005569|cartilage disease|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0008345|idiopathic pulmonary fibrosis|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0021668|disorder involving pain|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MESH:D000375|Aging|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0004955|metabolic syndrome|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0005569|cartilage disease|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0008345|idiopathic pulmonary fibrosis|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0021668|disorder involving pain|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -247,7 +250,8 @@
      "added": [
       "ResolvesWith|ENSEMBL:ENSP00000263368|ENSEMBL:ENSP00000263368.3|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -304,7 +308,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T05:56:14Z",
@@ -338,7 +343,8 @@
       "Resolves|CHEBI:86461|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:9253|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-02-21T06:12:49Z",
@@ -349,7 +355,8 @@
      ],
      "runs": true,
      "added": [],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -409,7 +416,8 @@
       "Resolves|MESH:D015415|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C0002772|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -466,7 +474,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:5717801|UNII:J8PSF5Z8KJ|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -505,7 +514,8 @@
       "ResolvesWith|CHEBI:231601|UNII:P188ANX8CK|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201585|UNII:P188ANX8CK|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:18Z",
@@ -517,7 +527,7 @@
      "added": [
       "DoesNotResolveWith|UNII:5384HK7574|UNII:P188ANX8CK|conflations=none",
       "DoesNotResolveWith|UNII:P188ANX8CK|UNII:SE2KH7T06F|conflations=none",
-      "HasLabel|unii:p188anx8ck|Trastuzumab|conflations=DrugChemical",
+      "HasLabel|UNII:P188ANX8CK|Trastuzumab|conflations=DrugChemical",
       "ResolvesWith|CHEBI:231601|UNII:P188ANX8CK|conflations=none",
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201585|UNII:P188ANX8CK|conflations=none"
      ],
@@ -526,7 +536,8 @@
       "DoesNotResolveWith|UNII:P188ANX8CK|UNII:SE2KH7T06F|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:231601|UNII:P188ANX8CK|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201585|UNII:P188ANX8CK|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -563,7 +574,8 @@
       "DoesNotResolve|CHEBI:29103|conflations=DrugChemical+GeneProtein",
       "DoesNotResolve|MESH:C068616|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -599,7 +611,8 @@
      "added": [
       "ResolvesWith|GO:0006879|GO:0055072|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -635,7 +648,8 @@
      "added": [
       "DoesNotResolveWith|UMLS:C5448013|UMLS:C5667132|UNII:JSV288Q5CV|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-26T21:48:55Z",
@@ -649,7 +663,8 @@
      ],
      "removed": [
       "DoesNotResolveWith|UMLS:C5448013|UMLS:C5667132|UNII:JSV288Q5CV|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -687,7 +702,8 @@
       "ResolvesWithType|biolink:clinicalfinding|EFO:0009458|conflations=DrugChemical+GeneProtein",
       "Resolves|MONDO:0007079|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -723,7 +739,8 @@
      "added": [
       "ResolvesWith|EFO:0010702|MedDRA:10079385|UMLS:C4324621|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -761,7 +778,8 @@
       "ResolvesWithType|biolink:gene|ENSEMBL:YEL032W|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:gene|ENSEMBL:YOR125C|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -797,7 +815,8 @@
      "added": [
       "ResolvesWith|RXCUI:308962|UMLS:C0006938|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -833,7 +852,8 @@
      "added": [
       "ResolvesWith|CHEBI:167574|PUBCHEM.COMPOUND:134612760|PUBCHEM.COMPOUND:139600673|UMLS:C3885068|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-04-15T19:19:28Z",
@@ -847,7 +867,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:167574|PUBCHEM.COMPOUND:134612760|PUBCHEM.COMPOUND:139600673|UMLS:C3885068|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-08T21:49:02Z",
@@ -861,7 +882,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:167574|PUBCHEM.COMPOUND:139600673|UMLS:C3885068|UNII:53AXN4NNHX|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -895,7 +917,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-03-01T07:34:55Z",
@@ -907,7 +930,8 @@
      "added": [
       "ResolvesWith|CHEBI:46195|RXCUI:359221|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -943,7 +967,8 @@
      "added": [
       "ResolvesWith|GO:0005794|MESH:D006056|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -979,7 +1004,8 @@
      "added": [
       "DoesNotResolve|NCBITaxon:family|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1016,7 +1042,8 @@
      "added": [
       "ResolvesWith|MONDO:0005068|UMLS:C3843082|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-03-01T07:05:40Z",
@@ -1029,7 +1056,8 @@
      "added": [
       "ResolvesWith|UMLS:C0006050|[UNII:E211KPY694|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-03-01T07:07:04Z",
@@ -1044,7 +1072,8 @@
      ],
      "removed": [
       "ResolvesWith|UMLS:C0006050|[UNII:E211KPY694|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1078,9 +1107,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|chebi:27594|Carbon|conflations=DrugChemical+GeneProtein"
+      "HasLabel|CHEBI:27594|Carbon|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1131,7 +1161,8 @@
       "ResolvesWith|MESH:D006916|UMLS:C0000578|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D018997|UMLS:C0106132|UniProtKB:P01233|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-10-21T06:25:29Z",
@@ -1146,7 +1177,8 @@
       "ResolvesWithType|biolink:protein|UMLS:C0019772|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:protein|UMLS:C0074447|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-03T18:11:19Z",
@@ -1158,7 +1190,8 @@
      "added": [
       "ResolvesWith|CHEBI:189718|MESH:C054604|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-18T07:17:53Z",
@@ -1172,7 +1205,8 @@
       "ResolvesWithType|biolink:smallmolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|NCIT:C47391|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17780|NCIT:C52181|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-22T08:59:17Z",
@@ -1189,7 +1223,8 @@
       "ResolvesWith|CHEBI:17895|MESH:D014443|conflations=none",
       "ResolvesWith|CHEBI:17895|UMLS:C0041485|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": true
@@ -1223,9 +1258,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|chebi:4463|dexamethasone|conflations=DrugChemical+GeneProtein"
+      "HasLabel|CHEBI:4463|dexamethasone|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1267,7 +1303,8 @@
       "ResolvesWith|CHEBI:17151|PUBCHEM.COMPOUND:6912|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|INCHIKEY:HEBKCHPVOIAQTA-NGQZWQHPSA-N|PUBCHEM.COMPOUND:6912|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1303,7 +1340,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:63020|UMLS:C0720300|UMLS:C0994982|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1339,7 +1377,8 @@
      "added": [
       "ResolvesWith|CHEBI:156577|CHEBI:91775|PUBCHEM.COMPOUND:33572|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1381,7 +1420,8 @@
       "ResolvesWith|DOID:12177|MONDO:0015517|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:3125|MONDO:0017169|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1415,7 +1455,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-02-28T07:44:24Z",
@@ -1425,9 +1466,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|umls:c0027603|Neomycin|conflations=DrugChemical+GeneProtein"
+      "HasLabel|UMLS:C0027603|Neomycin|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1463,7 +1505,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:156124857|UNII:DU32DM9CHD|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1499,7 +1542,8 @@
      "added": [
       "ResolvesWith|NCIT:C13187|UMLS:C0002518|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1535,7 +1579,8 @@
      "added": [
       "ResolvesWith|GO:0032259|UMLS:C0025723|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1574,7 +1619,8 @@
       "ResolvesWith|CHEBI:35475|UMLS:C3536840|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:59163|UMLS:C0005516|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1616,7 +1662,8 @@
       "ResolvesWith|CL:0000775|MESH:D009504|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CL:0000775|UMLS:C0027950|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1654,7 +1701,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T05:54:00Z",
@@ -1671,7 +1719,8 @@
       "ResolvesWith|CHEBI:520984|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:525912|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-26T22:12:45Z",
@@ -1690,7 +1739,8 @@
       "ResolvesWith|CHEBI:441792|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:520984|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:525912|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1724,7 +1774,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T06:41:38Z",
@@ -1736,7 +1787,8 @@
      "added": [
       "ResolvesWith|CHEBI:2386|CHEBI:46195|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1772,7 +1824,8 @@
      "added": [
       "ResolvesWith|MONDO:0005044|NCIT:C55060|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1808,7 +1861,8 @@
      "added": [
       "ResolvesWith|UMLS:C0282378|UNII:I47IU4FOCO|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1844,7 +1898,8 @@
      "added": [
       "ResolvesWith|MONDO:0005068|UMLS:C3843082|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1880,7 +1935,8 @@
      "added": [
       "ResolvesWithType|biolink:smallmolecule|PUBCHEM.COMPOUND:962|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1916,7 +1972,8 @@
      "added": [
       "ResolvesWith|DRUGBANK:DB10905|UNII:4VBL71TY4Y|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -1960,7 +2017,8 @@
       "ResolvesWith|CHEBI:4875|DRUGBANK:DB00005|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:4875|MESH:D000068800|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-19T04:52:30Z",
@@ -1977,7 +2035,8 @@
      "removed": [
       "DoesNotResolveWith|DRUGBANK:DB00005|UMLS:C0717758|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MESH:D000068800|UMLS:C0717758|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2013,7 +2072,8 @@
      "added": [
       "ResolvesWith|MESH:C038967|NCIT:C9661|UMLS:C0078398|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2055,7 +2115,8 @@
       "ResolvesWithType|biolink:molecularactivity|UMLS:C1149827|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|EC:3.1.1.7|GO:0003990|RHEA:17561|UMLS:C1149827|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2091,7 +2152,8 @@
      "added": [
       "Resolves|NCBIGene:110357|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2127,7 +2189,8 @@
      "added": [
       "ResolvesWithType|biolink:polypeptide|GTOPDB:836|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2163,7 +2226,8 @@
      "added": [
       "ResolvesWith|DOID:14330|OMIM:168600|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2205,7 +2269,8 @@
       "ResolvesWith|CHEBI:17895|MESH:D014443|conflations=none",
       "ResolvesWith|CHEBI:17895|UMLS:C0041485|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2242,7 +2307,8 @@
      "added": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL221542|PUBCHEM.COMPOUND:222284|UMLS:C0106127|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-26T22:07:48Z",
@@ -2258,7 +2324,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL221542|PUBCHEM.COMPOUND:222284|UMLS:C0106127|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2294,7 +2361,8 @@
      "added": [
       "ResolvesWith|MESH:D065095|UMLS:C1562036|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2333,7 +2401,8 @@
       "ResolvesWith|MESH:D007980|UMLS:C0035525|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D013629|UMLS:C0039286|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-16T06:14:56Z",
@@ -2348,7 +2417,8 @@
      ],
      "removed": [
       "ResolvesWith|MESH:D007980|UMLS:C0035525|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2384,7 +2454,8 @@
      "added": [
       "ResolvesWith|CHEBI:39025|MESH:D008075|UMLS:C0023821|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2420,7 +2491,8 @@
      "added": [
       "DoesNotResolveWith|PUBCHEM.COMPOUND:6816|PUBCHEM.COMPOUND:87642|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2456,7 +2528,8 @@
      "added": [
       "ResolvesWithType|biolink:phenomenon|UMLS:C4715636|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2495,7 +2568,8 @@
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL2108230|MESH:C415772|UNII:A1ED6W905|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|PR:000004716|UniProtKB:P23560|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T23:25:59Z",
@@ -2510,7 +2584,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL2108230|MESH:C415772|UNII:A1ED6W905|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2544,9 +2619,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|ncbigene:6052|RNR1|conflations=DrugChemical+GeneProtein"
+      "HasLabel|NCBIGene:6052|RNR1|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2582,7 +2658,8 @@
      "added": [
       "ResolvesWith|CHEBI:46195|UMLS:C0699142|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2618,7 +2695,8 @@
      "added": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201522|MESH:D013668|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2652,7 +2730,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-03-01T07:20:25Z",
@@ -2664,7 +2743,8 @@
      "added": [
       "DoesNotResolveWith|HP:0001250|MONDO:0005027|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2700,7 +2780,8 @@
      "added": [
       "ResolvesWith|CHEBI:16467|CHEBI:29016|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-02-28T07:36:49Z",
@@ -2714,7 +2795,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:16467|CHEBI:29016|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2751,14 +2833,15 @@
       "DoesNotResolveWith|CHEBI:50275|CHEBI:77260|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|CHEBI:50275|CHEBI:7772|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|CHEBI:77260|GTOPDB:5488|conflations=DrugChemical+GeneProtein",
-      "HasLabel|chebi:50275|Esomeprazole|conflations=DrugChemical+GeneProtein",
-      "HasLabel|chebi:77260|Omeprazole|conflations=DrugChemical+GeneProtein",
+      "HasLabel|CHEBI:50275|Esomeprazole|conflations=DrugChemical+GeneProtein",
+      "HasLabel|CHEBI:77260|Omeprazole|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:50275|GTOPDB:5488|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:50275|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:77260|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:7772|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:27Z",
@@ -2770,7 +2853,8 @@
      "added": [
       "ResolvesWith|CHEBI:77260|CHEBI:7772|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2806,7 +2890,8 @@
      "added": [
       "ResolvesWithType|biolink:smallmolecule|CHEMBL.COMPOUND:CHEMBL339829|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2842,7 +2927,8 @@
      "added": [
       "ResolvesWithType|biolink:nucleicacidentity|UMLS:C0000657|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2877,7 +2963,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2025-12-04T09:35:49Z",
@@ -2888,7 +2975,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T06:41:58Z",
@@ -2899,7 +2987,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T07:23:22Z",
@@ -2911,7 +3000,8 @@
      "added": [
       "ResolvesWith|CHEBI:2386|CHEBI:46195|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-03-15T20:04:40Z",
@@ -2925,7 +3015,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:2386|CHEBI:46195|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-19T23:41:33Z",
@@ -2939,7 +3030,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:2386|CHEBI:4619|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -2973,7 +3065,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-08T21:50:40Z",
@@ -3009,7 +3102,8 @@
       "Resolves|OMIM:615527|conflations=DrugChemical+GeneProtein",
       "Resolves|OMIM:616445|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3045,7 +3139,8 @@
      "added": [
       "DoesNotResolveWith|CL:0002382|CL:0002383|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3081,7 +3176,8 @@
      "added": [
       "Resolves|CHEMBL.COMPOUND:CHEMBL4784370|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3115,7 +3211,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2025-12-04T09:09:22Z",
@@ -3125,7 +3222,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-01-12T06:42:31Z",
@@ -3137,7 +3235,8 @@
      "added": [
       "ResolvesWith|PR:000001379|UMLS:C0021756|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3173,7 +3272,8 @@
      "added": [
       "ResolvesWith|GO:0005840|MESH:D012270|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3209,7 +3309,8 @@
      "added": [
       "Resolves|UMLS:C1696465|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": true
@@ -3244,7 +3345,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-02-21T06:55:43Z",
@@ -3256,7 +3358,8 @@
      "added": [
       "ResolvesWith|CHEBI:176783|CHEBI:21241|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T05:49:37Z",
@@ -3269,7 +3372,8 @@
      "added": [
       "ResolvesWith|CHEBI:2679|CHEBI:51062|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3322,7 +3426,8 @@
      "added": [
       "SearchByName|ongentys|PUBCHEM.COMPOUND:135565903"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:11:14Z",
@@ -3337,7 +3442,8 @@
       "SearchByName|sertraline tablets|PUBCHEM.COMPOUND:68617",
       "SearchByName|sertraline|PUBCHEM.COMPOUND:68617"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:15:31Z",
@@ -3374,7 +3480,8 @@
       "SearchByName|trikafta|PUBCHEM.COMPOUND:165363555",
       "SearchByName|xeplion|PUBCHEM.COMPOUND:115237"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:21:33Z",
@@ -3402,7 +3509,8 @@
      ],
      "removed": [
       "SearchByName|kaftrio|PUBCHEM.COMPOUND:165363555"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:23:37Z",
@@ -3432,7 +3540,8 @@
      ],
      "removed": [
       "SearchByName|prevnar|MESH:D022242"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:24:03Z",
@@ -3457,7 +3566,8 @@
      ],
      "runs": true,
      "added": [],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:27:01Z",
@@ -3488,7 +3598,8 @@
      ],
      "removed": [
       "SearchByName|botox|MESH:C542869"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:28:59Z",
@@ -3520,7 +3631,8 @@
      ],
      "removed": [
       "SearchByName|entresto|CHEBI:9927"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-01-15T05:31:02Z",
@@ -3551,7 +3663,8 @@
      ],
      "removed": [
       "SearchByName|symbicort|PUBCHEM.COMPOUND:5281004"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3588,9 +3701,10 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|CHEBI:76612|CHEBI:91397|conflations=DrugChemical+GeneProtein",
-      "HasLabel|chebi:91397|Ibrutinib racemate|conflations=DrugChemical+GeneProtein"
+      "HasLabel|CHEBI:91397|Ibrutinib racemate|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T04:08:40Z",
@@ -3604,8 +3718,9 @@
      ],
      "removed": [
       "DoesNotResolveWith|CHEBI:76612|CHEBI:91397|conflations=DrugChemical+GeneProtein",
-      "HasLabel|chebi:91397|Ibrutinib racemate|conflations=DrugChemical+GeneProtein"
-     ]
+      "HasLabel|CHEBI:91397|Ibrutinib racemate|conflations=DrugChemical+GeneProtein"
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:16Z",
@@ -3617,11 +3732,12 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|CHEBI:76612|CHEBI:91397|conflations=none",
-      "HasLabel|chebi:91397|Ibrutinib racemate|conflations=none"
+      "HasLabel|CHEBI:91397|Ibrutinib racemate|conflations=none"
      ],
      "removed": [
       "Needed"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3657,7 +3773,8 @@
      "added": [
       "Resolves|CHEBI:59283|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3693,7 +3810,8 @@
      "added": [
       "ResolvesWith|EFO:0700124|orphanet:98718|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3727,9 +3845,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|chebi:45713|trans-resveratrol|conflations=DrugChemical+GeneProtein"
+      "HasLabel|CHEBI:45713|trans-resveratrol|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3763,9 +3882,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|tobacco dependence|UMLS:C0040332|conflations=DrugChemical+GeneProtein"
+      "HasLabel|Tobacco Dependence|UMLS:C0040332|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-03-19T05:03:10Z",
@@ -3775,11 +3895,12 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|umls:c0040332|Tobacco Dependence|conflations=DrugChemical+GeneProtein"
+      "HasLabel|UMLS:C0040332|Tobacco Dependence|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [
-      "HasLabel|tobacco dependence|UMLS:C0040332|conflations=DrugChemical+GeneProtein"
-     ]
+      "HasLabel|Tobacco Dependence|UMLS:C0040332|conflations=DrugChemical+GeneProtein"
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3818,7 +3939,8 @@
       "ResolvesWithType|biolink:chemicalentity|MESH:C000598555|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:drug|MESH:C100843|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3852,7 +3974,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-04-23T20:35:49Z",
@@ -3862,9 +3985,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|hp:0001508|Failure to thrive|conflations=DrugChemical+GeneProtein"
+      "HasLabel|HP:0001508|Failure to thrive|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3900,7 +4024,8 @@
      "added": [
       "ResolvesWith|CHEBI:16347|CHEBI:3424|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -3937,7 +4062,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-04-23T20:36:27Z",
@@ -3947,9 +4073,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mondo:0011479|postural orthostatic tachycardia syndrome|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MONDO:0011479|postural orthostatic tachycardia syndrome|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-15T22:46:06Z",
@@ -3962,11 +4089,12 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mondo:0007915|systemic lupus erythematosus|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0008114|obsessive-compulsive disorder|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0031219|mismatch repair cancer syndrome|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MONDO:0007915|systemic lupus erythematosus|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0008114|obsessive-compulsive disorder|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0031219|mismatch repair cancer syndrome|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4002,7 +4130,8 @@
      "added": [
       "ResolvesWith|CHEBI:31941|UMLS:C1314429|pubchem.compound:43805|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T04:59:46Z",
@@ -4016,7 +4145,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:31941|UMLS:C1314429|pubchem.compound:43805|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4052,7 +4182,8 @@
      "added": [
       "ResolvesWith|CHEBI:140376|PUBCHEM.COMPOUND:138376495|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4088,7 +4219,8 @@
      "added": [
       "ResolvesWith|CHEBI:31397|PUBCHEM.COMPOUND:444033|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4124,7 +4256,8 @@
      "added": [
       "ResolvesWith|CHEBI:27899|PUBCHEM.COMPOUND:2767|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4160,7 +4293,8 @@
      "added": [
       "ResolvesWith|CHEBI:29688|PUBCHEM.COMPOUND:70789201|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4196,7 +4330,8 @@
      "added": [
       "ResolvesWith|CHEBI:75037|PUBCHEM.COMPOUND:21880659|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4232,7 +4367,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:10883523|UMLS:C3265062|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4266,7 +4402,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-04-23T20:36:09Z",
@@ -4276,9 +4413,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mondo:0005578|arthritic joint disease|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MONDO:0005578|arthritic joint disease|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4338,7 +4476,8 @@
       "Resolves|MESH:D013171|conflations=DrugChemical+GeneProtein",
       "Resolves|MESH:D065309|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4374,7 +4513,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:138523931|UNII:NZZ7UWE8JN|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4408,16 +4548,17 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mondo:0007479|dwarfism, Levi type|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0008608|Down syndrome|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0007479|dwarfism, Levi type|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0008608|Down syndrome|conflations=DrugChemical+GeneProtein",
       "SearchByName|down syndrome|MONDO:0008608",
       "SearchByName|nievergelt syndrome|MONDO:0008098",
       "SearchByName|upslanted palpebral fissure|HP:0000582",
-      "ShouldNotHaveSynonym|hp:0000582|mongoloid slant",
-      "ShouldNotHaveSynonym|mondo:0008098|mesomelic dwarfism, Nievergelt type",
-      "ShouldNotHaveSynonym|mondo:0008608|mongoloidism|MONGOLOIDISM"
+      "ShouldNotHaveSynonym|HP:0000582|mongoloid slant",
+      "ShouldNotHaveSynonym|MONDO:0008098|mesomelic dwarfism, Nievergelt type",
+      "ShouldNotHaveSynonym|MONDO:0008608|mongoloidism|MONGOLOIDISM"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4451,9 +4592,10 @@
      ],
      "runs": true,
      "added": [
-      "ShouldNotHaveSynonym|''cytochrome p450"
+      "ShouldNotHaveSynonym|''cytochrome P450"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-30T01:38:24Z",
@@ -4463,11 +4605,12 @@
      ],
      "runs": true,
      "added": [
-      "ShouldNotHaveSynonym|ncbigene:828367|''cytochrome P450"
+      "ShouldNotHaveSynonym|NCBIGene:828367|''cytochrome P450"
      ],
      "removed": [
-      "ShouldNotHaveSynonym|''cytochrome p450"
-     ]
+      "ShouldNotHaveSynonym|''cytochrome P450"
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4503,7 +4646,8 @@
      "added": [
       "ResolvesWith|CHEBI:3395|CHEBI:39585|UNII:0O6NJX3L6R|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-07-15T17:17:50Z",
@@ -4517,7 +4661,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:3395|CHEBI:39585|UNII:0O6NJX3L6R|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4553,7 +4698,8 @@
      "added": [
       "DoesNotResolveWith|curie|curie1|curie2|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4587,7 +4733,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-06-10T22:31:21Z",
@@ -4597,9 +4744,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|drugbank:db10626|Trout allergenic extract|conflations=DrugChemical+GeneProtein"
+      "HasLabel|DRUGBANK:DB10626|Trout allergenic extract|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4656,7 +4804,8 @@
      "added": [
       "ResolvesWith|CHEBI:134735|PUBCHEM.COMPOUND:75148822|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4692,7 +4841,8 @@
      "added": [
       "ResolvesWith|HP:0500001|UMLS:C3149148|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4728,7 +4878,8 @@
      "added": [
       "ResolvesWith|curie1|curie2|curie3|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4785,7 +4936,8 @@
      "added": [
       "ResolvesWith|HP:0000602|MONDO:0003425|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4823,7 +4975,8 @@
       "DoesNotResolveWith|MP:0009203|UMLS:C0341787|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0000048|UMLS:C0341787|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4878,9 +5031,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mesh:d000069442|natalizumab|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MESH:D000069442|natalizumab|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4919,7 +5073,8 @@
       "ResolvesWith|DOID:14330|ICD10CM:G20|conflations=none",
       "ResolvesWith|DOID:4962|ICD10CM:A18.84|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -4961,7 +5116,8 @@
       "ResolvesWith|DOID:3663|ICD10:D47.01|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:9119|ICD10:C92.0|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T10:27:11Z",
@@ -4981,7 +5137,8 @@
       "ResolvesWith|DOID:14330|ICD10:G20|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:3663|ICD10:D47.01|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:9119|ICD10:C92.0|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5017,7 +5174,8 @@
      "added": [
       "Needed"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-02T09:14:07Z",
@@ -5039,7 +5197,8 @@
      ],
      "removed": [
       "Needed"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-15T04:00:13Z",
@@ -5056,7 +5215,8 @@
      "removed": [
       "DoesNotResolve|ORDO:Orphanet_206|conflations=DrugChemical+GeneProtein",
       "DoesNotResolve|orphanet:206|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5099,7 +5259,8 @@
       "ResolvesWith|MEDDRA:10048907|MONDO:0015469|conflations=none",
       "ResolvesWith|MEDDRA:10068864|MONDO:0006664|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5138,7 +5299,8 @@
       "ResolvesWith|MONDO:0018875|OMIM:151623|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0018975|OMIM:162200|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-20T05:37:46Z",
@@ -5153,7 +5315,8 @@
       "DoesNotResolveWith|HP:0032222|MONDO:0015524|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0012174|MONDO:0018177|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T07:03:44Z",
@@ -5166,7 +5329,8 @@
       "DoesNotResolveWith|MESH:D044483|MONDO:0008283|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D000098858|MONDO:0008283|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T10:20:47Z",
@@ -5178,7 +5342,8 @@
      "added": [
       "DoesNotResolveWith|OMIM:137800|UMLS:C0004114|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5212,7 +5377,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     }
    ],
    "history_incomplete": false
@@ -5246,7 +5412,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-11-22T19:34:53Z",
@@ -5258,7 +5425,8 @@
      "added": [
       "ResolvesWith|curie1|curie2|curie3|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5322,7 +5490,8 @@
       "Resolves|NCIT:C184960|conflations=DrugChemical+GeneProtein",
       "Resolves|NCIT:C225339|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5387,7 +5556,8 @@
       "Resolves|icd11:2A81.Z|conflations=DrugChemical+GeneProtein",
       "Resolves|icd11:2D10.1|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-09-25T21:53:50Z",
@@ -5399,7 +5569,8 @@
      "added": [
       "DoesNotResolve|SNOMEDCT:C0854467|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5437,7 +5608,8 @@
       "ResolvesWith|PMID:17641715|doi:10.3129/can.j.ophthalmol.i07-089|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|PMID:23752222|doi:10.1001/archdermatol.2012.151a|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5530,7 +5702,8 @@
       "Resolves|NCIT:C186554|conflations=DrugChemical+GeneProtein",
       "Resolves|NCIT:C199441|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-23T09:27:09Z",
@@ -5543,7 +5716,8 @@
       "DoesNotResolveWith|NCIT:C2271|NCIT:C94608|conflations=DrugChemical+GeneProtein",
       "Resolves|NCIT:C94608|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5590,7 +5764,8 @@
       "ResolvesWith|MESH:D056771|UMLS:C2718098|conflations=DrugChemical+GeneProtein",
       "Resolves|MESH:D013171|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5656,7 +5831,8 @@
       "Resolves|CHEBI:747450|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:80509|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-22T08:41:22Z",
@@ -5681,7 +5857,8 @@
       "Resolves|CHEBI:63856|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:747450|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:80509|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5723,7 +5900,8 @@
       "ResolvesWith|NCIT:C128585|UMLS:C4287900|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCIT:C13247|UMLS:C0021032|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5785,7 +5963,8 @@
       "Resolves|FMA:50836|conflations=DrugChemical+GeneProtein",
       "Resolves|FMA:74631|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5829,7 +6008,8 @@
       "ResolvesWith|GO:0005884|MESH:D008841|UMLS:C0025979|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GO:0043332|UMLS:C1752745|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5884,11 +6064,12 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|pmid:30803192|Alteration of the Risk of Oral Pre-Cancer and Cancer in North India Population by CYP1A1 Polymorphism Genotypes and Haplotype|conflations=DrugChemical+GeneProtein",
-      "HasLabel|pmid:35249155|A comparison of water-gas shift reaction on ZnO ( 10 1 \u00af 0 ) surface and 6Cu cluster deposited over ZnO ( 10 1 \u00af 0 ) surface using density functional theory studies.|conflations=DrugChemical+GeneProtein",
-      "HasLabel|pmid:9245294|Identity as adaptation to social, cultural, and historical context|conflations=DrugChemical+GeneProtein"
+      "HasLabel|PMID:30803192|Alteration of the Risk of Oral Pre-Cancer and Cancer in North India Population by CYP1A1 Polymorphism Genotypes and Haplotype|conflations=DrugChemical+GeneProtein",
+      "HasLabel|PMID:35249155|A comparison of water-gas shift reaction on ZnO ( 10 1 \u00af 0 ) surface and 6Cu cluster deposited over ZnO ( 10 1 \u00af 0 ) surface using density functional theory studies.|conflations=DrugChemical+GeneProtein",
+      "HasLabel|PMID:9245294|Identity as adaptation to social, cultural, and historical context|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5927,7 +6108,8 @@
       "ResolvesWith|HP:0100699|MESH:D002921|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0005594|UMLS:C5554042|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-19T05:56:51Z",
@@ -5941,7 +6123,8 @@
       "ResolvesWithType|biolink:phenotypicfeature|HP:0100699|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:phenotypicfeature|MESH:D002921|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -5984,7 +6167,8 @@
       "Resolves|PUBCHEM.COMPOUND:5284616|conflations=DrugChemical+GeneProtein",
       "Resolves|PUBCHEM.COMPOUND:6918289|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:22:57Z",
@@ -6000,7 +6184,8 @@
      "removed": [
       "ResolvesWith|CHEBI:79699|PUBCHEM.COMPOUND:6918289|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:9168|PUBCHEM.COMPOUND:5284616|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6044,7 +6229,8 @@
       "ResolvesWith|MEDDRA:10066901|UMLS:C0162643|conflations=DrugChemical+GeneProtein",
       "Resolves|MEDDRA:10033371|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6090,7 +6276,8 @@
      "added": [
       "ResolvesWith|CHEBI:5931|PUBCHEM.COMPOUND:118984376|PUBCHEM.COMPOUND:16131098|PUBCHEM.COMPOUND:16131099|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-17T19:24:20Z",
@@ -6108,7 +6295,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:5931|PUBCHEM.COMPOUND:118984376|PUBCHEM.COMPOUND:16131098|PUBCHEM.COMPOUND:16131099|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-17T04:59:48Z",
@@ -6130,7 +6318,8 @@
       "ResolvesWith|PUBCHEM.COMPOUND:118984376|UNII:LWB6BD8SN9|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|PUBCHEM.COMPOUND:16131098|UNII:AVT680JB39|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|PUBCHEM.COMPOUND:16131099|UNII:576O9IZ534|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-18T06:38:27Z",
@@ -6158,7 +6347,8 @@
       "DoesNotResolveWith|CHEBI:5931|UNII:LWB6BD8SN9|conflations=none",
       "ResolvesWith|CHEBI:5931|UNII:576O9IZ534|UNII:AVT680JB39|UNII:LWB6BD8SN9|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6258,7 +6448,8 @@
       "ResolvesWith|MONDO:0007947|ORDO:Orphanet_558|conflations=DrugChemical+GeneProtein",
       "Resolves|MONDO:0007947|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6297,7 +6488,8 @@
       "SearchByName|dexmedetomidine|CHEBI:4466",
       "SearchByName|triglyceride|CHEBI:17855"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6338,7 +6530,8 @@
       "Resolves|CHEBI:32954|conflations=DrugChemical+GeneProtein",
       "Resolves|PUBCHEM.COMPOUND:100104|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6374,7 +6567,8 @@
      "added": [
       "ResolvesWith|PMID:11827943|doi:10.1101/gr.214102|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6412,7 +6606,8 @@
       "ResolvesWith|HP:0000098|SNOMEDCT:248328003|conflations=none",
       "ResolvesWith|HP:0000144|SNOMEDCT:17276009|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6466,7 +6661,8 @@
       "Resolves|CHEBI:91413|conflations=DrugChemical+GeneProtein",
       "Resolves|GTOPDB:2092|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-16T18:32:09Z",
@@ -6480,7 +6676,8 @@
      ],
      "removed": [
       "Resolves|GTOPDB:2092|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-11-17T21:43:48Z",
@@ -6499,7 +6696,8 @@
       "ResolvesWith|CHEBI:9123|GTOPDB:4798|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:9150|GTOPDB:2955|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-17T21:45:03Z",
@@ -6511,7 +6709,8 @@
      "added": [
       "ResolvesWith|CHEBI:50275|GTOPDB:5488|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-23T06:53:20Z",
@@ -6528,7 +6727,8 @@
       "DoesNotResolveWith|GTOPDB:354|GTOPDB:358|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|GTOPDB:4680|GTOPDB:721|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T04:08:43Z",
@@ -6541,7 +6741,8 @@
      "removed": [
       "DoesNotResolveWith|CHEBI:66919|CHEBI:91405|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|CHEBI:76612|CHEBI:91397|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:24Z",
@@ -6599,7 +6800,8 @@
       "ResolvesWith|CHEBI:9150|GTOPDB:2955|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GTOPDB:1204|GTOPDB:1247|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GTOPDB:9861|UNII:AG9MHG098Z|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6641,7 +6843,8 @@
       "Resolves|MESH:D020123|conflations=DrugChemical+GeneProtein",
       "Resolves|PUBCHEM.COMPOUND:21944094|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:22:53Z",
@@ -6659,7 +6862,8 @@
       "ResolvesWith|CHEBI:79699|PUBCHEM.COMPOUND:6918289|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:9168|PUBCHEM.COMPOUND:5284616|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HMDB:HMDB0255615|PUBCHEM.COMPOUND:135423438|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6705,7 +6909,8 @@
       "Resolves|UNII:5J49Q6B70F|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:T58MSI464G|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-17T21:43:50Z",
@@ -6717,7 +6922,8 @@
      "added": [
       "ResolvesWith|DRUGBANK:DB04896|MESH:D000078764|UMLS:C1533126|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-08T08:04:09Z",
@@ -6729,7 +6935,8 @@
      "added": [
       "ResolvesWith|CAS:60-54-8|MESH:D013752|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:10Z",
@@ -6753,7 +6960,8 @@
       "ResolvesWith|MESH:D014750|RXCUI:11202|UMLS:C0042679|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D017328|RXCUI:50166|UMLS:C0118168|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D020909|RXCUI:16681|UMLS:C0050393|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-17T22:30:10Z",
@@ -6765,7 +6973,8 @@
      "added": [
       "ResolvesWith|CHEBI:27902|PUBCHEM.COMPOUND:54675776|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-18T00:05:32Z",
@@ -6781,7 +6990,8 @@
       "ResolvesWith|CHEBI:5163|PUBCHEM.COMPOUND:45357796|conflations=DrugChemical",
       "ResolvesWith|CHEBI:85164|HMDB:HMDB0255615|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -6817,7 +7027,8 @@
      "added": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1742986|GTOPDB:9517|UNII:K3D9A0ICQ3|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-11-17T21:43:52Z",
@@ -6831,7 +7042,8 @@
       "Resolves|GTOPDB:9517|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:K3D9A0ICQ3|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:13Z",
@@ -6845,7 +7057,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1742986|GTOPDB:9517|UNII:K3D9A0ICQ3|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-18T00:05:33Z",
@@ -6857,7 +7070,8 @@
      "added": [
       "ResolvesWith|CHEMBL.COMPOUND:CHEMBL1742986|GTOPDB:9517|UNII:K3D9A0ICQ3|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7004,7 +7218,8 @@
       "ResolvesWith|MESH:D017328|RXCUI:50166|UMLS:C0118168|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D020909|RXCUI:16681|UMLS:C0050393|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T10:21:23Z",
@@ -7023,7 +7238,8 @@
       "ResolvesWith|HMDB:HMDB0255615|PUBCHEM.COMPOUND:135423438|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D017328|RXCUI:50166|UMLS:C0118168|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D020909|RXCUI:16681|UMLS:C0050393|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7059,7 +7275,8 @@
      "added": [
       "ResolvesWith|PUBCHEM.COMPOUND:118984376|UNII:LWB6BD8SN9|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7141,7 +7358,8 @@
       "Resolves|PUBCHEM.COMPOUND:24839622|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:576O9IZ534|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7178,7 +7396,8 @@
       "SearchByName|d-glucopyranose|CHEBI:17234",
       "SearchByName|dextrose|CHEBI:4167"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-08T08:03:23Z",
@@ -7191,7 +7410,8 @@
       "SearchByName|jardiance|PUBCHEM.COMPOUND:73151030",
       "SearchByName|ozempic|PUBCHEM.COMPOUND:139600673"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T04:08:56Z",
@@ -7234,7 +7454,8 @@
       "ResolvesWith|CHEBI:9150|CHEBI:91894|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|PUBCHEM.COMPOUND:135905454|UNII:AG9MHG098Z|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T22:30:09Z",
@@ -7246,7 +7467,8 @@
      "added": [
       "ResolvesWith|CHEBI:28939|UNII:2SPH1IMO2V|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7355,7 +7577,8 @@
       "ResolvesWith|MESH:C000626782|NCBITaxon:545932|UMLS:C2646395|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000719044|NCBITaxon:157802|UMLS:C5565511|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7393,7 +7616,8 @@
       "ResolvesWithType|biolink:gene|UMLS:C1419638|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HGNC:10314|UMLS:C1419638|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7469,10 +7693,11 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|uniprotkb:a0a023hj61|HRES-1/RAB4 variant|conflations=DrugChemical+GeneProtein",
-      "HasLabel|uniprotkb:a0a075b6h9|Immunoglobulin lambda variable 4-69|conflations=DrugChemical+GeneProtein"
+      "HasLabel|UniProtKB:A0A023HJ61|HRES-1/RAB4 variant|conflations=DrugChemical+GeneProtein",
+      "HasLabel|UniProtKB:A0A075B6H9|Immunoglobulin lambda variable 4-69|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7511,7 +7736,8 @@
       "Resolves|MESH:D058506|conflations=DrugChemical+GeneProtein",
       "Resolves|UBERON:0000312|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7571,7 +7797,8 @@
       "Resolves|NCIT:C12219|conflations=DrugChemical+GeneProtein",
       "Resolves|UBERON:0001062|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7635,7 +7862,8 @@
       "ResolvesWith|GO:0007603|UMLS:C0597663|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GO:0019722|UMLS:C0600431|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7701,7 +7929,8 @@
       "Resolves|MESH:D061385|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:HR4S203Y18|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7806,7 +8035,8 @@
       "Resolves|MAXO:0001184|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C0019004|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -7952,7 +8182,8 @@
       "Resolves|DRUGBANK:DB11980|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C0007010|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T05:04:21Z",
@@ -7968,7 +8199,8 @@
      "removed": [
       "ResolvesWith|CHEBI:27594|CHEBI:82297|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:82297|DRUGBANK:DB11980|UMLS:C0007010|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     },
     {
      "at": "2026-12-17T23:30:06Z",
@@ -7980,7 +8212,8 @@
      "added": [
       "ResolvesWith|CHEBI:27594|CHEBI:82297|conflations=DrugChemical"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8035,7 +8268,8 @@
      "added": [
       "Needed"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-02T09:14:28Z",
@@ -8045,7 +8279,8 @@
      "added": [],
      "removed": [
       "Needed"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8081,7 +8316,8 @@
      "added": [
       "ResolvesWith|CHEBI:131167|UMLS:C3272847|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8122,7 +8358,8 @@
       "ResolvesWith|CHEBI:16856|UMLS:C0017817|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17230|UMLS:C0019878|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8158,7 +8395,8 @@
      "added": [
       "Needed"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8234,10 +8472,11 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|umls:c4021557|Retinal pigmentary anomalies|conflations=DrugChemical+GeneProtein",
+      "HasLabel|UMLS:C4021557|Retinal pigmentary anomalies|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C1709302|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8274,7 +8513,8 @@
       "ResolvesWith|EFO:0003063|MONDO:0019127|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|ORDO:Orphanet_1517|ORDO:Orphanet_965|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8376,7 +8616,8 @@
       "ResolvesWithType|biolink:sequencevariant|UMLS:C3274243|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:sequencevariant|UMLS:C4687531|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8416,7 +8657,8 @@
       "ResolvesWith|DOID:5112|MESH:D013540|MONDO:0003280|UMLS:C0038981|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0003307|MESH:D008141|NCIT:C34787|SNOMEDCT:61960001|UMLS:C0024003|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8500,7 +8742,8 @@
       "ResolvesWith|HP:0031258|MESH:D003693|MONDO:0045057|NCIT:C2981|SNOMEDCT:2776000|UMLS:C0011206|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MEDDRA:10031077|NCIT:C34868|UMLS:C0029221|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8531,7 +8774,7 @@
    "number": 1352,
    "url": "https://github.com/NCATSTranslator/Babel/issues/1352",
    "kind": "issue",
-   "state": "open",
+   "state": "closed",
    "title": "DOID:5112 \"copper deficiency myelopathy\", a human disease, normalizes to MONDO:0003280 \"swayback\" of lambs",
    "original_title": "DOID:5112 \"copper deficiency myelopathy\", a human disease, normalizes to MONDO:0003280 \"swayback\" of lambs",
    "opened_by": "gaurav",
@@ -8560,7 +8803,8 @@
       "ResolvesWith|MESH:D013540|MONDO:0003280|UMLS:C0038981|conflations=DrugChemical+GeneProtein",
       "Resolves|DOID:5112|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-23T01:15:55Z",
@@ -8572,7 +8816,8 @@
      "added": [
       "ResolvesWith|DOID:5112|SNOMEDCT:1186884006|UMLS:C5568667|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8624,7 +8869,7 @@
    "number": 1356,
    "url": "https://github.com/NCATSTranslator/Babel/pull/1356",
    "kind": "pull_request",
-   "state": "open",
+   "state": "merged",
    "title": "Normalize DOID:5112 \"copper deficiency myelopathy\" with its own UMLS concept instead of sheep swayback, and add a DOID bad-xrefs file",
    "original_title": "Keep DOID:5112 \"copper deficiency myelopathy\" out of sheep swayback's clique, with a DOID bad-xrefs file",
    "opened_by": "gaurav",
@@ -8695,7 +8940,8 @@
       "ResolvesWith|MESH:C112772|UMLS:C0675992|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:A9RLM212CY|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8752,7 +8998,8 @@
      "added": [
       "ResolvesWith|CHEBI:131167|MESH:C543534|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8794,7 +9041,8 @@
       "ResolvesWith|DRUGBANK:DB06822|MESH:D000078222|UMLS:C0216278|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DRUGBANK:DB09258|DrugCentral:4840|MESH:C411345|UMLS:C0916062|UNII:PUE0TO3XDR|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8857,7 +9105,8 @@
       "Resolves|ENSEMBL:ENSOMYG00000000039|conflations=DrugChemical+GeneProtein",
       "Resolves|ENSEMBL:ENSUTTG00000000002|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -8916,17 +9165,18 @@
       "DoesNotResolveWith|HP:0012652|MONDO:0004979|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MONDO:0100470|SNOMEDCT:195967001|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MONDO:0100470|UMLS:C0004096|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0004979|asthma|conflations=DrugChemical+GeneProtein",
-      "HasLabel|mondo:0100470|reactive airway disease|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0004979|asthma|conflations=DrugChemical+GeneProtein",
+      "HasLabel|MONDO:0100470|reactive airway disease|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:disease|MONDO:0004979|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:disease|MONDO:0100470|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:phenotypicfeature|HP:0012652|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:2841|HP:0002099|MESH:D001249|MONDO:0004979|NCIT:C28397|SNOMEDCT:195967001|UMLS:C0004096|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0012652|MESH:D001250|SNOMEDCT:31387002|UMLS:C0004099|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0100470|NCIT:C113673|SNOMEDCT:991000119106|UMLS:C3714497|conflations=DrugChemical+GeneProtein",
-      "ShouldNotHaveSynonym|mondo:0100470|asthma|Asthma"
+      "ShouldNotHaveSynonym|MONDO:0100470|asthma|Asthma"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-12T00:40:00Z",
@@ -8940,7 +9190,8 @@
      ],
      "removed": [
       "ResolvesWith|HP:0012652|MESH:D001250|SNOMEDCT:31387002|UMLS:C0004099|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9020,7 +9271,8 @@
       "DoesNotResolveWith|MESH:D016535|MONDO:0100470|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MEDDRA:10056285|MEDDRA:10066091|MEDDRA:10066863|MESH:D016535|UMLS:C0085129|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9111,7 +9363,8 @@
       "Resolves|CHEBI:28009|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:5445|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9174,7 +9427,8 @@
       "Resolves|MONDO:0000597|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C0332710|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9283,7 +9537,8 @@
       "Resolves|CHEBI:42173|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:51023|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9330,7 +9585,8 @@
       "ResolvesWith|DRUGBANK:DB11094|MESH:D014807|UMLS:C0042866|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C014218|PUBCHEM.COMPOUND:38018|UNII:PJ11O9J71Y|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9432,7 +9688,8 @@
       "ResolvesWithType|biolink:clinicalfinding|EFO:0004612|conflations=DrugChemical+GeneProtein",
       "Resolves|EFO:0000246|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9533,7 +9790,8 @@
       "ResolvesWith|EFO:0700100|ORDO:Orphanet_68419|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0024291|UMLS:C0158570|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9581,7 +9839,8 @@
       "ResolvesWith|HP:0000722|MESH:D003192|NCIT:C94241|UMLS:C0600104|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D009771|MONDO:0008114|NCIT:C88411|UMLS:C0028768|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9615,9 +9874,10 @@
      ],
      "runs": true,
      "added": [
-      "ShouldNotHaveSynonym|mondo:0001158|OCD"
+      "ShouldNotHaveSynonym|MONDO:0001158|OCD"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9676,7 +9936,8 @@
       "Resolves|CHEMBL.COMPOUND:CHEMBL2108505|conflations=DrugChemical+GeneProtein",
       "Resolves|MESH:D043322|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9742,7 +10003,8 @@
       "ResolvesWith|MESH:D013131|UBERON:0001130|UMLS:C0037949|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UBERON:0010008|UMLS:C0230983|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T02:18:29Z",
@@ -9758,7 +10020,8 @@
       "ResolvesWith|UBERON:0001858|UMLS:C0229454|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UBERON:0014690|UMLS:C0226737|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-17T03:40:51Z",
@@ -9774,7 +10037,8 @@
       "ResolvesWith|NCIT:C61572|UBERON:0007121|UMLS:C0392338|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UBERON:0014632|UMLS:C0228647|UMLS:C1282146|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9811,7 +10075,8 @@
       "DoesNotResolveWith|GO:0005903|UBERON:0012424|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|GO:0005903|UBERON:0012425|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9855,7 +10120,8 @@
       "ResolvesWith|DOID:1826|MESH:D004827|MONDO:0005027|UMLS:C0014544|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0001250|MESH:D012640|UMLS:C0036572|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9919,7 +10185,8 @@
       "ResolvesWith|CHEBI:16714|RXCUI:2672|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16714|UMLS:C1245654|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -9979,7 +10246,8 @@
       "ResolvesWith|DOID:0111563|MONDO:0008501|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:3852|MONDO:0008280|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10045,7 +10313,8 @@
       "Resolves|UMLS:C5235587|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:E211KPY694|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10087,7 +10356,8 @@
       "Resolves|MONDO:0000736|conflations=DrugChemical+GeneProtein",
       "Resolves|MONDO:0044702|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-18T00:28:30Z",
@@ -10100,7 +10370,8 @@
       "DoesNotResolveWith|HP:0001645|MONDO:0014974|conflations=none",
       "Resolves|MONDO:0014974|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10159,7 +10430,8 @@
       "ResolvesWithType|biolink:clinicalfinding|EFO:0803536|conflations=DrugChemical+GeneProtein",
       "ResolvesWithType|biolink:disease|MONDO:0005301|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10219,7 +10491,8 @@
       "ResolvesWith|HP:0002119|UMLS:C1531647|conflations=none",
       "ResolvesWith|HP:0002527|UMLS:C0085639|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-20T00:37:53Z",
@@ -10231,7 +10504,8 @@
      "added": [
       "ResolvesWith|HP:0002527|MEDDRA:10016173|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10291,7 +10565,8 @@
       "ResolvesWith|CHEBI:16586|NCIT:C47391|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17780|NCIT:C52181|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10332,7 +10607,8 @@
       "ResolvesWith|UMLS:C0020063|UniProtKB:P01270|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UMLS:C0072523|UniProtKB:P04155|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10450,7 +10726,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-12-19T06:34:40Z",
@@ -10460,11 +10737,12 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|rxcui:2562108|olanzapine / samidorphan|conflations=none",
-      "HasLabel|rxcui:2741700|doravirine 100 MG / islatravir 0.25 MG Oral Tablet [Idvynso]|conflations=none",
+      "HasLabel|RXCUI:2562108|olanzapine / samidorphan|conflations=none",
+      "HasLabel|RXCUI:2741700|doravirine 100 MG / islatravir 0.25 MG Oral Tablet [Idvynso]|conflations=none",
       "ResolvesWith|RXCUI:2562108|UMLS:C5540068|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10607,7 +10885,8 @@
       "ResolvesWith|CHEBI:81569|DRUGBANK:DB00066|MESH:D005640|UNII:076WHW89TW|conflations=none",
       "Resolves|CHEBI:81569|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-19T08:28:55Z",
@@ -10621,7 +10900,8 @@
      ],
      "removed": [
       "ResolvesWith|CHEBI:81569|DRUGBANK:DB00066|MESH:D005640|UNII:076WHW89TW|conflations=none"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10661,7 +10941,8 @@
       "Resolves|UMLS:C0025326|conflations=DrugChemical+GeneProtein",
       "Resolves|UNII:5Y9QQM372Q|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10699,7 +10980,8 @@
       "ResolvesWith|CHEBI:81569|CHEMBL.COMPOUND:CHEMBL4297955|GTOPDB:1157|UNII:076WHW89TW|conflations=none",
       "Resolves|CHEMBL.COMPOUND:CHEMBL2108427|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10761,7 +11043,8 @@
       "ResolvesWith|MESH:C562732|MONDO:0007681|OMIM:138800|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0006742|SNOMEDCT:267369002|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10822,7 +11105,8 @@
       "ResolvesWith|NCBIGene:1017|UniProtKB:P24941|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCBIGene:6351|UniProtKB:P13236|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10864,7 +11148,8 @@
       "ResolvesWith|CHEBI:71428|RXCUI:66925|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:8885|RXCUI:32521|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -10911,7 +11196,8 @@
       "Resolves|UMLS:C1449702|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C1512474|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-12-21T22:23:20Z",
@@ -10955,7 +11241,8 @@
       "Resolves|UMLS:C0041242|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C1449702|conflations=DrugChemical+GeneProtein",
       "Resolves|UMLS:C1512474|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11048,7 +11335,8 @@
       "ResolvesWith|NCBITaxon:8496|UMLS:C0327167|conflations=none",
       "ResolvesWith|NCBITaxon:93934|UMLS:C0022345|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11105,11 +11393,11 @@
    "original_title": "What is the right Biolink type for UMLS:C3843997 \"1 or 2 days\"?",
    "opened_by": "gaurav",
    "opened_at": "2026-12-21T15:25:12Z",
-   "versions": 1,
+   "versions": 2,
    "versions_missing": 0,
    "carries_assertion": true,
    "assertions": [
-    "{{BabelTest|HasType|UMLS:C3843997|biolink:Phenomenon}}"
+    "{{BabelTest|ResolvesWithType|biolink:Phenomenon|UMLS:C3843997}}"
    ],
    "assertion_written_by": "gaurav",
    "assertion_written_at": "2026-12-21T15:25:12Z",
@@ -11124,7 +11412,21 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
+    },
+    {
+     "at": "2026-12-23T16:42:15Z",
+     "by": "gaurav",
+     "assertions": [
+      "{{BabelTest|ResolvesWithType|biolink:Phenomenon|UMLS:C3843997}}"
+     ],
+     "runs": true,
+     "added": [
+      "ResolvesWithType|biolink:phenomenon|UMLS:C3843997|conflations=DrugChemical+GeneProtein"
+     ],
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11163,7 +11465,8 @@
       "ResolvesWith|MONDO:0005178|SNOMEDCT:396275006|UMLS:C0029408|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0008143|OMIM:165720|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11200,7 +11503,8 @@
       "DoesNotResolveWith|MESH:D004967|UMLS:C0877035|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D004967|UMLS:C0014939|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11261,7 +11565,8 @@
       "ResolvesWith|MESH:D047011|UMLS:C0074529|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCIT:C79671|PO:0006488|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11320,9 +11625,52 @@
       "DoesNotResolveWith|NCBITaxon:197562|UMLS:C0010395|conflations=none",
       "ResolvesWith|NCBITaxon:3323339|UMLS:C4444065|conflations=none"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
+   "history_incomplete": false
+  },
+  {
+   "repository": "NCATSTranslator/Babel",
+   "number": 1570,
+   "url": "https://github.com/NCATSTranslator/Babel/issues/1570",
+   "kind": "issue",
+   "state": "open",
+   "title": "Report to MONDO: \"equine infectious anemia\", a viral disease, is classified as a neoplasm",
+   "original_title": "Report to MONDO: \"equine infectious anemia\", a viral disease, is classified as a neoplasm",
+   "opened_by": "gaurav",
+   "opened_at": "2026-12-23T08:25:50Z",
+   "versions": 1,
+   "versions_missing": 0,
+   "carries_assertion": false,
+   "assertions": [],
+   "assertion_written_by": null,
+   "assertion_written_at": null,
+   "assertion_in_first_version": null,
+   "body_before_assertion": null,
+   "assertion_history": [],
+   "history_incomplete": false
+  },
+  {
+   "repository": "NCATSTranslator/Babel",
+   "number": 1571,
+   "url": "https://github.com/NCATSTranslator/Babel/issues/1571",
+   "kind": "issue",
+   "state": "open",
+   "title": "Report to MONDO: \"Wilms' Tumor\" is an exact synonym of \"kidney Wilms tumor\" as well as of its parent, \"Wilms tumor\"",
+   "original_title": "Report to MONDO: \"Wilms' Tumor\" is an exact synonym of \"kidney Wilms tumor\" as well as of its parent, \"Wilms tumor\"",
+   "opened_by": "gaurav",
+   "opened_at": "2026-12-23T08:25:51Z",
+   "versions": 1,
+   "versions_missing": 0,
+   "carries_assertion": false,
+   "assertions": [],
+   "assertion_written_by": null,
+   "assertion_written_at": null,
+   "assertion_in_first_version": null,
+   "body_before_assertion": null,
+   "assertion_history": [],
    "history_incomplete": false
   },
   {
@@ -11377,7 +11725,8 @@
      "added": [
       "SearchByName|acp-044 dose a|UNII:V69IJ95J08"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11416,7 +11765,8 @@
       "SearchByName|alkaloids|CHEBI:22315",
       "SearchByName|alkaloid|CHEBI:22315"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11455,7 +11805,8 @@
       "SearchByName|rats|NCBITaxon:10114",
       "SearchByName|rat|NCBITaxon:10114"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11500,7 +11851,8 @@
       "SearchByName|t2d|MONDO:0005148",
       "SearchByName|type 2 diabetes|MONDO:0005148"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11536,7 +11888,8 @@
      "added": [
       "SearchByName|n-acetyl-l-cysteine|CHEBI:28939"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11591,9 +11944,10 @@
      ],
      "runs": true,
      "added": [
-      "HasLabel|mondo:0031219|mismatch repair cancer syndrome|conflations=DrugChemical+GeneProtein"
+      "HasLabel|MONDO:0031219|mismatch repair cancer syndrome|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11711,7 +12065,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     }
    ],
    "history_incomplete": false
@@ -11869,7 +12224,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-08-20T01:28:52Z",
@@ -11877,7 +12233,8 @@
      "assertions": [],
      "runs": true,
      "added": [],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11913,7 +12270,8 @@
      "added": [
       "Resolves|CHEBI:15365|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -11949,7 +12307,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-08-26T18:28:28Z",
@@ -11961,7 +12320,8 @@
      "added": [
       "Resolves|CHEBI:15365|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-26T20:04:04Z",
@@ -11973,7 +12333,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     }
    ],
    "history_incomplete": false
@@ -12026,9 +12387,10 @@
      ],
      "runs": true,
      "added": [
-      "ShouldNotHaveSynonym|''cytochrome p450"
+      "ShouldNotHaveSynonym|''cytochrome P450"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-20T15:31:26Z",
@@ -12037,8 +12399,9 @@
      "runs": true,
      "added": [],
      "removed": [
-      "ShouldNotHaveSynonym|''cytochrome p450"
-     ]
+      "ShouldNotHaveSynonym|''cytochrome P450"
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -12093,7 +12456,8 @@
      "added": [
       "Resolves|CHEBI:1|conflations=DrugChemical+GeneProtein"
      ],
-     "removed": []
+     "removed": [],
+     "respelled": []
     },
     {
      "at": "2026-08-26T19:56:57Z",
@@ -12103,7 +12467,8 @@
      "added": [],
      "removed": [
       "Resolves|CHEBI:1|conflations=DrugChemical+GeneProtein"
-     ]
+     ],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -12261,7 +12626,8 @@
      ],
      "runs": false,
      "added": null,
-     "removed": null
+     "removed": null,
+     "respelled": null
     },
     {
      "at": "2026-12-02T05:22:05Z",
@@ -12269,7 +12635,8 @@
      "assertions": [],
      "runs": true,
      "added": [],
-     "removed": []
+     "removed": [],
+     "respelled": []
     }
    ],
    "history_incomplete": false
@@ -12746,7 +13113,7 @@
    "original_title": "Add draft_assertions, which measures whether a model can draft a report's BabelTest assertions, and compares each draft with the maintainer's",
    "opened_by": "gaurav",
    "opened_at": "2026-12-04T02:53:48Z",
-   "versions": 3,
+   "versions": 4,
    "versions_missing": 0,
    "carries_assertion": false,
    "assertions": [],
@@ -13030,5 +13397,44 @@
    "assertion_history": [],
    "history_incomplete": false
   }
+ ],
+ "link_warnings": [
+  "1 links to a malformed address",
+  "1 links to arax.ncats.io",
+  "1 links to bioportal.bioontology.org",
+  "1 links to biothings.ncats.io",
+  "2 links to claude.com",
+  "1 links to data.monarchinitiative.org",
+  "1 links to en.wikipedia.org",
+  "1 links to evs.nci.nih.gov",
+  "1 links to ftp.ebi.ac.uk",
+  "6 links to id.nlm.nih.gov",
+  "1 links to jun2026.archive.ensembl.org",
+  "1 links to lacteolproducts.com",
+  "2 links to loinc.org",
+  "1 links to meshb.nlm.nih.gov",
+  "5 links to monarchinitiative.org",
+  "1 links to name-lookup.ci.transltr.io",
+  "3 links to name-resolution-sri.renci.org",
+  "1 links to ncim.nci.nih.gov",
+  "4 links to nodenorm.ci.transltr.io",
+  "1 links to nodenorm.test.transltr.io",
+  "3 links to nodenorm.transltr.io",
+  "4 links to nodenormalization-dev.apps.renci.org",
+  "35 links to nodenormalization-sri.renci.org",
+  "1 links to obophenotype.github.io",
+  "1 links to precision.fda.gov",
+  "5 links to pubchem.ncbi.nlm.nih.gov",
+  "6 links to purl.obolibrary.org",
+  "14 links to rdf.ebi.ac.uk",
+  "1 links to stars.renci.org",
+  "1 links to useast.ensembl.org",
+  "18 links to uts.nlm.nih.gov",
+  "16 links to www.ebi.ac.uk",
+  "1 links to www.ensembl.org",
+  "2 links to www.ncbi.nlm.nih.gov",
+  "2 links to www.orpha.net",
+  "20 links to www.uniprot.org",
+  "2 links to www.w3.org"
  ]
 }
