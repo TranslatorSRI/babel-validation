@@ -8,7 +8,8 @@ import subprocess
 import pytest
 
 from babel_validation.tools import draft_assertions
-from babel_validation.tools.draft_assertions import claims, compare, curies, pairs_from, parse, summarise
+from babel_validation.tools.claims import claims, parse
+from babel_validation.tools.draft_assertions import compare, curies, pairs_from, summarise
 
 pytestmark = pytest.mark.unit
 

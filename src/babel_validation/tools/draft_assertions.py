@@ -55,11 +55,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-import yaml
-
-from babel_validation.assertions import ASSERTION_HANDLERS
-from babel_validation.sources.github.github_issues_test_cases import parse_babel_tests
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
+from babel_validation.tools.claims import claims, parse
 
 SYNTAX_DOC = Path(__file__).resolve().parent.parent / "assertions" / "README.md"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -168,48 +165,6 @@ def draft(item: dict, model: str, syntax: str) -> dict:
         "error": result.get("subtype") if result.get("is_error") else None,
         "cost_usd": result.get("total_cost_usd"),
     }
-
-
-def parse(text: str | None, source_id: str) -> dict:
-    """Parse assertions as the harness would. Never raises: a parse error is a result."""
-    if not text:
-        return {"assertions": [], "error": None, "unknown": []}
-    try:
-        assertions = parse_babel_tests(text, source_id=source_id)
-    # Malformed YAML is a YAMLError, which is not a ValueError; a list as a mapping key, a TypeError.
-    except (ValueError, TypeError, yaml.YAMLError) as error:
-        return {"assertions": [], "error": repr(str(error)[:300]), "unknown": []}
-    unknown = sorted({a.assertion for a in assertions if a.assertion.lower() not in ASSERTION_HANDLERS})
-    return {"assertions": assertions, "error": None, "unknown": unknown}
-
-
-def claims(assertions) -> set[tuple]:
-    """
-    Each assertion's param sets as the separate statements they make, in a comparable form.
-
-    Each starts with the assertion's name and the conflations it runs with: the same CURIEs with
-    and without a conflation are different statements, and naming the default changes nothing.
-    """
-    out = set()
-    for assertion in assertions:
-        name = assertion.assertion.lower()
-        handler = ASSERTION_HANDLERS.get(name)
-        for params in assertion.param_sets:
-            params = [p.strip() for p in params if p.strip()]
-            # An unknown assertion has no default, and nothing has checked its options.
-            params, conflations = handler.split_params(params) if handler else (params, None)
-            key = (name, conflations)
-            if name in ("resolves", "doesnotresolve"):
-                out.update((*key, p) for p in params)
-            elif name in ("resolveswith", "doesnotresolvewith"):
-                out.add((*key, frozenset(params)))
-            elif name == "resolveswithtype" and params:
-                out.update((*key, params[0].lower(), p) for p in params[1:])
-            elif name in ("haslabel", "searchbyname", "shouldnothavesynonym") and params:
-                out.add((*key, params[0].lower(), *params[1:]))
-            else:
-                out.add((*key, tuple(params)))
-    return out
 
 
 def curies(text: str | None) -> set[str]:
