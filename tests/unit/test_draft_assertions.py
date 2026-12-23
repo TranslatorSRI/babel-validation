@@ -329,3 +329,60 @@ def test_an_authors_file_without_original_titles_is_refused(tmp_path):
     authors.write_text(json.dumps({"items": [item]}))
     with pytest.raises(SystemExit, match="no original titles"):
         draft_assertions.main(["--authors", str(authors), "--out", str(tmp_path / "out.json")])
+
+
+def test_a_google_link_in_the_authors_file_reaches_neither_the_model_nor_the_output(monkeypatch, tmp_path, capsys):
+    # The file may have been written before assertion_authors recognised that form of link.
+    seen = []
+
+    def fake_draft(item, model, syntax):
+        seen.append(item["body_before_assertion"])
+        return {"text": REFERENCE, "error": None}
+
+    monkeypatch.setattr(draft_assertions, "draft", fake_draft)
+    authors, out = tmp_path / "authors.json", tmp_path / "out.json"
+    report = f"{REPORT} See https://drive.google.com/open?id=FAKE_ID and https://example.org/FAKE_TOKEN"
+    authors.write_text(json.dumps({"items": [_item(before=report)]}))
+    draft_assertions.main(["--authors", str(authors), "--out", str(out)])
+    assert "FAKE_ID" not in seen[0] + out.read_text()
+    printed = capsys.readouterr().err
+    assert "links to example.org" in printed
+    assert "FAKE" not in printed
+
+
+def test_rescore_compares_an_earlier_runs_drafts_without_asking_the_model(monkeypatch, tmp_path):
+    def no_model(*args):
+        raise AssertionError("the model was asked")
+
+    authors, earlier, out = tmp_path / "authors.json", tmp_path / "earlier.json", tmp_path / "out.json"
+    authors.write_text(json.dumps({"items": [_item(1), _item(2)], "generated_at": "later"}))
+    drafts = [{"text": REFERENCE, "error": None, "cost_usd": 0.5}, {"text": None, "error": "boom"}]
+    run = {
+        "generated_at": "then",
+        "model": "old-model",
+        "instructions": "as they were",
+        "summary": {},
+        "items": [
+            {"url": _item(n)["url"], "draft": d, "comparison": None} for n, d in zip((1, 2), drafts, strict=True)
+        ],
+    }
+    earlier.write_text(json.dumps(run))
+    monkeypatch.setattr(draft_assertions, "draft", no_model)
+    arguments = ["--authors", str(authors), "--rescore", str(earlier), "--out", str(out)]
+    assert draft_assertions.main(arguments) == 1  # one of its calls had failed
+    written = json.loads(out.read_text())
+    assert [item["draft"] for item in written["items"]] == drafts
+    assert written["items"][0]["comparison"]["shared_claims"] == 1
+    assert (written["generated_at"], written["model"], written["instructions"]) == ("then", "old-model", "as they were")
+    assert written["authors_generated_at"] == "later"
+    assert written["rescored_at"]
+
+
+def test_rescore_refuses_a_run_that_lacks_a_pairs_draft(tmp_path):
+    authors, earlier = tmp_path / "authors.json", tmp_path / "earlier.json"
+    authors.write_text(json.dumps({"items": [_item(1)]}))
+    earlier.write_text(json.dumps({"generated_at": "then", "model": "m", "instructions": "", "items": []}))
+    with pytest.raises(SystemExit, match="no draft for"):
+        draft_assertions.main(
+            ["--authors", str(authors), "--rescore", str(earlier), "--out", str(tmp_path / "out.json")]
+        )

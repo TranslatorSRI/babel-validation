@@ -42,7 +42,13 @@
 #   - These issues are public, with their assertions, so the model may have seen the answer in
 #     training.
 #
-# Needs Claude Code on the PATH, signed in. Run as:
+# Google links are replaced in the reports before the model sees them, and so in --out too, with one
+# warning for each other domain they link to: see links.py.
+#
+# --rescore compares the drafts in an earlier output again, without asking the model, after a change
+# to the comparison or to the issues' assertions. It keeps that run's date, model and instructions.
+#
+# Needs Claude Code on the PATH, signed in, except with --rescore. Run as:
 #   uv run python -m babel_validation.tools.draft_assertions \
 #       --authors data/assertion-authors/assertion-authors.json \
 #       --out data/draft-assertions/draft-assertions.json
@@ -61,6 +67,7 @@ from pathlib import Path
 
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
 from babel_validation.tools.claims import claims, compare_claims, curie_key, parse, percent_decoded
+from babel_validation.tools.links import link_warnings, without_google_links
 
 SYNTAX_DOC = Path(__file__).resolve().parent.parent / "assertions" / "README.md"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -171,6 +178,18 @@ def draft(item: dict, model: str, syntax: str) -> dict:
         message = f"claude reported {result.get('subtype')}: {text}"
         return {"text": None, "error": repr(message[:500]), "cost_usd": cost}
     return {"text": text, "error": None, "cost_usd": cost}
+
+
+def earlier_drafts(earlier: dict, pairs: list[dict]) -> dict[str, dict]:
+    """The drafts in an earlier run's output, by issue URL. Exits unless it has one for every pair."""
+    drafts = {item["url"]: item["draft"] for item in earlier["items"]}
+    urls = {item["url"] for item in pairs}
+    if urls - drafts.keys():
+        sys.exit(f"The earlier run has no draft for {sorted(urls - drafts.keys())!r}: run the model on them instead.")
+    if drafts.keys() - urls:
+        left_out = sorted(drafts.keys() - urls)
+        print(f"Warning: leaving out drafts for what is no longer a pair: {left_out!r}", file=sys.stderr)
+    return drafts
 
 
 def _curies_as_written(text: str) -> set[str]:
@@ -309,6 +328,7 @@ def main(argv=None):
     )
     parser.add_argument("--authors", required=True, type=Path, help="assertion_authors.py's output")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--rescore", type=Path, help="compare the drafts in this earlier output; ask no model")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--maintainer", help="default: whoever assertion_authors found wrote most")
     parser.add_argument("--workers", type=int, default=4)
@@ -316,13 +336,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     authors = json.loads(args.authors.read_text())
-    pairs = pairs_from(authors, args.maintainer)[: args.limit]
+    # Before the model sees them, as well as before they are written: --authors may be older than the
+    # rules in links.py.
+    pairs = without_google_links(pairs_from(authors, args.maintainer)[: args.limit])
     if any("original_title" not in item for item in pairs):
         sys.exit(f"{args.authors} has no original titles: write it again with this version of assertion_authors.")
     syntax = SYNTAX_DOC.read_text()
+    earlier = json.loads(args.rescore.read_text()) if args.rescore else None
+    drafts = earlier_drafts(earlier, pairs) if earlier else {}
 
     def one(item):
-        drafted = draft(item, args.model, syntax)
+        drafted = drafts[item["url"]] if earlier else draft(item, args.model, syntax)
         return {
             "repository": item["repository"],
             "number": item["number"],
@@ -338,12 +362,16 @@ def main(argv=None):
         records = list(pool.map(one, pairs))
 
     summary = summarise(records)
+    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
     output = {
-        "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-        "model": args.model,
+        "generated_at": earlier["generated_at"] if earlier else now,
+        "rescored_at": now if earlier else None,
+        "model": earlier["model"] if earlier else args.model,
         "authors_generated_at": authors.get("generated_at"),
         # The syntax reference is left out: it is assertions/README.md at the commit that ran.
-        "instructions": INSTRUCTIONS.replace("{syntax}", "(assertions/README.md)"),
+        "instructions": earlier["instructions"]
+        if earlier
+        else INSTRUCTIONS.replace("{syntax}", "(assertions/README.md)"),
         "summary": summary,
         "items": records,
     }
@@ -351,6 +379,8 @@ def main(argv=None):
     args.out.write_text(json.dumps(output, indent=1, ensure_ascii=True))
     for warning in spelling_warnings(records):
         print(f"Warning: {warning}", file=sys.stderr)
+    for warning in link_warnings(records):
+        print(f"Warning, check before committing: {warning}", file=sys.stderr)
     print(json.dumps(summary, indent=1, ensure_ascii=True))
     print(f"Wrote {len(records)} items to {args.out}", file=sys.stderr)
     # A failed call leaves a pair undrafted, and a summary over fewer pairs would read as complete.
