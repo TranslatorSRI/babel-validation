@@ -190,6 +190,8 @@ and counts do and do not mean.
 through Claude Code (`claude -p`, with every tool turned off, so it cannot query NodeNorm or
 NameRes), and compares the draft with the assertions the issue carries today: whether it parses,
 which claims and CURIEs it shares, and which CURIEs it took from somewhere other than the report.
+CURIEs that differ only in case or percent-encoding count as the same, with a warning, so that the
+issue's assertions can be corrected.
 
 ```shell
 $ uv run python -m babel_validation.tools.draft_assertions \

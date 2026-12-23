@@ -6,8 +6,17 @@
 # that the wiki and YAML syntaxes, or the same CURIEs in another order, compare equal, and that a
 # one-line edit to a YAML block is a change to one claim.
 #
+# Claims keep each CURIE as it was written, but compare_claims() matches two that differ only in how
+# their CURIEs are spelled, and lists them. CURIEs are case-sensitive by definition, but Translator
+# mostly treats them as case-insensitive, so `mesh:d1` for `MESH:D1` is a test to correct, not a
+# different test. So is a percent-encoded one (`MESH%3AD1`), usually pasted from a URL. A label or a
+# synonym is never matched loosely: the assertions compare those exactly.
+#
 # The text is untrusted (see AGENTS.md, "Untrusted Input"): it is only parsed here, never run.
 #
+
+import collections
+import urllib.parse
 
 from babel_validation.assertions import ASSERTION_HANDLERS, CONFLATIONS_KEY
 from babel_validation.sources.github.github_issues_test_cases import parse_babel_tests
@@ -52,11 +61,61 @@ def claims(assertions) -> set[tuple]:
                 out.add((*key, frozenset(params)))
             elif name == "resolveswithtype" and params:
                 out.update((*key, params[0].lower(), p) for p in params[1:])
-            elif name in ("haslabel", "searchbyname", "shouldnothavesynonym") and params:
+            elif name == "searchbyname" and params:
+                # The query. In HasLabel and ShouldNotHaveSynonym the first param is a CURIE.
                 out.add((*key, params[0].lower(), *params[1:]))
             else:
-                out.add((*key, tuple(params)))
+                out.add((*key, *params))
     return out
+
+
+def percent_decoded(text: str) -> str:
+    """*text* with its percent-encoding undone, however many times (up to five) it was applied."""
+    for _ in range(5):
+        decoded = urllib.parse.unquote(text)
+        if decoded == text:
+            break
+        text = decoded
+    return text
+
+
+def curie_key(curie: str) -> str:
+    """What two spellings of one CURIE have in common: see the comment at the top of this file."""
+    return percent_decoded(curie).casefold()
+
+
+def _claim_key(claim: tuple) -> tuple:
+    """A claim with curie_key() in place of each of its CURIEs, and everything else as it is."""
+    name, conflations, *params = claim
+    handler = ASSERTION_HANDLERS.get(name)
+    if handler is None:
+        return claim
+    curies = handler.curie_params(params)
+
+    def key(param):
+        if isinstance(param, frozenset):  # only ever CURIEs: see claims()
+            return frozenset(map(curie_key, param))
+        return curie_key(param) if param in curies else param
+
+    return (name, conflations, *map(key, params))
+
+
+def compare_claims(before: set[tuple], after: set[tuple]) -> tuple[list[tuple], set[tuple], set[tuple]]:
+    """
+    How *after* differs from *before*: (respelled, removed, added).
+
+    `respelled` pairs a claim of *before* with one of *after* that differs only in how its CURIEs are
+    spelled; neither is in `removed` or `added`. Claims in both sets are in none of the three.
+    """
+    removed, added = before - after, after - before
+    candidates = collections.defaultdict(list)
+    for claim in sorted(added, key=claim_text, reverse=True):
+        candidates[_claim_key(claim)].append(claim)
+    respelled = []
+    for claim in sorted(removed, key=claim_text):
+        if candidates[_claim_key(claim)]:
+            respelled.append((claim, candidates[_claim_key(claim)].pop()))
+    return respelled, removed - {old for old, _ in respelled}, added - {new for _, new in respelled}
 
 
 def claim_text(claim: tuple) -> str:
@@ -65,13 +124,13 @@ def claim_text(claim: tuple) -> str:
 
     It reads like the wiki syntax with the conflations always named, as in
     ``ResolvesWith|CHEBI:1|CHEBI:2|conflations=DrugChemical+GeneProtein``, but it is for reading and
-    counting, not for running: claims() has put some of the params in lower case.
+    counting, not for running: claims() has put a search query and a Biolink type in lower case.
     """
     name, conflations, *params = claim
     handler = ASSERTION_HANDLERS.get(name)
     fields = [handler.display_name() if handler else name]
     for param in params:
-        fields.extend(sorted(param) if isinstance(param, frozenset) else param if isinstance(param, tuple) else [param])
+        fields.extend(sorted(param) if isinstance(param, frozenset) else [param])
     if handler and handler.TAKES_CONFLATIONS:
         fields.append(f"{CONFLATIONS_KEY}={'+'.join(sorted(conflations)) or 'none'}")
     return "|".join(fields)

@@ -142,6 +142,65 @@ def test_an_identifier_from_outside_the_report_is_counted():
     assert result["draft_curies_not_in_report"] == ["MESH:D000001"]
 
 
+@pytest.mark.parametrize("spelling", ["chebi:1", "CHEBI%3A1", "chebi%253A1"], ids=["case", "encoded", "encoded twice"])
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{{BabelTest|Resolves|CURIE}}",
+        "{{BabelTest|ResolvesWith|CURIE|PUBCHEM.COMPOUND:2}}",
+        "{{BabelTest|ResolvesWithType|biolink:Drug|CURIE}}",
+        "{{BabelTest|HasLabel|CURIE|Aspirin}}",
+        "{{BabelTest|SearchByName|aspirin|CURIE}}",
+        "{{BabelTest|ShouldNotHaveSynonym|CURIE|Aspirin}}",
+    ],
+)
+def test_a_curie_spelled_differently_matches_but_is_reported(template, spelling):
+    item = _item(assertions=[template.replace("CURIE", "CHEBI:1")])
+    result = compare(item, {"text": template.replace("CURIE", spelling)})
+    assert result["shared_claims"] == result["reference_claims"] == 1
+    assert "CHEBI:1" in result["shared_curies"]
+    assert result["draft_curies_not_in_report"] == []
+    encoded = "%" in spelling
+    assert bool(result["percent_encoded_curies"]["draft"]) == encoded
+    assert result["curies_spelled_differently"] == ([] if spelling == "CHEBI%3A1" else [["CHEBI:1", "chebi:1"]])
+
+
+def test_a_label_in_another_case_is_another_claim():
+    # HasLabel compares the label exactly, so only the CURIE's case may differ.
+    item = _item(assertions=["{{BabelTest|HasLabel|CHEBI:1|Aspirin}}"])
+    assert compare(item, {"text": "{{BabelTest|HasLabel|CHEBI:1|aspirin}}"})["shared_claims"] == 0
+
+
+def test_a_percent_encoded_curie_in_the_report_is_in_the_report():
+    report = "See https://nodenorm.example/get_normalized_nodes?curie=CHEBI%3A1&curie=UMLS%3AC0027603."
+    result = compare(_item(before=report), {"text": "{{BabelTest|ResolvesWith|CHEBI:1|UMLS:C0027603}}"})
+    assert result["draft_curies_not_in_report"] == []
+    assert result["reference_curies_in_report"] == ["CHEBI:1"]
+    assert result["percent_encoded_curies"] == {
+        "report": ["CHEBI:1", "UMLS:C0027603"],
+        "reference": [],
+        "draft": [],
+    }
+
+
+def test_curies_that_were_respelled_are_printed_as_warnings(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(
+        draft_assertions,
+        "draft",
+        lambda item, model, syntax: {"text": "{{BabelTest|ResolvesWith|chebi:1|PUBCHEM.COMPOUND:2}}", "error": None},
+    )
+    authors, out = tmp_path / "authors.json", tmp_path / "out.json"
+    authors.write_text(json.dumps({"items": [_item(7, before="CHEBI:1 and MESH%3AD1")]}))
+    assert draft_assertions.main(["--authors", str(authors), "--out", str(out)]) == 0
+    warnings = [line for line in capsys.readouterr().err.splitlines() if line.startswith("Warning: ")]
+    assert len(warnings) == 2
+    assert all("NCATSTranslator/Babel#7" in line for line in warnings)
+    assert "'CHEBI:1', 'chebi:1'" in warnings[0]
+    assert "report" in warnings[1] and "'MESH:D1'" in warnings[1]
+    summary = json.loads(out.read_text())["summary"]
+    assert summary["pairs_with_curies_spelled_differently"] == summary["pairs_with_percent_encoded_curies"] == 1
+
+
 def test_a_draft_that_declines_is_marked():
     result = compare(_item(), {"text": "NONE The report only asks about CHEBI:1 and MESH:D1."})
     assert result["declined"]

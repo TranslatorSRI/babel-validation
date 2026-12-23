@@ -22,10 +22,13 @@
 #   - `runs` is whether today's harness can parse them and knows every assertion name. Some were
 #     written before the syntax was settled, and an assertion that runs can still fail on its params.
 #   - `added` and `removed` are the claims (claims.py) that differ from the last entry that ran, or
-#     null if this one does not run. They are claims rather than text because a YAML block is a
+#     null, as `respelled` is, if this one does not run. They are claims rather than text because a YAML block is a
 #     single text, so a one-line edit to it would show as the whole block replaced. Both are empty
 #     when only the form changed: another syntax, order or comment.
-#   - They are kept for each entry, not once for each item, because a claim can be removed and later
+#   - `respelled` holds [before, after] pairs of claims that differ only in the case or the
+#     percent-encoding of a CURIE, which are in neither `added` nor `removed`: such an edit corrects
+#     a test rather than changing what it checks (claims.py says why).
+#   - These are kept for each entry, not once for each item, because a claim can be removed and later
 #     put back. Applied in order, they give the claims of the latest entry that ran.
 #   - `versions_missing` counts the versions whose text GitHub no longer returns. A change made in
 #     one of those is credited to whoever made the next version.
@@ -85,7 +88,7 @@ from babel_validation.sources.github.github_issues_test_cases import (
     read_repositories,
     search_query,
 )
-from babel_validation.tools.claims import claim_text, claims, parse
+from babel_validation.tools.claims import claim_text, claims, compare_claims, parse
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -197,11 +200,14 @@ def assertion_history(versions: list[dict], source_id: str) -> list[dict]:
             "runs": runs,
             "added": None,
             "removed": None,
+            "respelled": None,
         }
         if runs:
             current = claims(parsed["assertions"])
-            entry["added"] = sorted(map(claim_text, current - last_run))
-            entry["removed"] = sorted(map(claim_text, last_run - current))
+            respelled, removed, added = compare_claims(last_run, current)
+            entry["added"] = sorted(map(claim_text, added))
+            entry["removed"] = sorted(map(claim_text, removed))
+            entry["respelled"] = [[claim_text(old), claim_text(new)] for old, new in respelled]
             last_run = current
         history.append(entry)
     return history

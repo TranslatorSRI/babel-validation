@@ -194,11 +194,26 @@ def test_assertions_that_do_not_run_are_kept_but_not_compared(broken):
     ]
 
 
+def test_correcting_a_curies_spelling_is_a_respelling_not_a_new_claim():
+    item = _history(_yaml("chebi:1", "UMLS%3AC2", "CHEBI:3"), _yaml("CHEBI:1", "UMLS:C2", "CHEBI:4"))
+    entry = item["assertion_history"][1]
+    assert entry["respelled"] == [
+        [_resolves("UMLS%3AC2"), _resolves("UMLS:C2")],
+        [_resolves("chebi:1"), _resolves("CHEBI:1")],
+    ]
+    assert (entry["added"], entry["removed"]) == ([_resolves("CHEBI:4")], [_resolves("CHEBI:3")])
+
+
 def test_replaying_the_changes_gives_the_final_claims_even_if_one_was_removed_and_put_back():
-    item = _history(_yaml("CHEBI:1", "CHEBI:2"), _yaml("CHEBI:2"), _yaml("CHEBI:2", "CHEBI:1", "CHEBI:3"))
+    item = _history(
+        _yaml("CHEBI:1", "CHEBI:2"),
+        _yaml("chebi:2"),
+        _yaml("CHEBI:2", "CHEBI:1", "CHEBI:3"),
+    )
     replayed = set()
-    for _, added, removed in _changes(item):
-        replayed = (replayed - set(removed)) | set(added)
+    for entry in item["assertion_history"]:
+        replayed -= set(entry["removed"]) | {before for before, _ in entry["respelled"]}
+        replayed |= set(entry["added"]) | {after for _, after in entry["respelled"]}
     final = claims(parse("\n".join(item["assertions"]), "test")["assertions"])
     assert replayed == {claim_text(claim) for claim in final}
     assert len(replayed) == 3
@@ -227,6 +242,9 @@ def test_a_version_github_lost_is_counted_and_skipped():
             "ResolvesWith|CHEBI:1|MESH:D2|conflations=none",
         ),
         ("{{BabelTest|SearchByName|Aspirin|CHEBI:1}}", "SearchByName|aspirin|CHEBI:1"),
+        # Only a search query is put in lower case: here the first param is the CURIE.
+        ("{{BabelTest|HasLabel|CHEBI:1|Aspirin|conflations=none}}", "HasLabel|CHEBI:1|Aspirin|conflations=none"),
+        ("{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|Aspirin}}", "ShouldNotHaveSynonym|CHEBI:1|Aspirin"),
         ("{{BabelTest|Needed}}", "Needed"),
     ],
 )

@@ -32,6 +32,9 @@
 #     reading of the pairs are the check on that.
 #   - The conflations are part of a claim. A draft that adds conflations=none to the maintainer's
 #     CURIEs asks a stricter question, so it shares no claim although it names the same identifiers.
+#   - A CURIE that differs only in case or percent-encoding counts as the same one, and so do claims
+#     that differ only in that (claims.py says why). Each is listed in the output, and in a warning
+#     on stderr, so that the issue's assertions can be corrected.
 #   - A CURIE the draft uses that is nowhere in the report came from the model's own knowledge,
 #     and may be invented. They are counted separately.
 #   - The report is the body just before the first assertion, so anything the maintainer had
@@ -45,6 +48,7 @@
 #       --out data/draft-assertions/draft-assertions.json
 
 import argparse
+import collections
 import concurrent.futures
 import datetime
 import json
@@ -56,7 +60,7 @@ import tempfile
 from pathlib import Path
 
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
-from babel_validation.tools.claims import claims, parse
+from babel_validation.tools.claims import claims, compare_claims, curie_key, parse, percent_decoded
 
 SYNTAX_DOC = Path(__file__).resolve().parent.parent / "assertions" / "README.md"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -169,12 +173,40 @@ def draft(item: dict, model: str, syntax: str) -> dict:
     return {"text": text, "error": None, "cost_usd": cost}
 
 
-def curies(text: str | None) -> set[str]:
+def _curies_as_written(text: str) -> set[str]:
     return {
         match.rstrip(".")
-        for match in CURIE_RE.findall(text or "")
+        for match in CURIE_RE.findall(text)
         if match.split(":", 1)[0].lower() not in NOT_IDENTIFIER_PREFIXES
     }
+
+
+def curies(text: str | None) -> set[str]:
+    """
+    The CURIEs in a text, with any percent-encoding undone.
+
+    Reports often paste a NodeNorm URL, whose CURIEs are written `UMLS%3AC0027603`.
+    """
+    return _curies_as_written(percent_decoded(text or ""))
+
+
+def percent_encoded_curies(text: str | None) -> set[str]:
+    """The CURIEs that curies() finds in a text only because it undoes the percent-encoding."""
+    return curies(text) - _curies_as_written(text or "")
+
+
+def _among(some: set[str], others: set[str]) -> set[str]:
+    """Those of `some` that are also in `others`, whatever their case."""
+    keys = set(map(curie_key, others))
+    return {curie for curie in some if curie_key(curie) in keys}
+
+
+def _spelled_differently(*sets: set[str]) -> list[list[str]]:
+    """Each CURIE that has more than one spelling in these sets, as the list of its spellings."""
+    spellings = collections.defaultdict(set)
+    for curie in set().union(*sets):
+        spellings[curie_key(curie)].add(curie)
+    return sorted(sorted(group) for group in spellings.values() if len(group) > 1)
 
 
 def compare(item: dict, drafted: dict) -> dict:
@@ -184,10 +216,15 @@ def compare(item: dict, drafted: dict) -> dict:
     reference = parse(reference_text, source_id)
     candidate = parse(drafted["text"], source_id)
     reference_claims, draft_claims = claims(reference["assertions"]), claims(candidate["assertions"])
-    report_curies = curies(item["original_title"]) | curies(item["body_before_assertion"])
+    respelled, missed, _ = compare_claims(reference_claims, draft_claims)
+    report_text = f"{item['original_title']}\n{item['body_before_assertion']}"
+    report_curies = curies(report_text)
     # From the draft's assertions, not its text: the sentence after NONE can mention CURIEs too.
     draft_params = [p for a in candidate["assertions"] for params in a.param_sets for p in params]
-    reference_curies, draft_curies = curies(reference_text), curies(" ".join(draft_params))
+    draft_text = " ".join(draft_params)
+    reference_curies, draft_curies = curies(reference_text), curies(draft_text)
+    # Without those only the report has: nothing is tested about them.
+    tested_curies = reference_curies | draft_curies
     declined = bool(drafted["text"]) and drafted["text"].strip().upper().startswith("NONE")
     return {
         "declined": declined,
@@ -200,13 +237,36 @@ def compare(item: dict, drafted: dict) -> dict:
         "reference_assertion_names": sorted({a.assertion.lower() for a in reference["assertions"]}),
         "reference_claims": len(reference_claims),
         "draft_claims": len(draft_claims),
-        "shared_claims": len(reference_claims & draft_claims),
+        "shared_claims": len(reference_claims) - len(missed),
+        "shared_claims_respelled": len(respelled),
         "reference_curies": sorted(reference_curies),
         "draft_curies": sorted(draft_curies),
-        "shared_curies": sorted(reference_curies & draft_curies),
-        "reference_curies_in_report": sorted(reference_curies & report_curies),
-        "draft_curies_not_in_report": sorted(draft_curies - report_curies),
+        "shared_curies": sorted(_among(reference_curies, draft_curies)),
+        "reference_curies_in_report": sorted(_among(reference_curies, report_curies)),
+        "draft_curies_not_in_report": sorted(draft_curies - _among(draft_curies, report_curies)),
+        "curies_spelled_differently": _spelled_differently(tested_curies, _among(report_curies, tested_curies)),
+        "percent_encoded_curies": {
+            "report": sorted(percent_encoded_curies(report_text)),
+            "reference": sorted(percent_encoded_curies(reference_text)),
+            "draft": sorted(percent_encoded_curies(draft_text)),
+        },
     }
+
+
+def spelling_warnings(records: list[dict]) -> list[str]:
+    """What compare() matched although it was not spelled the same, for whoever can correct it."""
+    warnings = []
+    for record in records:
+        if not record["comparison"]:
+            continue
+        where = f"{record['repository']}#{record['number']}"
+        # %r is only a precaution: CURIE_RE admits nothing but printable ASCII.
+        for spellings in record["comparison"]["curies_spelled_differently"]:
+            warnings.append(f"{where} has one CURIE in several spellings, counted as the same: {spellings!r}")
+        for part, encoded in record["comparison"]["percent_encoded_curies"].items():
+            if encoded:
+                warnings.append(f"{where} has percent-encoded CURIEs in its {part}, read as {encoded!r}")
+    return warnings
 
 
 def summarise(records: list[dict]) -> dict:
@@ -236,6 +296,8 @@ def summarise(records: list[dict]) -> dict:
         "reference_curies_in_draft": sum(len(c["shared_curies"]) for c in results),
         "reference_curies_in_report": sum(len(c["reference_curies_in_report"]) for c in results),
         "drafts_using_curies_not_in_report": sum(1 for c in results if c["draft_curies_not_in_report"]),
+        "pairs_with_curies_spelled_differently": sum(1 for c in results if c["curies_spelled_differently"]),
+        "pairs_with_percent_encoded_curies": sum(1 for c in results if any(c["percent_encoded_curies"].values())),
         "cost_usd": round(sum(r["draft"].get("cost_usd") or 0 for r in records), 2),
     }
 
@@ -287,6 +349,8 @@ def main(argv=None):
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(output, indent=1, ensure_ascii=True))
+    for warning in spelling_warnings(records):
+        print(f"Warning: {warning}", file=sys.stderr)
     print(json.dumps(summary, indent=1, ensure_ascii=True))
     print(f"Wrote {len(records)} items to {args.out}", file=sys.stderr)
     # A failed call leaves a pair undrafted, and a summary over fewer pairs would read as complete.
