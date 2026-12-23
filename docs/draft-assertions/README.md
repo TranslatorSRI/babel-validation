@@ -2,7 +2,8 @@
 
 This is a record of one run of [`draft_assertions`](../../src/babel_validation/tools/draft_assertions.py)
 (README, "Can a model draft the assertion from the report?"), with each pair read by hand. The three JSON
-files beside this page are its inputs and outputs, so every count below can be checked against them.
+files beside this page are its inputs and outputs, so the counts below can be checked against them, except
+that `assertion-authors.json` was written again a day later ([below](#the-later-assertion-authorsjson)).
 
 ## What was run
 
@@ -26,14 +27,20 @@ $ uv run python -m babel_validation.tools.draft_assertions \
     --out data/draft-assertions/draft-assertions-opus.json --model claude-opus-5-5
 ```
 
-`SHEET-LINK-REMOVED` in `assertion-authors.json` stands for a link to a Google Sheet. `assertion_authors`
-has removed such links itself since commit 8ad129b; for this run its `without_sheet_links()` was applied to
-the output afterwards.
-
 Every draft from both models parsed, and none used an assertion type the harness does not know. The
 tool's own counts are exact matches only: every one of the maintainer's claims was matched on
 15 pairs by Opus and 12 by Sonnet, and on a further 4 and 5 the only difference was the draft's
 `conflations=none`. The classification below is a reading of each pair.
+
+### The later `assertion-authors.json`
+
+`assertion-authors.json` was written again on 2026-12-23, at commit 04330f8, to add each issue's
+`assertion_history`; the models were not run again. The 44 pairs are the same, with the same titles, reports and
+assertions as in the two draft files, and scoring the drafts against it gives the summaries stored in them.
+Elsewhere it is a day newer than the run: it has one more issue with an assertion (Babel#1569), so 202 in all,
+and one more assertion on Babel#1352. It also has no report for Babel#308, which is not one of the pairs,
+because GitHub no longer returns that version of the issue. The file the run used is in this repository's
+history, at commit 9852f66; `SHEET-LINK-REMOVED` in it stands for a link to a Google Sheet.
 
 ## What it showed
 
