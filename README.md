@@ -180,7 +180,8 @@ $ uv run python -m babel_validation.tools.assertion_authors \
 ```
 
 It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
-is gitignored. The comment at the top of
+is gitignored. Google links are replaced in the records, because one can hold a sheet's ID, and each
+other domain they link to gets one warning, to check before sharing the file. The comment at the top of
 [`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the fields
 and counts do and do not mean.
 

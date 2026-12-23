@@ -52,9 +52,10 @@
 # everything outside printable ASCII (space to ~), so every control character including DEL,
 # both in the output file and in the printed summary. The unit test checks DEL and a C1 control.
 #
-# An issue can link to the Babel Validation Google Sheet, whose ID no commit may contain (see
-# AGENTS.md), and this tool's output does get committed, so main() replaces every link to a Google
-# Sheet with SHEET_LINK_PLACEHOLDER. A sheet's ID on its own, outside a link, is not recognised.
+# This tool's output gets committed, and an issue can link to the Babel Validation Google Sheet, whose
+# ID no commit may contain (see AGENTS.md), so main() replaces every Google link, and warns once of
+# each other domain the output links to: links.py says how, and what it cannot recognise. Read those
+# warnings (`link_warnings` in the output) before committing it.
 #
 # Needs a token that can read public repositories in GITHUB_TOKEN (from the environment or .env),
 # found by github_token(), as the harness finds it. It is sent only to api.github.com and never
@@ -69,7 +70,6 @@ import collections
 import datetime
 import itertools
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -89,6 +89,7 @@ from babel_validation.sources.github.github_issues_test_cases import (
     search_query,
 )
 from babel_validation.tools.claims import claim_text, claims, compare_claims, parse
+from babel_validation.tools.links import link_warnings, without_google_links
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -110,12 +111,6 @@ EDITS_PER_PAGE = 25
 # Nothing real comes near this many edits; the cap is there so a pathological history cannot
 # keep the tool paging forever.
 MAX_EDITS = 2000
-
-SHEET_LINK_PLACEHOLDER = "SHEET-LINK-REMOVED"
-# Stops at whatever can close a link in Markdown, HTML or a BabelTest, so only the link is lost.
-_SHEET_LINK = re.compile(
-    r"""(?:https?://)?docs\.google\.com/(?:a/[^/\s]+/)?spreadsheets/[^\s<>()\[\]{}|"'`\\]+""", re.IGNORECASE
-)
 
 _EDITS = "pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt editor { login } diff }"
 # Timeline items come oldest first, so the first renaming's previous title is the original one.
@@ -301,17 +296,6 @@ def summarise(items: list[dict], maintainer: str | None = None) -> dict:
         "history_incomplete": sum(item["history_incomplete"] for item in carriers),
         "report_and_assertion_pairs": sorted(item["url"] for item in pairs),
     }
-
-
-def without_sheet_links(value):
-    """A copy of a JSON-like value with every link to a Google Sheet in its strings replaced."""
-    if isinstance(value, str):
-        return _SHEET_LINK.sub(SHEET_LINK_PLACEHOLDER, value)
-    if isinstance(value, list):
-        return [without_sheet_links(entry) for entry in value]
-    if isinstance(value, dict):
-        return {key: without_sheet_links(entry) for key, entry in value.items()}
-    return value
 
 
 def get_token() -> str:
@@ -506,18 +490,24 @@ def main(argv=None):
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    report = {
-        "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-        "repositories": repositories,
-        "summary": summary,
-        # Errors GitHub reported alongside data it did return: the counts may be short by these.
-        "warnings": github.warnings,
-        "items": items,
-    }
-    out.write_text(json.dumps(without_sheet_links(report), indent=1, ensure_ascii=True) + "\n", encoding="utf8")
+    report = without_google_links(
+        {
+            "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+            "repositories": repositories,
+            "summary": summary,
+            # Errors GitHub reported alongside data it did return: the counts may be short by these.
+            "warnings": github.warnings,
+            "items": items,
+        }
+    )
+    links = link_warnings(report)
+    report["link_warnings"] = links
+    out.write_text(json.dumps(report, indent=1, ensure_ascii=True) + "\n", encoding="utf8")
 
     print(json.dumps({key: value for key, value in summary.items() if key != "report_and_assertion_pairs"}, indent=1))
     print(f"Wrote {len(items)} items to {out}")
+    for warning in links:
+        print(f"Warning, check before committing: {warning}", file=sys.stderr)
     if github.warnings:
         print(f"{len(github.warnings)} warnings, listed under 'warnings' in {out}: the counts may be short.")
 
