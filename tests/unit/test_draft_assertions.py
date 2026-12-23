@@ -234,6 +234,20 @@ def test_a_failed_call_is_a_result_not_an_exception(monkeypatch):
     assert "other than JSON" in result["error"]
 
 
+def test_an_error_that_claude_reports_is_a_failed_call_not_a_draft(monkeypatch):
+    # Claude Code can exit 0 with is_error set, a subtype of "success" and the message as the result.
+    answer = {"is_error": True, "subtype": "success", "result": "API Error: overloaded", "total_cost_usd": 0.01}
+    monkeypatch.setattr(
+        draft_assertions.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout=json.dumps(answer), stderr=""),
+    )
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "API Error: overloaded" in result["error"]
+    assert result["cost_usd"] == 0.01
+
+
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:

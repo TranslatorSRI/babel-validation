@@ -160,11 +160,13 @@ def draft(item: dict, model: str, syntax: str) -> dict:
         result = json.loads(completed.stdout)
     except json.JSONDecodeError:
         return {"text": None, "error": f"claude printed something other than JSON: {completed.stdout[:500]!r}"}
-    return {
-        "text": result.get("result"),
-        "error": result.get("subtype") if result.get("is_error") else None,
-        "cost_usd": result.get("total_cost_usd"),
-    }
+    text, cost = result.get("result"), result.get("total_cost_usd")
+    if result.get("is_error") or text is None:
+        # The result is then Claude Code's own message ("API Error: ..."), which must not be scored as
+        # a draft; the subtype can say "success" even so.
+        message = f"claude reported {result.get('subtype')}: {text}"
+        return {"text": None, "error": repr(message[:500]), "cost_usd": cost}
+    return {"text": text, "error": None, "cost_usd": cost}
 
 
 def curies(text: str | None) -> set[str]:
