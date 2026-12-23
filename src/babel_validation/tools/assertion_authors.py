@@ -13,6 +13,29 @@
 # wrote from it. Those pairs are what an automatic report-to-assertion step would be measured
 # against.
 #
+# `assertion_history` follows the assertions from there to today, with one entry for each version of
+# the body whose assertions are not those of the version before, so that how often tests change, and
+# how, can be measured:
+#   - `at`, `by` and `assertions` are when, who, and the text of every assertion at that point
+#     ([] once they have all been removed). The first entry is the assertions as first written, and
+#     the last is the item's `assertions`.
+#   - `runs` is whether today's harness can parse them and knows every assertion name. Some were
+#     written before the syntax was settled, and an assertion that runs can still fail on its params.
+#   - `added` and `removed` are the claims (claims.py) that differ from the last entry that ran, or
+#     null, as `respelled` is, if this one does not run. They are claims rather than text because a YAML block is a
+#     single text, so a one-line edit to it would show as the whole block replaced. Both are empty
+#     when only the form changed: another syntax, order or comment.
+#   - `respelled` holds [before, after] pairs of claims that differ only in the case or the
+#     percent-encoding of a CURIE, which are in neither `added` nor `removed`: such an edit corrects
+#     a test rather than changing what it checks (claims.py says why).
+#   - These are kept for each entry, not once for each item, because a claim can be removed and later
+#     put back. Applied in order, they give the claims of the latest entry that ran.
+#   - `versions_missing` counts the versions whose text GitHub no longer returns. A change made in
+#     one of those is credited to whoever made the next version.
+#
+# A title has no edit history of its own, but GitHub records each renaming, so `original_title`
+# is what the reporter called it: a maintainer's new title often states the conclusion.
+#
 # What the numbers do and do not mean:
 #   - An edit made on someone's behalf (dictated, pasted from a chat) counts as the editor's.
 #   - GitHub keeps no history for a body that was never edited, so the author of an unedited
@@ -28,6 +51,11 @@
 # formatted into a message: they go only into JSON written with ensure_ascii, which escapes
 # everything outside printable ASCII (space to ~), so every control character including DEL,
 # both in the output file and in the printed summary. The unit test checks DEL and a C1 control.
+#
+# This tool's output gets committed, and an issue can link to the Babel Validation Google Sheet, whose
+# ID no commit may contain (see AGENTS.md), so main() replaces every Google link, and warns once of
+# each other domain the output links to: links.py says how, and what it cannot recognise. Read those
+# warnings (`link_warnings` in the output) before committing it.
 #
 # Needs a token that can read public repositories in GITHUB_TOKEN (from the environment or .env),
 # found by github_token(), as the harness finds it. It is sent only to api.github.com and never
@@ -60,6 +88,8 @@ from babel_validation.sources.github.github_issues_test_cases import (
     read_repositories,
     search_query,
 )
+from babel_validation.tools.claims import claim_text, claims, compare_claims, parse
+from babel_validation.tools.links import link_warnings, without_google_links
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -83,7 +113,11 @@ EDITS_PER_PAGE = 25
 MAX_EDITS = 2000
 
 _EDITS = "pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt editor { login } diff }"
-_ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount }"
+# Timeline items come oldest first, so the first renaming's previous title is the original one.
+_FIRST_RENAME = (
+    "timelineItems(first: 1, itemTypes: [RENAMED_TITLE_EVENT]) { nodes { ... on RenamedTitleEvent { previousTitle } } }"
+)
+_ITEM = "id number url title state createdAt author { login } body userContentEdits { totalCount } " + _FIRST_RENAME
 
 SEARCH_QUERY = f"""
 query($q: String!, $after: String) {{
@@ -135,6 +169,45 @@ def versions_of(node: dict, edits: list[dict]) -> list[dict]:
     return versions
 
 
+def assertion_history(versions: list[dict], source_id: str) -> list[dict]:
+    """
+    How the assertions in a body changed: one entry for each version that changed them.
+
+    The comment at the top of this file says what each field means.
+
+    :param versions: from versions_of(), oldest first. One with no text is skipped, as nothing can
+        be said about it.
+    """
+    history = []
+    texts, last_run = [], set()
+    for version in versions:
+        if version["body"] is None:
+            continue
+        previous, texts = texts, assertion_texts_in(version["body"])
+        if texts == previous:
+            continue
+        parsed = parse("\n".join(texts), source_id)
+        runs = not (parsed["error"] or parsed["unknown"])
+        entry = {
+            "at": version["at"],
+            "by": version["by"],
+            "assertions": texts,
+            "runs": runs,
+            "added": None,
+            "removed": None,
+            "respelled": None,
+        }
+        if runs:
+            current = claims(parsed["assertions"])
+            respelled, removed, added = compare_claims(last_run, current)
+            entry["added"] = sorted(map(claim_text, added))
+            entry["removed"] = sorted(map(claim_text, removed))
+            entry["respelled"] = [[claim_text(old), claim_text(new)] for old, new in respelled]
+            last_run = current
+        history.append(entry)
+    return history
+
+
 def describe(node: dict, edits: list[dict], repository: str, history_complete: bool = True) -> dict:
     """
     One output record: who opened the item, and who first put an assertion in it and when.
@@ -144,6 +217,8 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
     versions = versions_of(node, edits)
     assertions = assertion_texts_in(node["body"])
     first = next((index for index, version in enumerate(versions) if body_has_tests(version["body"])), None)
+    # A null stands for an event GitHub reported an error for; that is in the warnings.
+    renames = [event for event in node["timelineItems"]["nodes"] if event]
     item = {
         "repository": repository,
         "number": node["number"],
@@ -151,16 +226,18 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "kind": "pull_request" if node["__typename"] == "PullRequest" else "issue",
         "state": node["state"].lower(),
         "title": node["title"],
+        "original_title": renames[0]["previousTitle"] if renames else node["title"],
         "opened_by": _login(node["author"]),
         "opened_at": node["createdAt"],
         "versions": len(versions),
+        "versions_missing": sum(version["body"] is None for version in versions),
         "carries_assertion": bool(assertions),
         "assertions": assertions,
         "assertion_written_by": None,
         "assertion_written_at": None,
         "assertion_in_first_version": None,
-        "first_assertions": [],
         "body_before_assertion": None,
+        "assertion_history": assertion_history(versions, f"{repository}#{node['number']}"),
     }
     if first is None:
         # Either the body only mentions the keywords, or it has an assertion that no version
@@ -173,7 +250,6 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         assertion_in_first_version=first == 0,
         # Without the whole history, the first version found to carry one may not be the first.
         history_incomplete=not history_complete or any(version["body"] is None for version in versions[:first]),
-        first_assertions=assertion_texts_in(versions[first]["body"]),
         body_before_assertion=versions[first - 1]["body"] if first > 0 else None,
     )
     return item
@@ -414,18 +490,24 @@ def main(argv=None):
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    report = {
-        "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-        "repositories": repositories,
-        "summary": summary,
-        # Errors GitHub reported alongside data it did return: the counts may be short by these.
-        "warnings": github.warnings,
-        "items": items,
-    }
+    report = without_google_links(
+        {
+            "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+            "repositories": repositories,
+            "summary": summary,
+            # Errors GitHub reported alongside data it did return: the counts may be short by these.
+            "warnings": github.warnings,
+            "items": items,
+        }
+    )
+    links = link_warnings(report)
+    report["link_warnings"] = links
     out.write_text(json.dumps(report, indent=1, ensure_ascii=True) + "\n", encoding="utf8")
 
     print(json.dumps({key: value for key, value in summary.items() if key != "report_and_assertion_pairs"}, indent=1))
     print(f"Wrote {len(items)} items to {out}")
+    for warning in links:
+        print(f"Warning, check before committing: {warning}", file=sys.stderr)
     if github.warnings:
         print(f"{len(github.warnings)} warnings, listed under 'warnings' in {out}: the counts may be short.")
 

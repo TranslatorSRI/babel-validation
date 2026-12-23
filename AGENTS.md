@@ -141,7 +141,10 @@ it. To fix a branch cut before the rename, run
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
-- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added and an `assertion_history` of each later change, in claims (`claims.py`). `versions_of()`, `assertion_history()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/claims.py` — `parse()` reads assertions as the harness would, returning an error rather than raising, and `claims()` splits them into the separate statements they make, so that two sets can be compared whatever their syntax or order. `compare_claims()` matches claims whose CURIEs differ only in case or percent-encoding, and lists them, because Translator mostly treats CURIEs as case-insensitive; compare CURIEs from different texts with its `curie_key()`, and keep the spelling as written so that the difference can be reported. Pure; it is a module of its own because `draft_assertions.py` imports `assertion_authors.py`, so what both need can be in neither
+- `tools/links.py` — `without_google_links()` and `link_warnings()`, for any tool that writes issue text to a file that may be committed (see "Untrusted Input"); `assertion_authors.py` and `draft_assertions.py` use both
+- `tools/draft_assertions.py` — gives each report-and-assertion pair from `assertion_authors.py`'s output to a model through `claude -p` and compares the draft with the issue's assertions. It takes the pairs from `assertion_authors.summarise()` and parses and compares with `claims.py`, which uses `parse_babel_tests()`, so neither definition can drift. The report is an untrusted issue body, so the model must run with every tool, MCP server and settings source off, and with every `@` in the report replaced and attachments disabled, because Claude Code attaches the contents of any file a prompt mentions as `@path` even with no tools; `tests/unit/test_draft_assertions.py` checks all of these
 - `tools/release_triage.py` — sorts one target's `--report-jsonl` outcomes by what to do about them after a Babel release (rows and issues needing an entry in `tests/expectations.yaml`, entries to delete, tests to read) and proposes the entries with `reason: TODO`; `--baseline` lists what changed between two runs. It takes `parse_nodeid`, `classify_record`, `annotate_result`, `is_blocklist` and `sanitize` from `generate_report.py`, so it counts outcomes as the dashboard does, escapes everything it prints and never describes a blocklist test. It reads each test's outcome against the entry its run applied (the `row_expectation` and `issue_expectation` properties), not against the file as it is now, so a test that an entry can apply to must record that property. On a target other than `ci` it only lists where that target differs, since the file is kept for `ci`
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
@@ -291,6 +294,11 @@ sees every value before anything formats it. For assertion params that is
 `AssertionHandler._rejection()`, because the per-handler CURIE check skips whatever
 `curie_params()` excludes and is turned off entirely by `VALIDATE_CURIES = False`.
 
+**`claude -p` reads files that its prompt names, even with `--tools ""`.** Claude Code expands an
+`@path` in the prompt itself and attaches the file's contents, so an issue body containing `@.env`
+would have put its secrets in front of the model. `draft()` in `tools/draft_assertions.py` shows
+what to do before piping outside text to it.
+
 **Never let outside text choose what we fetch.** `get_issues_by_ids()` takes an ID that decides
 which repository we read assertions from, and its `[^#]+` group admits slashes — so check the
 allowlist *before* the call, or the value reaches the GitHub API as a URL path.
@@ -330,6 +338,15 @@ through the generator, so a test uses it only after `validate_source_url()` with
 `repositories_allowlist` fixture, and `TestRow`'s repr and str show it only if it links into
 one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
 traceback prints `test_row = TestRow(...)` for every failure (#197).
+
+**A tool that saves issue text can save a sheet link with it**: issues and their old versions
+link to sheets. Pass the output of any tool that may be committed through
+`without_google_links()` in `tools/links.py`, which replaces every Google link (a sheet's ID also
+works in Drive, redirect and percent-encoded links) and the configured sheet IDs with
+`GOOGLE-LINK-REMOVED`, then print its `link_warnings()`: one line for each other domain linked
+to, to be checked before committing. A warning about a link names only its domain, because the
+link itself can hold a secret and the warning ends up in logs and transcripts. Do this before the
+first commit, because removing a link in a later one leaves it in the history.
 
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,

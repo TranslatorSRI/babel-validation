@@ -50,6 +50,6 @@ def test_history_credits_the_reporter_and_the_assertion_writer(github, candidate
     assert item["assertion_written_by"] == "gaurav"
     assert item["assertion_written_at"] == "2025-09-14T22:53:48Z"
     assert item["assertion_in_first_version"] is False
-    assert item["first_assertions"] == ["{{BabelTest|CHEBI:2386|ResolvesWith|CHEBI:46195}}"]
+    assert item["assertion_history"][0]["assertions"] == ["{{BabelTest|CHEBI:2386|ResolvesWith|CHEBI:46195}}"]
     before_carries_one = body_has_tests(item["body_before_assertion"])
     assert item["body_before_assertion"] and before_carries_one is False

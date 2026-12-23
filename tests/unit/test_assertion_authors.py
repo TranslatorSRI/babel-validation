@@ -7,6 +7,7 @@ import pytest
 
 from babel_validation.tools import assertion_authors
 from babel_validation.tools.assertion_authors import describe, summarise, versions_of
+from babel_validation.tools.claims import claim_text, claims, parse
 
 pytestmark = pytest.mark.unit
 
@@ -30,6 +31,7 @@ def _node(number=1, author="reporter", body=REPORT, typename="Issue", edits=0):
         "author": {"login": author} if author else None,
         "body": body,
         "userContentEdits": {"totalCount": edits},
+        "timelineItems": {"nodes": []},
     }
 
 
@@ -83,8 +85,16 @@ def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it(
     assert item["assertion_written_at"] == LATER
     assert item["assertion_in_first_version"] is False
     assert item["body_before_assertion"] == REPORT
-    assert item["first_assertions"] == [ASSERTION]
+    assert [entry["assertions"] for entry in item["assertion_history"]] == [[ASSERTION]]
     assert item["history_incomplete"] is False
+
+
+def test_the_original_title_is_the_one_before_the_first_renaming():
+    node = _node()
+    assert describe(node, [], REPO)["original_title"] == node["title"]
+    node["timelineItems"]["nodes"] = [{"previousTitle": "Problem with aspirin"}]
+    item = describe(node, [], REPO)
+    assert (item["original_title"], item["title"]) == ("Problem with aspirin", node["title"])
 
 
 def test_an_assertion_present_from_the_start_is_the_authors_and_has_no_report_before_it():
@@ -120,6 +130,126 @@ def test_a_deleted_edit_before_the_first_assertion_flags_the_history_as_incomple
     assert item["history_incomplete"] is True
     # The version just before was the deleted one, so there is no report text to pair.
     assert item["body_before_assertion"] is None
+
+
+def _yaml(*curies):
+    return "```yaml\nbabel_tests:\n  Resolves:\n" + "".join(f"  - {curie}\n" for curie in curies) + "```"
+
+
+def _resolves(curie):
+    return f"Resolves|{curie}|conflations=DrugChemical+GeneProtein"
+
+
+def _history(*bodies):
+    """describe()'s record of an item whose body went through these versions; None is one GitHub lost."""
+    edits = [
+        _edit(f"2026-01-{day:02}T00:00:00Z", f"editor{day}", body, deleted=body is None)
+        for day, body in enumerate(bodies, start=1)
+    ]
+    return describe(_node(body=bodies[-1]), edits[::-1], REPO)
+
+
+def _changes(item):
+    return [(entry["runs"], entry["added"], entry["removed"]) for entry in item["assertion_history"]]
+
+
+def test_history_has_an_entry_only_for_versions_that_change_the_assertions():
+    item = _history(REPORT, REPORT + ASSERTION, "Reworded. " + ASSERTION, "Reworded. " + _yaml("CHEBI:1"))
+    history = item["assertion_history"]
+    assert [(entry["at"], entry["by"]) for entry in history] == [
+        ("2026-01-02T00:00:00Z", "editor2"),
+        ("2026-01-04T00:00:00Z", "editor4"),
+    ]
+    assert history[-1]["assertions"] == item["assertions"]
+
+
+def test_an_edit_inside_a_yaml_block_changes_only_the_claims_it_touches():
+    item = _history(_yaml("CHEBI:1", "CHEBI:2"), _yaml("CHEBI:1", "CHEBI:3"))
+    assert _changes(item)[1] == (True, [_resolves("CHEBI:3")], [_resolves("CHEBI:2")])
+
+
+def test_the_same_claims_in_another_syntax_are_a_change_that_adds_and_removes_nothing():
+    item = _history("{{BabelTest|Resolves|CHEBI:1|CHEBI:2}}", _yaml("CHEBI:2", "CHEBI:1"))
+    assert _changes(item)[1] == (True, [], [])
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "{{BabelTest|CHEBI:1|Resolves}}",  # the order used before the syntax was settled
+        "{{BabelTest||Resolves|CHEBI:1}}",
+        "```yaml\nbabel_tests:\nbabel_tests:\n  Resolves:\n  - CHEBI:1\n```",
+    ],
+    ids=["old order", "no name", "duplicate key"],
+)
+def test_assertions_that_do_not_run_are_kept_but_not_compared(broken):
+    item = _history(broken, _yaml("CHEBI:1"), broken, _yaml("CHEBI:2"))
+    assert item["assertion_history"][0]["assertions"] == [broken]
+    assert _changes(item) == [
+        (False, None, None),
+        (True, [_resolves("CHEBI:1")], []),
+        (False, None, None),
+        # Against the last version that ran, not the broken one between them.
+        (True, [_resolves("CHEBI:2")], [_resolves("CHEBI:1")]),
+    ]
+
+
+def test_correcting_a_curies_spelling_is_a_respelling_not_a_new_claim():
+    item = _history(_yaml("chebi:1", "UMLS%3AC2", "CHEBI:3"), _yaml("CHEBI:1", "UMLS:C2", "CHEBI:4"))
+    entry = item["assertion_history"][1]
+    assert entry["respelled"] == [
+        [_resolves("UMLS%3AC2"), _resolves("UMLS:C2")],
+        [_resolves("chebi:1"), _resolves("CHEBI:1")],
+    ]
+    assert (entry["added"], entry["removed"]) == ([_resolves("CHEBI:4")], [_resolves("CHEBI:3")])
+
+
+def test_replaying_the_changes_gives_the_final_claims_even_if_one_was_removed_and_put_back():
+    item = _history(
+        _yaml("CHEBI:1", "CHEBI:2"),
+        _yaml("chebi:2"),
+        _yaml("CHEBI:2", "CHEBI:1", "CHEBI:3"),
+    )
+    replayed = set()
+    for entry in item["assertion_history"]:
+        replayed -= set(entry["removed"]) | {before for before, _ in entry["respelled"]}
+        replayed |= set(entry["added"]) | {after for _, after in entry["respelled"]}
+    final = claims(parse("\n".join(item["assertions"]), "test")["assertions"])
+    assert replayed == {claim_text(claim) for claim in final}
+    assert len(replayed) == 3
+
+
+def test_removing_every_assertion_is_a_change():
+    item = _history(ASSERTION, REPORT)
+    assert item["carries_assertion"] is False
+    assert item["assertion_history"][-1]["assertions"] == []
+    assert _changes(item)[-1] == (True, [], ["ResolvesWith|CHEBI:1|CHEBI:2|conflations=DrugChemical+GeneProtein"])
+
+
+def test_a_version_github_lost_is_counted_and_skipped():
+    item = _history(_yaml("CHEBI:1"), None, _yaml("CHEBI:1"))
+    assert item["versions_missing"] == 1
+    assert len(item["assertion_history"]) == 1
+    # history_incomplete is about who wrote the first assertion, which this one cannot affect.
+    assert item["history_incomplete"] is False
+
+
+@pytest.mark.parametrize(
+    "assertion, expected",
+    [
+        (
+            "{{BabelTest|ResolvesWith|MESH:D2|CHEBI:1|conflations=none}}",
+            "ResolvesWith|CHEBI:1|MESH:D2|conflations=none",
+        ),
+        ("{{BabelTest|SearchByName|Aspirin|CHEBI:1}}", "SearchByName|aspirin|CHEBI:1"),
+        # Only a search query is put in lower case: here the first param is the CURIE.
+        ("{{BabelTest|HasLabel|CHEBI:1|Aspirin|conflations=none}}", "HasLabel|CHEBI:1|Aspirin|conflations=none"),
+        ("{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|Aspirin}}", "ShouldNotHaveSynonym|CHEBI:1|Aspirin"),
+        ("{{BabelTest|Needed}}", "Needed"),
+    ],
+)
+def test_claim_text_sorts_curies_and_names_conflations_where_they_apply(assertion, expected):
+    assert [claim_text(claim) for claim in claims(parse(assertion, "test")["assertions"])] == [expected]
 
 
 def test_a_pull_request_is_labelled_as_one():
@@ -200,6 +330,37 @@ def test_main_writes_untrusted_text_escaped(tmp_path, monkeypatch, capsys):
     assert json.loads(written)["items"][0]["title"] == hostile  # escaped, not lost
     printed = capsys.readouterr().out
     assert "\x1b" not in printed and "not-a-real-token" not in printed
+
+
+def test_main_writes_no_link_to_a_google_sheet_and_warns_of_other_domains(tmp_path, monkeypatch, capsys):
+    """The output gets committed, and no commit may hold the test sheet's ID (AGENTS.md)."""
+    link = "https://docs.google.com/spreadsheets/d/FAKE_SHEET_ID/edit?gid=0#gid=0"
+    report = f"See [the sheet]({link}), row 7, and https://example.org/FAKE_TOKEN. {REPORT}"
+    assertion = "{{BabelTest|HasLabel|CHEBI:1|" + link + "}}"
+    node = _node(body=f"{report}\n\n{assertion}", edits=2)
+    node["title"] = f"Wrong in {link}"
+    edits = [_edit(LATER, "maintainer", node["body"]), _edit(CREATED, "reporter", report)]
+    ini = tmp_path / "targets.ini"
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [(repos[0], node)])
+    monkeypatch.setattr(assertion_authors, "all_edits", lambda github, node: (edits, True))
+
+    out = tmp_path / "authors.json"
+    assertion_authors.main(["--targets-ini", str(ini), "--out", str(out)])
+
+    text = out.read_text(encoding="utf8")
+    assert "FAKE_SHEET_ID" not in text
+    written = json.loads(text)
+    item = written["items"][0]
+    # Only the link goes: the report around it is what a model is measured on.
+    assert item["body_before_assertion"] == report.replace(link, "GOOGLE-LINK-REMOVED")
+    assert item["title"] == "Wrong in GOOGLE-LINK-REMOVED"
+
+    assert [line for line in written["link_warnings"] if line.endswith("links to example.org")]
+    printed = capsys.readouterr().err
+    assert "links to example.org" in printed and "Google links" in printed
+    assert "FAKE" not in printed
 
 
 class _Response:

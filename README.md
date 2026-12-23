@@ -169,7 +169,8 @@ expectations are kept in this repository.
 An issue's author is whoever reported the problem; who turned the report into a test is in the
 issue's edit history. `assertion_authors` reads that history for every issue and pull request
 that carries an assertion, and writes one JSON record for each: who opened it, who first put an
-assertion in it and when, and, where the assertion was added later, the report as it stood
+assertion in it and when, every later change to its assertions with the claims it added and
+removed (`assertion_history`), and, where the assertion was added later, the report as it stood
 before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
 reports would be measured against.
 
@@ -179,9 +180,38 @@ $ uv run python -m babel_validation.tools.assertion_authors \
 ```
 
 It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
-is gitignored. The comment at the top of
-[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
-do and do not mean.
+is gitignored. Google links are replaced in the records, because one can hold a sheet's ID, and each
+other domain they link to gets one warning, to check before sharing the file. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the fields
+and counts do and do not mean.
+
+#### Can a model draft the assertion from the report?
+
+`draft_assertions` takes those report-and-assertion pairs, gives each report to a language model
+through Claude Code (`claude -p`, with every tool turned off, so it cannot query NodeNorm or
+NameRes), and compares the draft with the assertions the issue carries today: whether it parses,
+which claims and CURIEs it shares, and which CURIEs it took from somewhere other than the report.
+CURIEs that differ only in case or percent-encoding count as the same, with a warning, so that the
+issue's assertions can be corrected.
+
+```shell
+$ uv run python -m babel_validation.tools.draft_assertions \
+    --authors data/assertion-authors/assertion-authors.json \
+    --out data/draft-assertions/draft-assertions.json --model claude-opus-5-5
+```
+
+It needs Claude Code installed and signed in, and prints a summary of the counts. To compare the drafts of
+an earlier run again without asking the model, after a change to the comparison or to the issues'
+assertions, add `--rescore` and that run's output. Claude Code
+tells the model your account's email address, which a report could get it to repeat, so read
+`--out` before sharing it. The counts are exact matches only: a draft can say the same thing with an equivalent identifier, or be right
+where the hand-written assertion is wrong, so read the pairs where the two disagree before
+reporting a score. The comment at the top of
+[`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the
+comparison does not show.
+
+[`docs/draft-assertions/`](./docs/draft-assertions/README.md) records one run, on 2026-12-22, with each
+pair read by hand.
 
 ## Use as a library
 
