@@ -94,13 +94,35 @@ def test_curies_ignore_biolink_types_and_urls():
         "  Resolves:\n    - 'CHEBI:1",
         "  Resolves: [CHEBI:1]\n  Resolves: [CHEBI:2]",
         "  ? [Resolves]\n  : CHEBI:1",
+        # PyYAML's own constructors raise IndexError, KeyError and AttributeError for these.
+        '  Resolves: [!!int ""]',
+        "  Resolves: [!!bool maybe]",
+        "  Resolves: [!!timestamp x]",
     ],
-    ids=["wrong shape", "bad mapping", "unclosed quote", "duplicate key", "list as key"],
+    ids=[
+        "wrong shape",
+        "bad mapping",
+        "unclosed quote",
+        "duplicate key",
+        "list as key",
+        "empty int",
+        "bad bool",
+        "bad timestamp",
+    ],
 )
 def test_parse_reports_an_error_rather_than_raising(block):
     result = parse(f"```yaml\nbabel_tests:\n{block}\n```", "test")
     assert result["assertions"] == []
     assert result["error"]
+
+
+@pytest.mark.parametrize("text", ["{{BabelTest|Resolves||conflations=none}}", "{{BabelTest|HasLabel||a=b}}"])
+def test_claims_accepts_every_assertion_that_parses(text):
+    # The option check passes with the empty param there and fails without it, so claims() must not
+    # drop the param before splitting off the options: one such issue would end the whole run.
+    parsed = parse(text, "test")
+    assert parsed["error"] is None
+    claims(parsed["assertions"])
 
 
 def test_parse_lists_unknown_assertion_names():

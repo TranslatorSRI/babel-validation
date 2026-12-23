@@ -9,8 +9,6 @@
 # The text is untrusted (see AGENTS.md, "Untrusted Input"): it is only parsed here, never run.
 #
 
-import yaml
-
 from babel_validation.assertions import ASSERTION_HANDLERS, CONFLATIONS_KEY
 from babel_validation.sources.github.github_issues_test_cases import parse_babel_tests
 
@@ -21,9 +19,11 @@ def parse(text: str | None, source_id: str) -> dict:
         return {"assertions": [], "error": None, "unknown": []}
     try:
         assertions = parse_babel_tests(text, source_id=source_id)
-    # Malformed YAML is a YAMLError, which is not a ValueError; a list as a mapping key, a TypeError.
-    except (ValueError, TypeError, yaml.YAMLError) as error:
-        return {"assertions": [], "error": repr(str(error)[:300]), "unknown": []}
+    # Every Exception, as runner.py catches: besides ValueError and YAMLError, PyYAML's constructors
+    # raise whatever they run into (IndexError for `!!int ""`, KeyError for `!!bool maybe`), and one
+    # issue that did so would lose the whole run. The type is named as a KeyError's text is only the key.
+    except Exception as error:
+        return {"assertions": [], "error": repr(f"{type(error).__name__}: {error}"[:300]), "unknown": []}
     unknown = sorted({a.assertion for a in assertions if a.assertion.lower() not in ASSERTION_HANDLERS})
     return {"assertions": assertions, "error": None, "unknown": unknown}
 
@@ -40,9 +40,11 @@ def claims(assertions) -> set[tuple]:
         name = assertion.assertion.lower()
         handler = ASSERTION_HANDLERS.get(name)
         for params in assertion.param_sets:
-            params = [p.strip() for p in params if p.strip()]
-            # An unknown assertion has no default, and nothing has checked its options.
+            # An unknown assertion has no default, and nothing has checked its options. Empty params
+            # are dropped only afterwards: split_params() accepted these params as they were written
+            # when the Assertion was made, and can raise ValueError on what is left without them.
             params, conflations = handler.split_params(params) if handler else (params, None)
+            params = [p.strip() for p in params if p.strip()]
             key = (name, conflations)
             if name in ("resolves", "doesnotresolve"):
                 out.update((*key, p) for p in params)
