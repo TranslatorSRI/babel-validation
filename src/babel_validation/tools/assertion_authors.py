@@ -13,6 +13,23 @@
 # wrote from it. Those pairs are what an automatic report-to-assertion step would be measured
 # against.
 #
+# `assertion_history` follows the assertions from there to today, with one entry for each version of
+# the body whose assertions are not those of the version before, so that how often tests change, and
+# how, can be measured:
+#   - `at`, `by` and `assertions` are when, who, and the text of every assertion at that point
+#     ([] once they have all been removed). The first entry is the assertions as first written, and
+#     the last is the item's `assertions`.
+#   - `runs` is whether today's harness can parse them and knows every assertion name. Some were
+#     written before the syntax was settled, and an assertion that runs can still fail on its params.
+#   - `added` and `removed` are the claims (claims.py) that differ from the last entry that ran, or
+#     null if this one does not run. They are claims rather than text because a YAML block is a
+#     single text, so a one-line edit to it would show as the whole block replaced. Both are empty
+#     when only the form changed: another syntax, order or comment.
+#   - They are kept for each entry, not once for each item, because a claim can be removed and later
+#     put back. Applied in order, they give the claims of the latest entry that ran.
+#   - `versions_missing` counts the versions whose text GitHub no longer returns. A change made in
+#     one of those is credited to whoever made the next version.
+#
 # A title has no edit history of its own, but GitHub records each renaming, so `original_title`
 # is what the reporter called it: a maintainer's new title often states the conclusion.
 #
@@ -68,6 +85,7 @@ from babel_validation.sources.github.github_issues_test_cases import (
     read_repositories,
     search_query,
 )
+from babel_validation.tools.claims import claim_text, claims, parse
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -153,6 +171,42 @@ def versions_of(node: dict, edits: list[dict]) -> list[dict]:
     return versions
 
 
+def assertion_history(versions: list[dict], source_id: str) -> list[dict]:
+    """
+    How the assertions in a body changed: one entry for each version that changed them.
+
+    The comment at the top of this file says what each field means.
+
+    :param versions: from versions_of(), oldest first. One with no text is skipped, as nothing can
+        be said about it.
+    """
+    history = []
+    texts, last_run = [], set()
+    for version in versions:
+        if version["body"] is None:
+            continue
+        previous, texts = texts, assertion_texts_in(version["body"])
+        if texts == previous:
+            continue
+        parsed = parse("\n".join(texts), source_id)
+        runs = not (parsed["error"] or parsed["unknown"])
+        entry = {
+            "at": version["at"],
+            "by": version["by"],
+            "assertions": texts,
+            "runs": runs,
+            "added": None,
+            "removed": None,
+        }
+        if runs:
+            current = claims(parsed["assertions"])
+            entry["added"] = sorted(map(claim_text, current - last_run))
+            entry["removed"] = sorted(map(claim_text, last_run - current))
+            last_run = current
+        history.append(entry)
+    return history
+
+
 def describe(node: dict, edits: list[dict], repository: str, history_complete: bool = True) -> dict:
     """
     One output record: who opened the item, and who first put an assertion in it and when.
@@ -175,13 +229,14 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "opened_by": _login(node["author"]),
         "opened_at": node["createdAt"],
         "versions": len(versions),
+        "versions_missing": sum(version["body"] is None for version in versions),
         "carries_assertion": bool(assertions),
         "assertions": assertions,
         "assertion_written_by": None,
         "assertion_written_at": None,
         "assertion_in_first_version": None,
-        "first_assertions": [],
         "body_before_assertion": None,
+        "assertion_history": assertion_history(versions, f"{repository}#{node['number']}"),
     }
     if first is None:
         # Either the body only mentions the keywords, or it has an assertion that no version
@@ -194,7 +249,6 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         assertion_in_first_version=first == 0,
         # Without the whole history, the first version found to carry one may not be the first.
         history_incomplete=not history_complete or any(version["body"] is None for version in versions[:first]),
-        first_assertions=assertion_texts_in(versions[first]["body"]),
         body_before_assertion=versions[first - 1]["body"] if first > 0 else None,
     )
     return item

@@ -7,6 +7,7 @@ import pytest
 
 from babel_validation.tools import assertion_authors
 from babel_validation.tools.assertion_authors import describe, summarise, versions_of
+from babel_validation.tools.claims import claim_text, claims, parse
 
 pytestmark = pytest.mark.unit
 
@@ -84,7 +85,7 @@ def test_an_assertion_added_later_is_the_editors_and_keeps_the_report_before_it(
     assert item["assertion_written_at"] == LATER
     assert item["assertion_in_first_version"] is False
     assert item["body_before_assertion"] == REPORT
-    assert item["first_assertions"] == [ASSERTION]
+    assert [entry["assertions"] for entry in item["assertion_history"]] == [[ASSERTION]]
     assert item["history_incomplete"] is False
 
 
@@ -129,6 +130,108 @@ def test_a_deleted_edit_before_the_first_assertion_flags_the_history_as_incomple
     assert item["history_incomplete"] is True
     # The version just before was the deleted one, so there is no report text to pair.
     assert item["body_before_assertion"] is None
+
+
+def _yaml(*curies):
+    return "```yaml\nbabel_tests:\n  Resolves:\n" + "".join(f"  - {curie}\n" for curie in curies) + "```"
+
+
+def _resolves(curie):
+    return f"Resolves|{curie}|conflations=DrugChemical+GeneProtein"
+
+
+def _history(*bodies):
+    """describe()'s record of an item whose body went through these versions; None is one GitHub lost."""
+    edits = [
+        _edit(f"2026-01-{day:02}T00:00:00Z", f"editor{day}", body, deleted=body is None)
+        for day, body in enumerate(bodies, start=1)
+    ]
+    return describe(_node(body=bodies[-1]), edits[::-1], REPO)
+
+
+def _changes(item):
+    return [(entry["runs"], entry["added"], entry["removed"]) for entry in item["assertion_history"]]
+
+
+def test_history_has_an_entry_only_for_versions_that_change_the_assertions():
+    item = _history(REPORT, REPORT + ASSERTION, "Reworded. " + ASSERTION, "Reworded. " + _yaml("CHEBI:1"))
+    history = item["assertion_history"]
+    assert [(entry["at"], entry["by"]) for entry in history] == [
+        ("2026-01-02T00:00:00Z", "editor2"),
+        ("2026-01-04T00:00:00Z", "editor4"),
+    ]
+    assert history[-1]["assertions"] == item["assertions"]
+
+
+def test_an_edit_inside_a_yaml_block_changes_only_the_claims_it_touches():
+    item = _history(_yaml("CHEBI:1", "CHEBI:2"), _yaml("CHEBI:1", "CHEBI:3"))
+    assert _changes(item)[1] == (True, [_resolves("CHEBI:3")], [_resolves("CHEBI:2")])
+
+
+def test_the_same_claims_in_another_syntax_are_a_change_that_adds_and_removes_nothing():
+    item = _history("{{BabelTest|Resolves|CHEBI:1|CHEBI:2}}", _yaml("CHEBI:2", "CHEBI:1"))
+    assert _changes(item)[1] == (True, [], [])
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "{{BabelTest|CHEBI:1|Resolves}}",  # the order used before the syntax was settled
+        "{{BabelTest||Resolves|CHEBI:1}}",
+        "```yaml\nbabel_tests:\nbabel_tests:\n  Resolves:\n  - CHEBI:1\n```",
+    ],
+    ids=["old order", "no name", "duplicate key"],
+)
+def test_assertions_that_do_not_run_are_kept_but_not_compared(broken):
+    item = _history(broken, _yaml("CHEBI:1"), broken, _yaml("CHEBI:2"))
+    assert item["assertion_history"][0]["assertions"] == [broken]
+    assert _changes(item) == [
+        (False, None, None),
+        (True, [_resolves("CHEBI:1")], []),
+        (False, None, None),
+        # Against the last version that ran, not the broken one between them.
+        (True, [_resolves("CHEBI:2")], [_resolves("CHEBI:1")]),
+    ]
+
+
+def test_replaying_the_changes_gives_the_final_claims_even_if_one_was_removed_and_put_back():
+    item = _history(_yaml("CHEBI:1", "CHEBI:2"), _yaml("CHEBI:2"), _yaml("CHEBI:2", "CHEBI:1", "CHEBI:3"))
+    replayed = set()
+    for _, added, removed in _changes(item):
+        replayed = (replayed - set(removed)) | set(added)
+    final = claims(parse("\n".join(item["assertions"]), "test")["assertions"])
+    assert replayed == {claim_text(claim) for claim in final}
+    assert len(replayed) == 3
+
+
+def test_removing_every_assertion_is_a_change():
+    item = _history(ASSERTION, REPORT)
+    assert item["carries_assertion"] is False
+    assert item["assertion_history"][-1]["assertions"] == []
+    assert _changes(item)[-1] == (True, [], ["ResolvesWith|CHEBI:1|CHEBI:2|conflations=DrugChemical+GeneProtein"])
+
+
+def test_a_version_github_lost_is_counted_and_skipped():
+    item = _history(_yaml("CHEBI:1"), None, _yaml("CHEBI:1"))
+    assert item["versions_missing"] == 1
+    assert len(item["assertion_history"]) == 1
+    # history_incomplete is about who wrote the first assertion, which this one cannot affect.
+    assert item["history_incomplete"] is False
+
+
+@pytest.mark.parametrize(
+    "assertion, expected",
+    [
+        (
+            "{{BabelTest|ResolvesWith|MESH:D2|CHEBI:1|conflations=none}}",
+            "ResolvesWith|CHEBI:1|MESH:D2|conflations=none",
+        ),
+        ("{{BabelTest|SearchByName|Aspirin|CHEBI:1}}", "SearchByName|aspirin|CHEBI:1"),
+        ("{{BabelTest|Needed}}", "Needed"),
+    ],
+)
+def test_claim_text_sorts_curies_and_names_conflations_where_they_apply(assertion, expected):
+    assert [claim_text(claim) for claim in claims(parse(assertion, "test")["assertions"])] == [expected]
 
 
 def test_a_pull_request_is_labelled_as_one():

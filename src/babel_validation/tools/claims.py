@@ -11,7 +11,7 @@
 
 import yaml
 
-from babel_validation.assertions import ASSERTION_HANDLERS
+from babel_validation.assertions import ASSERTION_HANDLERS, CONFLATIONS_KEY
 from babel_validation.sources.github.github_issues_test_cases import parse_babel_tests
 
 
@@ -55,3 +55,21 @@ def claims(assertions) -> set[tuple]:
             else:
                 out.add((*key, tuple(params)))
     return out
+
+
+def claim_text(claim: tuple) -> str:
+    """
+    One of claims()'s tuples as a line of text, the same for equal claims.
+
+    It reads like the wiki syntax with the conflations always named, as in
+    ``ResolvesWith|CHEBI:1|CHEBI:2|conflations=DrugChemical+GeneProtein``, but it is for reading and
+    counting, not for running: claims() has put some of the params in lower case.
+    """
+    name, conflations, *params = claim
+    handler = ASSERTION_HANDLERS.get(name)
+    fields = [handler.display_name() if handler else name]
+    for param in params:
+        fields.extend(sorted(param) if isinstance(param, frozenset) else param if isinstance(param, tuple) else [param])
+    if handler and handler.TAKES_CONFLATIONS:
+        fields.append(f"{CONFLATIONS_KEY}={'+'.join(sorted(conflations)) or 'none'}")
+    return "|".join(fields)

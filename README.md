@@ -169,7 +169,8 @@ expectations are kept in this repository.
 An issue's author is whoever reported the problem; who turned the report into a test is in the
 issue's edit history. `assertion_authors` reads that history for every issue and pull request
 that carries an assertion, and writes one JSON record for each: who opened it, who first put an
-assertion in it and when, and, where the assertion was added later, the report as it stood
+assertion in it and when, every later change to its assertions with the claims it added and
+removed (`assertion_history`), and, where the assertion was added later, the report as it stood
 before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
 reports would be measured against.
 
@@ -180,8 +181,8 @@ $ uv run python -m babel_validation.tools.assertion_authors \
 
 It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
 is gitignored. The comment at the top of
-[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
-do and do not mean.
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the fields
+and counts do and do not mean.
 
 #### Can a model draft the assertion from the report?
 
