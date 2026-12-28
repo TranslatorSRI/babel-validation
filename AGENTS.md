@@ -404,7 +404,14 @@ issue, so they stay here:
   hypothetical — issue #115 was filed with a marker in it and immediately failed the live suite.
   Quote a partial marker instead, dropping the closing `}}`, which the pattern needs to match. A
   one-line ```` ```yaml babel_tests: ``` ```` in prose is already safe: the block pattern requires a
-  newline after the key.
+  newline after the key. This is about *describing* the syntax: a block meant to run as a test of the
+  issue belongs in its description.
+- **To add tests to someone else's issue, follow Babel's rule**,
+  [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue):
+  append them below the author's text, never change that text, and don't put back tests that someone
+  removed. It covers every repository in the `Repositories` list, this one included, and is kept
+  there because that is where such issues are filed and where reporters are sent to read about it.
+  Don't copy it here.
 - To check behaviour when no GitHub token is available, run with `GITHUB_TOKEN=` (set but
   empty) rather than unsetting it: `dotenv.load_dotenv()` will not override a key already
   present in `os.environ`, so this defeats the token in the developer's `.env` file

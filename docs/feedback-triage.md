@@ -133,8 +133,11 @@ the reporter saw it), `not-babel` (say whose it is and why), `not-reproducible`,
 
 Search first, open and closed, by CURIE and by name (every search needs `is:issue`). Then:
 
-- **An issue for exactly this exists**: link it. If it lacks a BabelTest for this example and
-  is the maintainer's own, add one; if it is someone else's, say so in the entry.
+- **An issue for exactly this exists**: link it. If it lacks a BabelTest for this example, add one.
+  On someone else's issue, append it as Babel's
+  [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue)
+  describes, and say so in the entry. The block is public, so it carries **none of the report's own
+  text**, as for an issue you file (below).
 - **It is one more example of a broad issue**: file a narrow issue for this example as a
   sub-issue of the broad one (`--parent`). It can then close on its own, and the reporter has
   one precise issue to watch.
