@@ -408,8 +408,9 @@ issue, so they stay here:
   issue belongs in its description.
 - **To add tests to someone else's issue, follow Babel's rule**,
   [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue):
-  append them below the author's text, never change that text, and don't put back tests that someone
-  removed. It covers every repository in the `Repositories` list, this one included, and is kept
+  append them below the author's text, leave that text alone, and don't put back tests that someone
+  removed. The one thing in the author's text that may change is a BabelTest that can't work as
+  written, or whose issue is being closed as a duplicate or not planned. The rule covers every repository in the `Repositories` list, this one included, and is kept
   there because that is where such issues are filed and where reporters are sent to read about it.
   Don't copy it here.
 - To check behaviour when no GitHub token is available, run with `GITHUB_TOKEN=` (set but
