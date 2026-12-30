@@ -46,6 +46,13 @@ All three files were written again on 2026-12-23, at commit 2b89027, without run
   `drafts_using_curies_not_in_report` from 12 to 10 for Opus and from 10 to 8 for Sonnet, and raised
   `reference_curies_in_report` from 140 to 144. No other count changed.
 
+The `assertion_history` entries in `assertion-authors.json` were worked out again on 2026-12-30, from the
+assertions that each entry records, after two corrections to how assertions are split into claims: a Biolink
+type keeps its case, and each synonym of a `ShouldNotHaveSynonym` is a claim of its own (Babel#738 and
+Babel#1384). This changes only `added`, `removed` and `respelled`. The command below was run again on both draft
+files with those corrections, and with CURIEs taken from the parsed assertions rather than their text. Every
+comparison and count came out the same, so those files were not written again.
+
 ```shell
 $ uv run python -m babel_validation.tools.draft_assertions \
     --authors docs/draft-assertions/assertion-authors.json \

@@ -66,6 +66,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from babel_validation.assertions import ASSERTION_HANDLERS
+from babel_validation.services.service_checks import truncated_repr
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
 from babel_validation.tools.claims import claims, compare_claims, curie_key, parse, percent_decoded
 from babel_validation.tools.links import link_warnings, without_google_links
@@ -73,10 +75,14 @@ from babel_validation.tools.links import link_warnings, without_google_links
 SYNTAX_DOC = Path(__file__).resolve().parent.parent / "assertions" / "README.md"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 CLAUDE_TIMEOUT_SECONDS = 600
-# A CURIE as the assertions use them: a prefix (letters, digits, dots, underscores), a colon, and
-# a local part with no spaces or delimiters. Disjoint character classes on either side of the
-# literal colon, so it cannot backtrack badly on an untrusted body.
-CURIE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9_.]{0,40}:[A-Za-z0-9_.\-]{1,80}")
+# A CURIE in free text: a prefix (letters, digits, dots, underscores), a colon, and a local part that
+# may go on after a slash or another colon (`doi:10.1101/gr.214102`) unless that starts another CURIE
+# (`CHEBI:1/MESH:D1`). This is a guess at where each one ends, so it is used only where there is
+# nothing better: tested_curies() has an assertion's CURIEs, and _spellings_in() looks for those in a
+# text. The character classes on either side of each colon and slash are disjoint, so it cannot
+# backtrack badly on an untrusted body.
+_PREFIX = r"[A-Za-z][A-Za-z0-9_.]{0,40}:"
+CURIE_RE = re.compile(rf"\b{_PREFIX}[A-Za-z0-9_.\-]{{1,80}}(?:[:/](?!{_PREFIX})[A-Za-z0-9_.\-]{{1,80}}){{0,5}}")
 # Biolink types are parameters of ResolvesWithType, not identifiers to normalise.
 NOT_IDENTIFIER_PREFIXES = {"biolink", "http", "https"}
 
@@ -215,6 +221,38 @@ def percent_encoded_curies(text: str | None) -> set[str]:
     return curies(text) - _curies_as_written(text or "")
 
 
+def tested_curies(assertions) -> set[str]:
+    """
+    The CURIEs that assertions make a statement about, as written.
+
+    They come from the parsed params, which each handler says are CURIEs or not, because the text also
+    has labels and YAML comments, and nothing is tested about a CURIE in those. An assertion with an
+    unknown name has none: nothing says which of its params are CURIEs, and it cannot run.
+    """
+    found = set()
+    for assertion in assertions:
+        handler = ASSERTION_HANDLERS.get(assertion.assertion.lower())
+        for params in assertion.param_sets if handler else ():
+            others, _ = handler.split_params(params)
+            found.update(curie.strip() for curie in handler.curie_params(others))
+    return found - {""}
+
+
+def _spellings_in(text: str, curie: str) -> set[str]:
+    """
+    How a text with no percent-encoding spells a CURIE: empty if the CURIE is not in it.
+
+    `CHEBI:1` is in "CHEBI:1/edit" and "CHEBI:1: aspirin", but not in "CHEBI:15", "CHEBI:1.5" or
+    "OLD.CHEBI:1".
+    """
+    whole = rf"(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]\.){re.escape(curie)}(?![._-]{{0,5}}[A-Za-z0-9])"
+    return set(re.findall(whole, text, re.IGNORECASE))
+
+
+def _decoded(some: set[str]) -> set[str]:
+    return set(map(percent_decoded, some))
+
+
 def _among(some: set[str], others: set[str]) -> set[str]:
     """Those of `some` that are also in `others`, whatever their case."""
     keys = set(map(curie_key, others))
@@ -238,13 +276,12 @@ def compare(item: dict, drafted: dict) -> dict:
     reference_claims, draft_claims = claims(reference["assertions"]), claims(candidate["assertions"])
     respelled, missed, _ = compare_claims(reference_claims, draft_claims)
     report_text = f"{item['original_title']}\n{item['body_before_assertion']}"
-    report_curies = curies(report_text)
-    # From the draft's assertions, not its text: the sentence after NONE can mention CURIEs too.
-    draft_params = [p for a in candidate["assertions"] for params in a.param_sets for p in params]
-    draft_text = " ".join(draft_params)
-    reference_curies, draft_curies = curies(reference_text), curies(draft_text)
-    # Without those only the report has: nothing is tested about them.
-    tested_curies = reference_curies | draft_curies
+    reference_written, draft_written = tested_curies(reference["assertions"]), tested_curies(candidate["assertions"])
+    reference_curies, draft_curies = _decoded(reference_written), _decoded(draft_written)
+    # What the report calls each of them. One that only the report has is left out: nothing is tested
+    # about it.
+    readable_report = percent_decoded(report_text)
+    in_report = {curie: _spellings_in(readable_report, curie) for curie in reference_curies | draft_curies}
     declined = bool(drafted["text"]) and drafted["text"].strip().upper().startswith("NONE")
     return {
         "declined": declined,
@@ -262,13 +299,13 @@ def compare(item: dict, drafted: dict) -> dict:
         "reference_curies": sorted(reference_curies),
         "draft_curies": sorted(draft_curies),
         "shared_curies": sorted(_among(reference_curies, draft_curies)),
-        "reference_curies_in_report": sorted(_among(reference_curies, report_curies)),
-        "draft_curies_not_in_report": sorted(draft_curies - _among(draft_curies, report_curies)),
-        "curies_spelled_differently": _spelled_differently(tested_curies, _among(report_curies, tested_curies)),
+        "reference_curies_in_report": sorted(curie for curie in reference_curies if in_report[curie]),
+        "draft_curies_not_in_report": sorted(curie for curie in draft_curies if not in_report[curie]),
+        "curies_spelled_differently": _spelled_differently(reference_curies, draft_curies, *in_report.values()),
         "percent_encoded_curies": {
             "report": sorted(percent_encoded_curies(report_text)),
-            "reference": sorted(percent_encoded_curies(reference_text)),
-            "draft": sorted(percent_encoded_curies(draft_text)),
+            "reference": sorted(_decoded(reference_written - reference_curies)),
+            "draft": sorted(_decoded(draft_written - draft_curies)),
         },
     }
 
@@ -280,12 +317,14 @@ def spelling_warnings(records: list[dict]) -> list[str]:
         if not record["comparison"]:
             continue
         where = f"{record['repository']}#{record['number']}"
-        # %r is only a precaution: CURIE_RE admits nothing but printable ASCII.
+        # An assertion's CURIE can be any text at all, of any length.
         for spellings in record["comparison"]["curies_spelled_differently"]:
-            warnings.append(f"{where} has one CURIE in several spellings, counted as the same: {spellings!r}")
+            warnings.append(
+                f"{where} has one CURIE in several spellings, counted as the same: {truncated_repr(spellings)}"
+            )
         for part, encoded in record["comparison"]["percent_encoded_curies"].items():
             if encoded:
-                warnings.append(f"{where} has percent-encoded CURIEs in its {part}, read as {encoded!r}")
+                warnings.append(f"{where} has percent-encoded CURIEs in its {part}, read as {truncated_repr(encoded)}")
     return warnings
 
 

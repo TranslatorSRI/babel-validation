@@ -184,6 +184,67 @@ def test_synonyms_tested_one_by_one_match_the_same_ones_tested_together():
     assert result["shared_claims"] == result["reference_claims"] == result["draft_claims"] == 2
 
 
+@pytest.mark.parametrize(
+    "curie, other",
+    [
+        ("doi:10.1101/gr.214102", "doi:10.1101/other"),
+        ("PANTHER.FAMILY:PTHR24023:SF1083", "PANTHER.FAMILY:PTHR24023:SF1084"),
+        ("doi:10.1002/(SICI)1097(1998)75:1<1::AID>3.0", "doi:10.1002/(SICI)1097(1998)75:1<9::AID>3.0"),
+    ],
+)
+def test_a_curie_is_compared_whole_whatever_characters_it_has(curie, other):
+    item = _item(before=f"{curie}, which is wrong", assertions=[f"{{{{BabelTest|Resolves|{curie}}}}}"])
+    same = compare(item, {"text": f"{{{{BabelTest|Resolves|{curie}}}}}"})
+    assert same["reference_curies"] == same["shared_curies"] == same["reference_curies_in_report"] == [curie]
+    assert same["draft_curies_not_in_report"] == []
+    different = compare(item, {"text": f"{{{{BabelTest|Resolves|{other}}}}}"})
+    assert different["shared_curies"] == []
+    assert different["draft_curies_not_in_report"] == [other]
+
+
+def test_a_curie_that_the_maintainer_only_mentions_in_a_comment_is_not_one_it_tests():
+    item = _item(assertions=["```yaml\nbabel_tests:\n  Resolves:\n    - CHEBI:1  # not CHEBI:2\n```"])
+    assert compare(item, {"text": REFERENCE})["reference_curies"] == ["CHEBI:1"]
+
+
+def test_a_label_or_synonym_that_looks_like_a_curie_is_not_one():
+    item = _item(assertions=["{{BabelTest|HasLabel|CHEBI:1|MESH:D1}}"])
+    assert compare(item, {"text": REFERENCE})["reference_curies"] == ["CHEBI:1"]
+
+
+@pytest.mark.parametrize(
+    "report, found",
+    [
+        ("(CHEBI:1)", True),
+        ("CHEBI:1.", True),
+        ("CHEBI:1: aspirin", True),
+        ("CHEBI:1/PUBCHEM.COMPOUND:2", True),
+        ("https://example.org/chebi:1/edit", True),
+        ("CHEBI:15", False),
+        ("CHEBI:1.5", False),
+        ("CHEBI:1-x", False),
+        ("OLDCHEBI:1", False),
+        ("OLD.CHEBI:1", False),
+    ],
+)
+def test_a_curie_is_in_the_report_only_as_a_whole_identifier(report, found):
+    result = compare(_item(before=report), {"text": "{{BabelTest|Resolves|CHEBI:1}}"})
+    assert result["draft_curies_not_in_report"] == ([] if found else ["CHEBI:1"])
+
+
+def test_a_percent_encoded_curie_in_the_report_is_listed_whole():
+    result = compare(_item(before="See ?curie=doi%3A10.1101%2Fgr.214102&x=1"), {"text": REFERENCE})
+    assert result["percent_encoded_curies"]["report"] == ["doi:10.1101/gr.214102"]
+
+
+def test_a_warning_about_a_long_curie_is_cut_short_and_escaped():
+    curie = "CHEBI:\u202e" + "a" * 5000
+    item = _item(assertions=[f"{{{{BabelTest|Resolves|{curie}}}}}"])
+    comparison = compare(item, {"text": f"{{{{BabelTest|Resolves|{curie.upper()}}}}}"})
+    record = {"repository": "R", "number": 1, "comparison": comparison}
+    [warning] = draft_assertions.spelling_warnings([record])
+    assert len(warning) < 1000
+    assert "\u202e" not in warning
 
 
 def test_a_percent_encoded_curie_in_the_report_is_in_the_report():
