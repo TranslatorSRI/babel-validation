@@ -99,7 +99,7 @@ The other columns are:
 |---|---|
 | `labels` | What the newest of these releases that has the CURIE calls it, so a CURIE with a name here may be gone today |
 | `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
-| `result_2022dec2`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
+| `result_2022dec2`, `result_2025mar31`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
 | `issue_state` | Whether the issue is open, and what closed it |
 | `fix_in_build` | The first of those releases that contains the pull request that closed it. `none yet` means that nothing has been built since, so neither result shows the fix |
 
@@ -120,35 +120,47 @@ $ uv run python -m babel_validation.tools.review_drafts build \
     --draft opus=docs/draft-assertions/draft-assertions-opus.json \
     --draft sonnet=docs/draft-assertions/draft-assertions-sonnet.json \
     --extract docs/draft-assertions/babel-2022dec2.json \
+    --extract docs/draft-assertions/babel-2025mar31.json \
     --review docs/draft-assertions/review.csv --reports docs/draft-assertions/reports.md
 ```
 
 ### Results on an older release
 
 NodeNorm ES holds only the last few Babel releases. Results on an older one come from the build's own files:
-[`babel-2022dec2.json`](./babel-2022dec2.json) has every clique from Babel 2022dec2 that holds a CURIE in `review.csv`,
-taken from a backup of that build's `compendia/` and `conflation/` directories (2022dec2-2, probably the final one) by this
-command, which reads all 11 GB in about two minutes:
+[`babel-2022dec2.json`](./babel-2022dec2.json) and [`babel-2025mar31.json`](./babel-2025mar31.json) have every clique
+from those releases that holds a CURIE in `review.csv`, and every clique conflated with one. They were taken from
+backups of the builds' `compendia/` and `conflation/` directories (for 2022dec2, the one named 2022dec2-2, probably
+its final version) by these commands. The first reads 11 GB in about two minutes, and the second 21 GB in about ten:
 
 ```shell
 $ uv run python -m babel_validation.tools.review_drafts extract \
     --build data/babel-outputs/2022dec2-2 --release 2022dec2 \
     --review docs/draft-assertions/review.csv --out docs/draft-assertions/babel-2022dec2.json
+$ uv run python -m babel_validation.tools.review_drafts extract \
+    --build data/babel-outputs/2025mar31 --release 2025mar31 \
+    --review docs/draft-assertions/review.csv --out docs/draft-assertions/babel-2025mar31.json
 ```
 
-Run it again if `review.csv` gains a CURIE. Until then that CURIE's result is `n/a` and `build` prints a warning,
+Run them again if `review.csv` gains a CURIE. Until then that CURIE's result is `n/a` and `build` prints a warning,
 because a CURIE that nobody looked for is not one that Babel lacked.
 
 [`babel_build`](../../src/babel_validation/tools/babel_build.py) then answers as today's NodeNorm would with that
 build loaded: the data is the build's, and how a label is chosen and what a type's ancestors are is today's.
 
-Two things to know when reading the 2022dec2 results:
+Two things to know when reading these results:
 
 - **`unclear`** means that the build put a CURIE in two cliques, and the result depends on which one NodeNorm
-  used. The files do not say. Nine of the CURIEs here are like that, most of them in `Protein` and in a chemical
-  compendium.
-- **It has no DrugChemical conflation,** which Babel first built in 2023. So an assertion that needs a drug and its
-  ingredient to be conflated fails there for that reason alone, as in Babel#553 and Babel#554.
+  used. The files do not say. Nine of the CURIEs in 2022dec2 are like that and 17 in 2025mar31, most of them in
+  `Protein` and in a chemical compendium.
+- **2022dec2 has no DrugChemical conflation,** which Babel first built in 2023. So an assertion that needs a drug and
+  its ingredient to be conflated fails there for that reason alone. Babel#553 and Babel#554 may be examples: they fail
+  on 2022dec2 and mostly pass on 2025mar31, which has it.
+
+What they show about Babel#483, which closed Babel#86, Babel#406 and Babel#407: 35 of the statements about those
+issues pass on 2025sep1, and all 35 fail on 2025mar31. So they do test the reported problems, and what fixed them came
+between those two builds. The pull request merged two weeks after 2025sep1 was built but was open while it was being
+built, so 2025sep1 probably included it. `fix_in_build` still says `unclear` there, because it goes by Babel's tags
+and release notes, which disagree, and not by results.
 
 ## What it showed
 
