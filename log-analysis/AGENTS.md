@@ -67,6 +67,17 @@ skill. Read this before editing a running notebook.
   `NOTEBOOK_DIR / "output"`, shared inputs under
   `NOTEBOOK_DIR.parents[1] / "data" / ...`.
 
+## What goes in the library
+
+**Reading and parsing logs goes in `src/babel_validation/tools/`** (`nodenorm_logs.py`,
+`nameres_logs.py`), standard library only, with ordinary unit tests in `tests/unit/`. It
+keeps the notebooks to analysis, lets a second notebook share the reader, and is easier to
+test than a cell. **Analysis stays in the notebook** until something else needs it: it
+changes with the notebook, and pandas is only a dev dependency.
+
+A running kernel keeps the library as it was when imported, so restart the kernel after
+editing one of those modules.
+
 ## Testing notebook logic
 
 Notebooks are not importable as modules — the `log-analysis` directory has a
@@ -79,12 +90,12 @@ spec = importlib.util.spec_from_file_location("nb", NOTEBOOK)
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module  # marimo resolves annotations via sys.modules
 spec.loader.exec_module(module)
-_output, defs = module.parser.run()  # -> {"parse_record": ..., ...}
+_output, defs = module.chain_helpers.run()  # -> {"assign_chains": ..., ...}
 ```
 
 The log exports are not checked in, so a test can't run the cell that loads them. So
 **keep pure helpers in their own cells**, separate from the cell that loads or
-transforms the data — `load_helpers` and `chain_helpers` in
+transforms the data — `chain_helpers` and `automated_helpers` in
 `nameres/analyze_nameres_logs.py` exist for exactly this reason. A cell that does need
 data can be handed some, as in `module.chain_build.run(df=frame, chain_gap=...)`. Tests live in
 `tests/log_analysis/`.
