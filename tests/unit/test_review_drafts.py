@@ -9,6 +9,7 @@ import pytest
 from babel_validation.assertions import ASSERTION_HANDLERS
 from babel_validation.services.nodenorm import CachedNodeNorm, ReleaseNodeNorm
 from babel_validation.tools import review_drafts
+from babel_validation.tools.babel_build import BuildNodeNorm
 from babel_validation.tools.claims import claims, parse
 from babel_validation.tools.review_drafts import (
     build_rows,
@@ -221,6 +222,29 @@ def test_a_report_cannot_close_the_block_it_is_shown_in():
     assert "One drug" in section and "2020-03-26" in section and item["url"] in section
 
 
+class _GitHub:
+    """Babel's manifest and tags: only 2025sep1 is in the manifest, and every tag lacks every commit."""
+
+    def graphql(self, query, variables):
+        if "releases.yaml" in query:
+            return {"repository": {"object": {"text": "releases: [{id: 2025sep1, babel: v1.13}]"}}}
+        return {"repository": {"ref": {"compare": {"status": "AHEAD"}}}}
+
+
+@pytest.mark.parametrize(
+    "release, opened, expected",
+    [
+        ("2022dec2", "2025-08-14T10:00:00Z", False),  # not in the manifest, but built years before
+        ("2022dec2", "2022-11-30T10:00:00Z", None),
+        ("2022dec2", "2022-12-02T10:00:00Z", None),  # the day it was built
+        ("2025sep1", "2025-08-14T10:00:00Z", False),
+    ],
+)
+def test_a_release_cannot_contain_what_was_opened_after_it(release, opened, expected):
+    releases = review_drafts.Releases(_GitHub())
+    assert releases.contains(release, {"createdAt": opened, "mergeCommit": {"oid": "abc"}}) is expected
+
+
 @pytest.mark.parametrize(
     "in_releases, expected",
     [
@@ -229,6 +253,13 @@ def test_a_report_cannot_close_the_block_it_is_shown_in():
         ({"2025sep1": False, "2026jul22": False}, "none yet"),
         ({"2025sep1": None, "2026jul22": True}, "2026jul22; unclear for 2025sep1"),
         ({"2025sep1": False, "2026jul22": None}, "unclear for 2026jul22"),
+        # A release before one that lacks the fix lacks it too, whether or not Babel's manifest lists it.
+        ({"2022dec2": None, "2025sep1": False, "2026jul22": True}, "2026jul22"),
+        ({"2022dec2": None, "2025sep1": False, "2026jul22": False}, "none yet"),
+        (
+            {"2022dec2": None, "2025mar31": False, "2025sep1": None, "2026jul22": True},
+            "2026jul22; unclear for 2025sep1",
+        ),
     ],
 )
 def test_the_first_build_with_a_fix(in_releases, expected):
@@ -327,6 +358,61 @@ def test_a_statement_is_run_on_one_release(assertion, release, expected):
     assert runner.errors == []
 
 
+def _build_of(release, *looked_for):
+    clique = {"type": "biolink:Drug", "identifiers": [{"i": "A:1", "l": "old name"}, {"i": "Z:1", "l": "gone since"}]}
+    return BuildNodeNorm(
+        {"release": release, "looked_for": looked_for, "cliques": [clique], "conflations": {}, "ancestors": {}}
+    )
+
+
+@pytest.mark.parametrize(
+    "assertion, expected",
+    [
+        ("ResolvesWith|A:1|Z:1", "pass"),
+        ("Resolves|Q:1", "fail"),
+        ("Resolves|A:1|Q:2", "n/a"),  # Q:2 was never looked for, so nothing says that Babel lacked it
+        ("SearchByName|own|A:1", "n/a"),
+    ],
+)
+def test_a_statement_is_run_on_a_restored_build(assertion, expected):
+    builds = {"2022dec2": _build_of("2022dec2", "A:1", "Z:1", "Q:1")}
+    runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", builds=builds)
+    claims_made = _claims(assertion)
+    results = {runner.run(claim, "2022dec2") for claim in claims_made}
+    assert expected in results and results <= {expected, "pass"}
+    assert runner.errors == []
+    assert runner.not_extracted == ({"Q:2"} if "Q:2" in assertion else set())
+
+
+@pytest.mark.parametrize(
+    "assertion, expected",
+    [
+        ("Resolves|B:1", "pass"),  # in either clique
+        ("ResolvesWith|A:1|B:1", "unclear"),
+        ("ResolvesWithType|biolink:Protein|B:1", "unclear"),
+        ("ResolvesWithType|biolink:Gene|B:1", "fail"),
+    ],
+)
+def test_a_result_that_depends_on_which_of_two_cliques_nodenorm_used_is_unclear(assertion, expected):
+    cliques = [
+        {"type": "biolink:Drug", "identifiers": [{"i": "A:1"}, {"i": "B:1"}]},
+        {"type": "biolink:Protein", "identifiers": [{"i": "B:1"}]},
+    ]
+    build = BuildNodeNorm(
+        {"release": "2022dec2", "looked_for": ["A:1", "B:1"], "cliques": cliques, "conflations": {}, "ancestors": {}}
+    )
+    runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", builds={"2022dec2": build})
+    assert runner.run(_claim(assertion), "2022dec2") == expected
+
+
+def test_a_restored_build_names_what_the_live_releases_have_lost():
+    builds = {"2022dec2": _build_of("2022dec2", "A:1", "Z:1")}
+    runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", builds=builds)
+    releases = ["2022dec2", *RELEASES]
+    assert runner.label(_claim("ResolvesWith|A:1|Z:1"), releases) == "A:1 = own; Z:1 = gone since"
+    assert runner.label(_claim("Resolves|Q:1"), releases) == "Q:1 = (not found)"
+
+
 def test_a_service_that_is_down_is_an_error_not_a_failure():
     runner = review_drafts.Runner(_Nodes(fail=True), nameres=None, nameres_release="2026jul22")
     assert runner.run(_claim("Resolves|A:1"), "2026jul22") == "error"
@@ -364,6 +450,56 @@ def test_build_cleans_google_links_and_reports_other_domains(monkeypatch, tmp_pa
     write_review(review, rows)
     assert review_drafts.main(arguments) == 0
     assert [r["follows_from_report"] for r in csv.DictReader(review.open())][0] == "yes"
+
+
+def test_a_restored_build_is_extracted_and_becomes_a_column(monkeypatch, tmp_path, capsys):
+    item = _item(reference="ResolvesWith|A:1|Z:1") | {"draft": {"text": "{{BabelTest|Resolves|Q:1}}"}}
+    draft, review, extracted = tmp_path / "opus.json", tmp_path / "review.csv", tmp_path / "2022dec2.json"
+    draft.write_text(json.dumps({"items": [item]}))
+    monkeypatch.setattr(
+        review_drafts,
+        "connect",
+        lambda *args: (review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22"), RELEASES),
+    )
+    monkeypatch.setattr(
+        review_drafts, "issue_facts", lambda items, releases: {item["url"]: NOT_ASKED | {"filed": "2020-03-26"}}
+    )
+    monkeypatch.setattr(review_drafts, "biolink_model", lambda *args: ("v1.2.3", {"classes": {"drug": None}}))
+    build = ["build", "--draft", f"opus={draft}", "--review", str(review), "--reports", str(tmp_path / "reports.md")]
+    assert review_drafts.main(build) == 0
+
+    for directory in ("compendia", "conflation"):
+        (tmp_path / "old" / directory).mkdir(parents=True)
+    clique = {"type": "biolink:Drug", "identifiers": [{"i": "A:1"}, {"i": "Z:1", "l": "gone since"}]}
+    (tmp_path / "old/compendia/Drug.txt").write_text(json.dumps(clique))
+    (tmp_path / "old/conflation/GeneProtein.txt").write_text("")
+    command = ["extract", "--build", str(tmp_path / "old"), "--release", "2022dec2", "--review", str(review)]
+    assert review_drafts.main([*command, "--out", str(extracted)]) == 0
+    saved = json.loads(extracted.read_text())
+    assert saved["release"] == "2022dec2" and saved["biolink_model"] == "v1.2.3"
+    assert saved["looked_for"] == ["A:1", "Q:1", "Z:1"]
+    assert "Q:1" in capsys.readouterr().out  # what the build has no clique for
+
+    assert review_drafts.main([*build, "--extract", str(extracted)]) == 0
+    rows = _by_assertion(csv.DictReader(review.open()))
+    assert [c for c in rows["Resolves|Q:1"] if c.startswith("result_")] == [
+        "result_2022dec2",
+        "result_2025sep1",
+        "result_2026jul22",
+    ]
+    assert rows["ResolvesWith|A:1|Z:1"]["result_2022dec2"] == "pass"
+    assert rows["ResolvesWith|A:1|Z:1"]["result_2026jul22"] == "fail"
+    assert rows["Resolves|Q:1"]["result_2022dec2"] == "fail"
+
+
+@pytest.mark.parametrize("release", ["2022dec2/../x", "latest", "2022feb30"])
+def test_an_extract_must_name_a_release(tmp_path, release):
+    review = tmp_path / "review.csv"
+    write_review(review, _build(*_drafts(opus=[])))
+    with pytest.raises(SystemExit, match="not a Babel release"):
+        review_drafts.main(
+            ["extract", "--build", str(tmp_path), "--release", release, "--review", str(review), "--out", "x.json"]
+        )
 
 
 def test_drafts_of_different_assertions_are_refused(tmp_path):

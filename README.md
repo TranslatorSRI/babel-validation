@@ -215,7 +215,7 @@ comparison does not show.
 
 Whether a draft is any good, rather than whether it agrees with the maintainer, is for a person to judge.
 `review_drafts` lists every statement that the maintainer or a model made about each report in one CSV, with
-whether it passes on each Babel release that NodeNorm ES holds, and works out from the verdicts how many of a
+whether it passes on each Babel release that NodeNorm ES holds or that was restored from backup, and works out from the verdicts how many of a
 model's assertions follow from the report and how many it missed. That page says
 [how to review them](./docs/draft-assertions/README.md#judging-each-assertion) and how to add another model.
 
