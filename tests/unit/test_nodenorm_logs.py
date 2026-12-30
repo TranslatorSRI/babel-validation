@@ -10,7 +10,7 @@ import tarfile
 
 import pytest
 
-from src.babel_validation.tools.nodenorm_logs import (
+from babel_validation.tools.nodenorm_logs import (
     count_curies,
     curies_in,
     load_logs,
@@ -102,9 +102,7 @@ def test_loads_an_archive_and_reports_what_it_skipped(tmp_path):
         )
         add_member(tar, "2026-01/a.csv", "pod,log_entry\n")
         # The next page of the same query repeats the last row of the page before it.
-        add_member(
-            tar, "2026-01/b.json", json.dumps(loki_export([slow], first_timestamp=1))
-        )
+        add_member(tar, "2026-01/b.json", json.dumps(loki_export([slow], first_timestamp=1)))
         add_member(tar, "2026-01/run.txt", "Fetched 2 log entries\n")
     (tmp_path / "cloudwatch.json").write_text(json.dumps([{"@message": first}]))
     (tmp_path / ".DS_Store").write_text("ignored")

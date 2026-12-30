@@ -7,13 +7,13 @@ app = marimo.App()
 @app.cell
 def imports():
     import marimo as mo
+    import matplotlib.pyplot as plt
     import numpy as np
     import pandas as pd
-    import matplotlib.pyplot as plt
     from matplotlib.colors import LogNorm
     from matplotlib.patches import Patch
 
-    from src.babel_validation.tools import nodenorm_logs
+    from babel_validation.tools import nodenorm_logs
 
     return LogNorm, Patch, mo, nodenorm_logs, np, pd, plt
 
@@ -68,7 +68,9 @@ def load(LOG_DIR, mo, nodenorm_logs):
     mo.stop(
         not loaded.columns["time"],
         mo.callout(
-            mo.md(f"No NodeNorm requests were found under `{LOG_DIR}` ({len(loaded.files)} files seen). See the README beside this notebook for where to get the logs."),
+            mo.md(
+                f"No NodeNorm requests were found under `{LOG_DIR}` ({len(loaded.files)} files seen). See the README beside this notebook for where to get the logs."
+            ),
             kind="danger",
         ),
     )
@@ -86,14 +88,12 @@ def helpers(np):
     QUANTILES = {"p50": 0.5, "p90": 0.9, "p99": 0.99}
     QUANTILE_STYLES = {"p50": ("#1f77b4", "o"), "p90": ("#ff7f0e", "s"), "p99": ("#d62728", "^")}
 
-
     def quantile_table(grouped, column="time_taken_ms"):
         """One row per group: how many requests, and the p50/p90/p99 of `column`."""
         table = grouped[column].quantile(list(QUANTILES.values())).unstack()
         table.columns = list(QUANTILES)
         table.insert(0, "requests", grouped.size())
         return table
-
 
     def safe_label(text):
         """Text from a log file, made safe to use as a chart label.
@@ -102,7 +102,6 @@ def helpers(np):
         start of a formula and fail to draw the chart.
         """
         return repr(str(text))[1:-1].replace("$", r"\$")
-
 
     def log_bins(values, per_decade=5):
         """Bin edges evenly spaced on a log scale, covering `values`."""
@@ -137,8 +136,9 @@ def all_requests(OPTION_FLAGS, loaded, np, pd):
         all_requests[_flag] = _is_set[_options.codes]
     all_requests["options_label"] = (
         _options.rename_categories(
-            lambda _text: ", ".join(_label for _flag, _label in OPTION_FLAGS.items() if f"{_flag}=True" in _text)
-            or "no options"
+            lambda _text: (
+                ", ".join(_label for _flag, _label in OPTION_FLAGS.items() if f"{_flag}=True" in _text) or "no options"
+            )
         )
         if _options.categories.size
         else "no options"
@@ -180,7 +180,10 @@ def files_table(all_requests, loaded, mo, pd):
                 f"between {all_requests['time'].min():%Y-%m-%d %H:%M} and {all_requests['time'].max():%Y-%m-%d %H:%M} UTC."
             ),
             mo.callout(
-                mo.md(f"**{len(_not_loaded)} file(s) were not loaded:** " + ", ".join(f"`{_p}`" for _p in _not_loaded["file"])),
+                mo.md(
+                    f"**{len(_not_loaded)} file(s) were not loaded:** "
+                    + ", ".join(f"`{_p}`" for _p in _not_loaded["file"])
+                ),
                 kind="warn",
             )
             if len(_not_loaded)
@@ -378,7 +381,11 @@ def headline(df, hourly_requests, mo, nodenorm_logs):
                 [
                     mo.stat(f"{len(df):,}", label="Requests", caption=f"busiest hour: {hourly_requests.max():,}"),
                     mo.stat(f"{_curies:,}", label="CURIEs", caption=f"{_curies / len(df):.1f} per request on average"),
-                    mo.stat(f"{(df['curie_count'] == 1).mean():.0%}", label="Single-CURIE requests", caption=f"largest batch: {df['curie_count'].max():,}"),
+                    mo.stat(
+                        f"{(df['curie_count'] == 1).mean():.0%}",
+                        label="Single-CURIE requests",
+                        caption=f"largest batch: {df['curie_count'].max():,}",
+                    ),
                     mo.stat(f"{df['pod'].nunique():,}", label="Pods", caption=f"on {df['node_name'].nunique()} nodes"),
                 ],
                 widths="equal",
@@ -389,8 +396,14 @@ def headline(df, hourly_requests, mo, nodenorm_logs):
                     mo.stat(f"{_p90:.1f} ms", label="p90"),
                     mo.stat(f"{_p99:.0f} ms", label="p99"),
                     mo.stat(f"{_p999:,.0f} ms", label="p99.9", caption=f"slowest: {_ms.max() / 1000:.1f} s"),
-                    mo.stat(f"{_slow:,}", label=f"Requests over {nodenorm_logs.SLOW_REQUEST_MS / 1000:.0f} s", caption=f"{_slow / len(df):.3%} of requests"),
-                    mo.stat(f"{_curies / (_ms.sum() / 1000):,.0f}", label="CURIEs per second", caption="of normalizer time"),
+                    mo.stat(
+                        f"{_slow:,}",
+                        label=f"Requests over {nodenorm_logs.SLOW_REQUEST_MS / 1000:.0f} s",
+                        caption=f"{_slow / len(df):.3%} of requests",
+                    ),
+                    mo.stat(
+                        f"{_curies / (_ms.sum() / 1000):,.0f}", label="CURIEs per second", caption="of normalizer time"
+                    ),
                 ],
                 widths="equal",
             ),
@@ -470,7 +483,9 @@ def batch_shares(QUANTILES, df, mo, np, pd, plt, quantile_table):
     batch_table.index.name = "CURIEs in request"
 
     _fig, _ax = plt.subplots(figsize=(10, 3.5))
-    batch_table[["% of requests", "% of CURIEs", "% of time"]].plot.bar(ax=_ax, width=0.8, color=["#1f77b4", "#ff7f0e", "#2ca02c"])
+    batch_table[["% of requests", "% of CURIEs", "% of time"]].plot.bar(
+        ax=_ax, width=0.8, color=["#1f77b4", "#ff7f0e", "#2ca02c"]
+    )
     _ax.set_ylabel("Share (%)")
     _ax.set_title("Share of requests, CURIEs and normalizer time, by batch size")
     _ax.tick_params(axis="x", rotation=0)
@@ -526,8 +541,8 @@ def batch_latency(df, log_bins, mo, pd, plt):
                 f"Bins with fewer than 20 requests are not drawn."
             ),
             mo.md(
-                f"The shaded band is wide: at one batch size, times differ by a factor of ten or more. The log "
-                f"does not say how many of a request's CURIEs were found, and that is the likeliest cause."
+                "The shaded band is wide: at one batch size, times differ by a factor of ten or more. The log "
+                "does not say how many of a request's CURIEs were found, and that is the likeliest cause."
             ),
             mo.md(
                 f"**{(~_has_prefix).mean():.1%} of requests**, carrying {df.loc[~_has_prefix, 'curie_count'].sum() / df['curie_count'].sum():.1%} "
@@ -631,7 +646,10 @@ def nodes(
 @app.cell
 def pods(Patch, df, mo, np, pd, plt, safe_label):
     pods_table = df.groupby("pod", observed=True).agg(
-        node=("node_name", "first"), first_request=("time", "min"), last_request=("time", "max"), requests=("time", "size")
+        node=("node_name", "first"),
+        first_request=("time", "min"),
+        last_request=("time", "max"),
+        requests=("time", "size"),
     )
     pods_table = pods_table.sort_values("first_request")
     _nodes = sorted(pods_table["node"].unique())
@@ -691,21 +709,35 @@ def load_vs_latency(
     _minute = df["time"].dt.floor("min")
     _pod_load = df.groupby([df["pod"], _minute], observed=True)["curie_count"].transform("sum")
     _single_load = _pod_load[single.index]
-    _grouped = single.groupby(pd.cut(_single_load, log_bins(_single_load, per_decade=4), include_lowest=True), observed=True)
+    _grouped = single.groupby(
+        pd.cut(_single_load, log_bins(_single_load, per_decade=4), include_lowest=True), observed=True
+    )
     load_table = quantile_table(_grouped)
     load_table.insert(0, "CURIEs in the pod's minute", _single_load.groupby(_grouped.ngroup()).median().to_numpy())
     _drawn = load_table[load_table["requests"] >= 20]
 
     _fig, _axes = plt.subplots(2, 1, figsize=(10, 6.5), sharex=True, height_ratios=[3, 1])
     for _name, (_colour, _marker) in QUANTILE_STYLES.items():
-        _axes[0].plot(_drawn["CURIEs in the pod's minute"], _drawn[_name], color=_colour, marker=_marker, markersize=4, label=_name)
+        _axes[0].plot(
+            _drawn["CURIEs in the pod's minute"],
+            _drawn[_name],
+            color=_colour,
+            marker=_marker,
+            markersize=4,
+            label=_name,
+        )
     _axes[0].set_xscale("log")
     _axes[0].set_yscale("log")
     _axes[0].set_ylabel("Time for a single-CURIE request (ms)")
     _axes[0].set_title("Single-CURIE latency against how busy the pod was")
     _axes[0].grid(True, which="both", alpha=0.3)
     _axes[0].legend(frameon=False, ncols=3)
-    _axes[1].bar(_drawn["CURIEs in the pod's minute"], _drawn["requests"], width=0.35 * _drawn["CURIEs in the pod's minute"], color="#7f7f7f")
+    _axes[1].bar(
+        _drawn["CURIEs in the pod's minute"],
+        _drawn["requests"],
+        width=0.35 * _drawn["CURIEs in the pod's minute"],
+        color="#7f7f7f",
+    )
     _axes[1].set_yscale("log")
     _axes[1].set_ylabel("Requests")
     _axes[1].set_xlabel("CURIEs the same pod handled in that minute")
@@ -886,7 +918,9 @@ def repeats(curie_counts, mo, np, pd, plt):
 
     # How much of the traffic the N most requested CURIEs account for: the best a cache of N
     # entries could do, if it somehow knew in advance which N to keep.
-    _sizes = np.unique(np.minimum(np.round(10 ** np.arange(0, np.log10(_distinct) + 0.25, 0.25)).astype(int), _distinct))
+    _sizes = np.unique(
+        np.minimum(np.round(10 ** np.arange(0, np.log10(_distinct) + 0.25, 0.25)).astype(int), _distinct)
+    )
     _fig, _ax = plt.subplots(figsize=(10, 4.5))
     _ax.plot(_sizes, _cumulative[_sizes - 1], marker="o", markersize=3)
     _ax.set_xscale("log")
@@ -897,10 +931,14 @@ def repeats(curie_counts, mo, np, pd, plt):
     _ax.grid(True, which="both", alpha=0.3)
     _fig.tight_layout()
 
-    _by_prefix = pd.DataFrame(
-        [(_c.partition(":")[0] if ":" in _c else "(no prefix)", _n) for _c, _n in curie_counts.items()],
-        columns=["prefix", "lookups"],
-    ).groupby("prefix")["lookups"].agg(lookups="sum", distinct="size")
+    _by_prefix = (
+        pd.DataFrame(
+            [(_c.partition(":")[0] if ":" in _c else "(no prefix)", _n) for _c, _n in curie_counts.items()],
+            columns=["prefix", "lookups"],
+        )
+        .groupby("prefix")["lookups"]
+        .agg(lookups="sum", distinct="size")
+    )
     _by_prefix["lookups per distinct CURIE"] = _by_prefix["lookups"] / _by_prefix["distinct"]
     _by_prefix.insert(1, "% of lookups", 100 * _by_prefix["lookups"] / _total)
     repeats_by_prefix = _by_prefix.sort_values("lookups", ascending=False)
@@ -911,14 +949,22 @@ def repeats(curie_counts, mo, np, pd, plt):
                 [
                     mo.stat(f"{_total:,}", label="CURIE lookups"),
                     mo.stat(f"{_distinct:,}", label="Distinct CURIEs"),
-                    mo.stat(f"{1 - _distinct / _total:.0%}", label="Lookups that were repeats", caption="the most a perfect cache could save"),
+                    mo.stat(
+                        f"{1 - _distinct / _total:.0%}",
+                        label="Lookups that were repeats",
+                        caption="the most a perfect cache could save",
+                    ),
                     mo.stat(f"{(_counts == 1).sum() / _distinct:.0%}", label="CURIEs asked for only once"),
                 ],
                 widths="equal",
             ),
             _fig,
             mo.md("The most requested CURIEs:"),
-            mo.ui.table(pd.DataFrame(curie_counts.most_common(25), columns=["CURIE", "lookups"]), selection=None, pagination=False),
+            mo.ui.table(
+                pd.DataFrame(curie_counts.most_common(25), columns=["CURIE", "lookups"]),
+                selection=None,
+                pagination=False,
+            ),
             mo.md("By prefix, over every CURIE in every request (not only the first):"),
             mo.ui.table(repeats_by_prefix.round(2).reset_index(), selection=None, page_size=15),
         ]

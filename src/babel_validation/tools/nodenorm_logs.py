@@ -24,9 +24,10 @@ import json
 import re
 import tarfile
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Iterator, NamedTuple, Optional
+from typing import IO, NamedTuple
 
 # Requests at least this slow keep a preview of their CURIEs, for the slow-request table.
 SLOW_REQUEST_MS = 1000.0
@@ -54,14 +55,12 @@ class ParsedRequest(NamedTuple):
     time: str  # "YYYY-MM-DD HH:MM:SS.mmm", UTC, as NodeNorm logged it
     curie_count: int
     time_taken_ms: float
-    options: Optional[
-        str
-    ]  # "conflate_gene_protein=True, ..."; None if the line was cut short
+    options: str | None  # "conflate_gene_protein=True, ..."; None if the line was cut short
     first_prefix: str  # prefix of the first CURIE, "" if it has none
     curies_text: str  # the inside of the logged list: "'A:1', 'B:2'"
 
 
-def parse_log_line(line: str) -> Optional[ParsedRequest]:
+def parse_log_line(line: str) -> ParsedRequest | None:
     """Parse one log line, or return None if it is not a get_normalized_nodes line.
 
     An earlier version parsed the arguments with `ast`, which cost ~87µs a line (seven
@@ -144,17 +143,12 @@ class FileSummary:
     @property
     def hours_queried(self) -> float:
         """Hours the export's queries cover, counting an overlap once."""
-        return (
-            sum(end - start for start, end in merge_windows(self.windows)) / NS_PER_HOUR
-        )
+        return sum(end - start for start, end in merge_windows(self.windows)) / NS_PER_HOUR
 
     @property
     def notes(self) -> str:
         notes = [f"error: {self.error}"] if self.error else []
-        notes += [
-            f"{count:,} skipped: {reason}"
-            for reason, count in self.skipped.most_common()
-        ]
+        notes += [f"{count:,} skipped: {reason}" for reason, count in self.skipped.most_common()]
         return "; ".join(notes)
 
 
@@ -171,9 +165,7 @@ def _is_loki_export(parsed) -> bool:
     )
 
 
-def _read_member(
-    name: str, fileobj: IO[bytes], summary: FileSummary
-) -> Iterator[tuple]:
+def _read_member(name: str, fileobj: IO[bytes], summary: FileSummary) -> Iterator[tuple]:
     """Yield (line, pod, node_name, namespace, entry_id) from one file, chosen by its name."""
     lowered = name.lower()
     if lowered.endswith(".json"):
@@ -211,16 +203,14 @@ def _read_file(path: Path, summary: FileSummary) -> Iterator[tuple]:
         with tarfile.open(path, "r|*") as tar:
             for member in tar:
                 if member.isfile():
-                    yield from _read_member(
-                        member.name, tar.extractfile(member), summary
-                    )
+                    yield from _read_member(member.name, tar.extractfile(member), summary)
     else:
         with open(path, "rb") as fileobj:
             yield from _read_member(path.name, fileobj, summary)
         summary.format = "Loki JSON" if summary.members_read else ""
 
 
-def iter_requests(log_dir, summaries: Optional[list] = None) -> Iterator[tuple]:
+def iter_requests(log_dir, summaries: list | None = None) -> Iterator[tuple]:
     """Yield (ParsedRequest, pod, node_name, namespace, source) for every distinct request.
 
     Every file under `log_dir` is visited, in sorted order; `source` is its path relative
