@@ -12,7 +12,9 @@ that had to run `log_path` or `loader` could not run in CI.
 """
 
 import importlib.util
+import json
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -107,9 +109,120 @@ def test_parse_record_reads_every_field(parser):
     assert entry.time == datetime(2026, 9, 1, 19, 3, 34, 522000)
 
 
-def test_parse_record_detects_slow_query_warning(parser):
-    line = LOOKUP_LINE.replace("INFO:api.server:", "WARNING:api.server:SLOW QUERY: ")
-    assert parser["parse_record"](_record(line)).slow_query is True
+@pytest.mark.parametrize("took, slow", [("499.99", False), ("500.00", False), ("500.01", True)])
+@pytest.mark.parametrize("prefix", ["INFO:api.server:", "WARNING:api.server:SLOW QUERY: "])
+def test_a_lookup_is_slow_by_its_time_not_by_a_log_marker(parser, took, slow, prefix):
+    """NameRes v1.7.0 and v1.7.1 never write "SLOW QUERY", so reading the marker reports
+    that nothing was slow there, whatever the latency was."""
+    line = LOOKUP_LINE.replace("INFO:api.server:", prefix).replace("took 30.20ms", f"took {took}ms")
+    assert parser["parse_record"](_record(line)).slow_query is slow
+
+
+@pytest.mark.parametrize("query", ["β-catenin", 'the "big" one', "back\\slash", "tab\there", "日本語", "👍"])
+def test_parse_record_decodes_the_query_as_the_user_typed_it(parser, query):
+    """NameRes logs the query with json.dumps(), so β is logged as \\u03b2."""
+    line = LOOKUP_LINE.replace('"autism"', json.dumps(query))
+    entry = parser["parse_record"](_record(line))
+    assert entry.query == query
+    assert entry.query_length == len(query)
+
+
+def test_parse_record_replaces_half_a_surrogate_pair(parser):
+    """It can't be written to the CSV as UTF-8, so one such query would stop the export."""
+    entry = parser["parse_record"](_record(LOOKUP_LINE.replace('"autism"', '"a\\ud83d"')))
+    assert entry.query == "a?"
+
+
+def test_parse_record_reads_null_for_every_optional_field(parser):
+    """/bulk-lookup accepts null for each of these, and NameRes logs it as None."""
+    line = (
+        'INFO:api.server:Lookup query to Solr for "asthma" (autocomplete=True, highlighting=None, offset=None, '
+        "limit=None, biolink_types=None, only_prefixes=None, exclude_prefixes=None, only_taxa=None, exact=None): "
+        "took 30.20ms (with 27.75ms waiting for Solr)"
+    )
+    entry = parser["parse_record"](_record(line))
+    assert entry.autocomplete is True
+    assert entry.highlighting is False
+    assert (entry.offset, entry.limit) == (0, 10)
+    assert entry.biolink_types == []
+
+
+def test_a_null_autocomplete_is_not_an_autocomplete_lookup(parser):
+    line = LOOKUP_LINE.replace("autocomplete=True", "autocomplete=None")
+    assert parser["parse_record"](_record(line)).autocomplete is False
+
+
+def test_biolink_types_may_hold_brackets_and_field_names(parser):
+    types = ["a], only_prefixes=X", "it's"]
+    line = LOOKUP_LINE.replace("['DiseaseOrPhenotypicFeature']", repr(types))
+    entry = parser["parse_record"](_record(line))
+    assert entry.biolink_types == types
+    assert entry.only_prefixes == ["MONDO", "HP"]
+
+
+def test_a_filter_that_imitates_the_exact_field_is_still_only_taxa(parser):
+    line = _V171_LINE.replace("only_taxa=None", "only_taxa=a, exact=b")
+    entry = parser["parse_record"](_record(line))
+    assert entry.only_taxa == ["a, exact=b"]
+    assert entry.exact is None
+
+
+def test_a_filter_that_imitates_the_end_of_the_line_does_not_end_it(parser):
+    line = LOOKUP_LINE.replace("only_taxa=None", "only_taxa=x) took 1.00ms (with 1.00ms waiting for Solr)")
+    assert parser["parse_record"](_record(line)).took_ms == pytest.approx(30.20)
+
+
+def test_a_lookup_line_quoted_inside_another_log_line_is_not_a_lookup(parser):
+    """NameRes logs a bulk request's strings, so a caller can put a whole lookup line in one."""
+    line = f"INFO:api.server:Bulk lookup query for 1 strings (strings=[{LOOKUP_LINE!r}]): took 5.00ms"
+    assert parser["parse_record"](_record(line)) is None
+
+
+@pytest.mark.parametrize("message", [None, 5, [], {}, {"log": None}, {"kubernetes": {}}, "{not json"])
+def test_parse_record_ignores_a_message_with_no_log_line(parser, message):
+    assert parser["parse_record"]({"@timestamp": "2026-09-01 19:03:34.522", "@message": message}) is None
+
+
+def test_parse_record_reads_a_message_that_is_plain_text_or_encoded_json(parser):
+    record = _record(LOOKUP_LINE)
+    as_json = {**record, "@message": json.dumps(record["@message"])}
+    as_text = {**record, "@message": LOOKUP_LINE}
+    assert parser["parse_record"](as_json) == parser["parse_record"](record)
+    assert parser["parse_record"](as_text).query == "autism"
+
+
+def test_an_unreadable_line_is_shortened_and_escaped_in_the_error(parser):
+    line = LOOKUP_LINE.replace("took", "\x1b[31m" + "x" * 5000)
+    with pytest.raises(ValueError) as excinfo:
+        parser["parse_record"](_record(line))
+    assert "\x1b" not in str(excinfo.value)
+    assert len(str(excinfo.value)) < 1000
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param(
+            LOOKUP_LINE.replace(
+                "autism",
+                '\\" (autocomplete=True, highlighting=True, offset=0, limit=1, biolink_types=[], '
+                "only_prefixes=, exclude_prefixes=, only_taxa=" * 2000,
+            ).replace("only_taxa=None)", "only_taxa=a, exact=b)"),
+            id="repeated-fields-in-the-query",
+        ),
+        pytest.param(LOOKUP_LINE.replace("only_taxa=None", "only_taxa=" + ") took 1" * 40_000), id="repeated-endings"),
+        pytest.param(LOOKUP_LINE.replace("['Disease", "[" + "'a', " * 60_000 + "x['Disease"), id="broken-types"),
+        pytest.param(LOOKUP_LINE.replace("autism", "\\\\" * 100_000 + "\\"), id="unterminated-query"),
+    ],
+)
+def test_a_crafted_line_cannot_stall_the_parser(parser, line):
+    """These took hours when the pattern chained `.*?` groups over the caller's text."""
+    started = time.perf_counter()
+    try:
+        parser["parse_record"](_record(line))
+    except ValueError:
+        pass
+    assert time.perf_counter() - started < 2
 
 
 def test_parse_record_ignores_non_lookup_lines(parser):
@@ -171,13 +284,6 @@ def test_parse_record_reads_each_nameres_versions_format(parser, line, exact):
     assert entry.error_type == ""
 
 
-def test_parse_record_detects_slow_query_warning_in_current_format(parser):
-    line = _V171_LINE.replace("INFO:api.server:", "WARNING:api.server:SLOW QUERY: ")
-    entry = parser["parse_record"](_record(line))
-    assert entry.slow_query is True
-    assert entry.outcome == "ok"
-
-
 @pytest.mark.parametrize(
     "outcome, error_type",
     # "cancelled" is from after v1.7.1 (NameResolution#231).
@@ -197,7 +303,7 @@ def test_parse_record_keeps_failed_lookups(parser, outcome, error_type):
     assert entry.error_type == error_type
     assert entry.took_ms == pytest.approx(30001.23)
     assert entry.solr_wait_ms != entry.solr_wait_ms  # NaN, so pandas skips it
-    assert entry.slow_query is False
+    assert entry.slow_query is True  # 30 s: the slowest lookups of all are the timeouts
 
 
 def test_parse_record_keeps_only_taxa_apart_from_exact(parser):
@@ -235,8 +341,6 @@ def test_parse_record_rejects_a_half_failed_line(parser, line):
 def test_benchmark_export_handles_failed_and_exact_lookups(notebook, parser):
     """A case whose every observation failed must still serialize as valid JSON, and
     NameRes's exact flag must reach the case so a replay reissues it."""
-    import json
-
     parse = parser["parse_record"]
     entries = [
         parse(_record(FAILED_TIMEOUT_LINE)),

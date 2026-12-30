@@ -146,7 +146,7 @@ def load_section(mo):
 
 
 @app.cell
-def parser(ast, dataclass, datetime, re):
+def parser(ast, dataclass, datetime, json, re):
     @dataclass
     class QueryLogEntry:
         """A single NameRes Solr lookup, parsed from one log line."""
@@ -164,7 +164,7 @@ def parser(ast, dataclass, datetime, re):
         only_taxa: list[str]
         took_ms: float  # total request time (for a failed lookup: time until it failed)
         solr_wait_ms: float  # time spent waiting for Solr; NaN for a failed lookup
-        slow_query: bool  # emitted as a WARNING "SLOW QUERY" line
+        slow_query: bool  # took longer than SLOW_QUERY_MS
         # NameRes's `exact` parameter (exact-match mode, from v1.7.1), not the
         # autocomplete=False lookups this notebook calls "exact": "label", "synonyms"
         # or "any". None is the default tokenized search, which is what a line logging
@@ -176,32 +176,44 @@ def parser(ast, dataclass, datetime, re):
         image_tag: str = ""
         source_file: str = ""  # export the line came from, for provenance
 
-    # Matches the INFO, WARNING ("SLOW QUERY:") and WARNING ("FAILED QUERY") variants,
-    # in each NameRes version's format: ") took" (release-v1.5.2-with-metrics),
-    # "): took" (v1.7.0), and "exact=...): took" (v1.7.1 on), with the Solr figure
-    # worded "waiting for Solr" (v1.7.1 and earlier) or "for the Solr round trip"
-    # (after). "cancelled" failures are also from after v1.7.1. A line NameRes changes
-    # again still raises in parse_record rather than being skipped.
+    # NameRes's own default threshold for a slow query. Worked out from the time rather than
+    # read from the "SLOW QUERY" marker, because v1.7.0 and v1.7.1 never write the marker, and
+    # failed lookups say "FAILED QUERY" instead.
+    SLOW_QUERY_MS = 500.0
+
+    # A lookup line, in every NameRes version so far, is:
     #
+    #   [FAILED QUERY (<outcome>: <exception>): ]Lookup query to Solr for <query as JSON>
+    #   (autocomplete=…, highlighting=…, offset=…, limit=…, biolink_types=<Python list>,
+    #   only_prefixes=…, exclude_prefixes=…, only_taxa=…[, exact=…])[:] <timing>
+    #
+    # The versions differ in the ending: ") took" (release-v1.5.2-with-metrics), "): took"
+    # (v1.7.0), "exact=...): took" (v1.7.1 on), and the Solr figure as "waiting for Solr"
+    # (v1.7.1 and earlier) or "for the Solr round trip" (after). "cancelled" failures are
+    # also from after v1.7.1.
+    #
+    # A caller chose the query, the types and the three filters, and NameRes escapes only the
+    # first two. So the line is read from both ends, with the filters as whatever is left in
+    # the middle. In each pattern, neighbouring quantifiers can't match the same characters,
+    # which keeps the time proportional to the line's length. One pattern with a `.*?` per
+    # field took hours on a crafted line.
+    LOOKUP_MARKER = "Lookup query to Solr for "
+    _FAILED_RE = re.compile(r"FAILED QUERY \((timeout|error|cancelled): (\w+)\): \Z")
+    _HEAD_RE = re.compile(
+        r'"(?P<query>(?:[^"\\]|\\.)*)" '
+        r"\(autocomplete=(?P<autocomplete>True|False|None), "
+        r"highlighting=(?P<highlighting>True|False|None), "
+        r"offset=(?P<offset>\d+|None), limit=(?P<limit>\d+|None), "
+        r"""biolink_types=(?P<biolink_types>None|\[(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|, )*\]), """
+        r"only_prefixes="
+    )
     # `exact` is logged as NameRes formats its ExactMatchMode enum: `None`, or
     # `ExactMatchMode.<mode>`. NameRes has never logged `exact=True` or `exact=False`.
-    # only_taxa is kept from matching across ", exact=" so that an `exact=` value this
-    # doesn't recognize fails the match (and so raises) instead of being read as part
-    # of only_taxa, which is what happened while this expected True or False.
-    LOOKUP_LINE_RE = re.compile(
-        r"(?:FAILED QUERY \((?P<outcome>timeout|error|cancelled): (?P<error_type>\w+)\): )?"
-        r'Lookup query to Solr for "(?P<query>.*)" '
-        r"\(autocomplete=(?P<autocomplete>True|False), "
-        r"highlighting=(?P<highlighting>True|False), "
-        r"offset=(?P<offset>\d+), limit=(?P<limit>\d+), "
-        r"biolink_types=(?P<biolink_types>\[.*?\]), "
-        r"only_prefixes=(?P<only_prefixes>.*?), "
-        r"exclude_prefixes=(?P<exclude_prefixes>.*?), "
-        r"only_taxa=(?P<only_taxa>(?:(?!, exact=).)*?)"
-        r"(?:, exact=(?:None|ExactMatchMode\.(?P<exact>label|synonyms|any)))?\):? "
-        r"(?:took (?P<took>[\d.]+)ms "
-        r"\(with (?P<solr>[\d.]+)ms (?:waiting for Solr|for the Solr round trip)\)"
-        r"|failed after (?P<failed_after>[\d.]+)ms)"
+    _TAIL_RE = re.compile(
+        r"(?P<exact_field>, exact=(?:None|ExactMatchMode\.(?P<exact>label|synonyms|any)))?\):? "
+        r"(?:took (?P<took>\d+(?:\.\d+)?)ms "
+        r"\(with (?P<solr>\d+(?:\.\d+)?)ms (?:waiting for Solr|for the Solr round trip)\)"
+        r"|failed after (?P<failed_after>\d+(?:\.\d+)?)ms)\s*\Z"
     )
 
     def _parse_filter_list(value: str) -> list[str]:
@@ -211,52 +223,86 @@ def parser(ast, dataclass, datetime, re):
             return []
         return [part for part in value.split("|") if part]
 
+    def _writable(text: str) -> str:
+        """`text` with any half of a surrogate pair replaced, so it can be written as UTF-8."""
+        return text.encode("utf-8", "replace").decode("utf-8")
+
+    def _unreadable(line: str) -> ValueError:
+        return ValueError(f"Unparseable NameRes lookup line ({len(line):,} characters): {line[:300]!r}")
+
     def parse_record(record: dict, source_file: str = "") -> QueryLogEntry | None:
         """Parse one CloudWatch record into a QueryLogEntry, or None if it is not a
-        NameRes lookup line we recognize."""
+        NameRes lookup line. Raises ValueError for a lookup line it cannot read."""
         message = record.get("@message")
-        line = message["log"] if isinstance(message, dict) else message
-        if not line or "Lookup query to Solr" not in line:
+        if isinstance(message, str) and message.startswith("{"):
+            try:
+                message = json.loads(message)
+            except (ValueError, RecursionError):
+                pass
+        line = message.get("log") if isinstance(message, dict) else message
+        if not isinstance(line, str):
             return None
 
-        m = LOOKUP_LINE_RE.search(line)
-        if not m:
-            raise ValueError(f"Unparseable NameRes lookup line: {line!r}")
-        g = m.groupdict()
-        # A FAILED QUERY prefix and a "failed after" ending come together or not at all.
-        if (g["outcome"] is None) != (g["failed_after"] is None):
-            raise ValueError(f"Unparseable NameRes lookup line: {line!r}")
-        failed = g["outcome"] is not None
+        before, marker, rest = line.partition(LOOKUP_MARKER)
+        # A quote before the marker means it is inside something a caller sent: NameRes also
+        # logs each bulk request with its strings.
+        if not marker or '"' in before or "'" in before:
+            return None
 
-        k8s = message.get("kubernetes", {}) if isinstance(message, dict) else {}
-        image = k8s.get("container_image", "") or ""
+        failed = _FAILED_RE.search(before)
+        head = _HEAD_RE.match(rest)
+        tail = _TAIL_RE.search(rest, head.end()) if head else None
+        # A FAILED QUERY prefix and a "failed after" ending come together or not at all.
+        if not tail or ("FAILED QUERY" in before) != bool(failed) or bool(failed) != bool(tail["failed_after"]):
+            raise _unreadable(line)
+
+        only_prefixes, found_exclude, others = rest[head.end() : tail.start()].partition(", exclude_prefixes=")
+        exclude_prefixes, found_taxa, only_taxa = others.partition(", only_taxa=")
+        # Without an `exact=` that _TAIL_RE knows, one in the filters is most likely a mode
+        # NameRes has added since, so don't read it as part of only_taxa.
+        if not found_exclude or not found_taxa or (tail["exact_field"] is None and ", exact=" in only_taxa):
+            raise _unreadable(line)
+
+        try:
+            query = _writable(json.loads(f'"{head["query"]}"'))
+            biolink_types = [_writable(t) for t in ast.literal_eval(head["biolink_types"]) or []]
+            # /bulk-lookup accepts null for these. Read it as the default for each.
+            offset = 0 if head["offset"] == "None" else int(head["offset"])
+            limit = 10 if head["limit"] == "None" else int(head["limit"])
+        except (ValueError, SyntaxError) as e:
+            raise _unreadable(line) from e
+
+        k8s = message.get("kubernetes") if isinstance(message, dict) else None
+        k8s = k8s if isinstance(k8s, dict) else {}
+        image = str(k8s.get("container_image") or "")
+        took_ms = float(tail["failed_after"] or tail["took"])
 
         return QueryLogEntry(
             time=datetime.fromisoformat(record["@timestamp"]),
-            query=g["query"],
-            query_length=len(g["query"]),
-            autocomplete=g["autocomplete"] == "True",
-            highlighting=g["highlighting"] == "True",
-            offset=int(g["offset"]),
-            limit=int(g["limit"]),
-            biolink_types=ast.literal_eval(g["biolink_types"]),
-            only_prefixes=_parse_filter_list(g["only_prefixes"]),
-            exclude_prefixes=_parse_filter_list(g["exclude_prefixes"]),
-            only_taxa=_parse_filter_list(g["only_taxa"]),
-            took_ms=float(g["failed_after"] if failed else g["took"]),
+            query=query,
+            query_length=len(query),
+            autocomplete=head["autocomplete"] == "True",
+            highlighting=head["highlighting"] == "True",
+            offset=offset,
+            limit=limit,
+            biolink_types=biolink_types,
+            only_prefixes=_parse_filter_list(only_prefixes),
+            exclude_prefixes=_parse_filter_list(exclude_prefixes),
+            only_taxa=_parse_filter_list(only_taxa),
+            took_ms=took_ms,
             # NaN rather than 0: pandas skips NaN, so Solr-wait statistics leave out
             # failed lookups while total-latency statistics still count them.
-            solr_wait_ms=float("nan") if failed else float(g["solr"]),
-            slow_query="SLOW QUERY" in line,
-            exact=g["exact"],
-            outcome=g["outcome"] or "ok",
-            error_type=g["error_type"] or "",
-            pod_name=k8s.get("pod_name", ""),
+            solr_wait_ms=float("nan") if failed else float(tail["solr"]),
+            slow_query=took_ms > SLOW_QUERY_MS,
+            exact=tail["exact"],
+            outcome=failed[1] if failed else "ok",
+            error_type=failed[2] if failed else "",
+            pod_name=str(k8s.get("pod_name") or ""),
             image_tag=image.split(":")[-1] if image else "",
             source_file=source_file,
         )
 
-    return QueryLogEntry, parse_record
+    return QueryLogEntry, SLOW_QUERY_MS, parse_record
 
 
 @app.cell
