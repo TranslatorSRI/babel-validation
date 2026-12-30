@@ -365,6 +365,30 @@ def test_a_google_link_in_the_authors_file_reaches_neither_the_model_nor_the_out
     assert "FAKE" not in printed
 
 
+@pytest.mark.parametrize("rescore", [False, True], ids=["new draft", "earlier draft"])
+@pytest.mark.parametrize("field", ["text", "error"])
+def test_a_google_link_in_a_draft_does_not_reach_the_output(monkeypatch, tmp_path, capsys, field, rescore):
+    link = "https://docs.google.com/spreadsheets/d/FAKE_ID"
+    text = f"{{{{BabelTest|HasLabel|CHEBI:1|{link}}}}} {{{{BabelTest|Resolves|{link}}}}}"
+    drafted = {"text": None, "error": None} | {field: text}
+    monkeypatch.setattr(draft_assertions, "draft", lambda *args: drafted)
+    authors, earlier, out = tmp_path / "authors.json", tmp_path / "earlier.json", tmp_path / "out.json"
+    authors.write_text(json.dumps({"items": [_item()]}))
+    run = {
+        "generated_at": "then",
+        "model": "m",
+        "instructions": "",
+        "items": [{"url": _item()["url"], "draft": drafted}],
+    }
+    earlier.write_text(json.dumps(run))
+    arguments = ["--authors", str(authors), "--out", str(out)]
+    draft_assertions.main([*arguments, "--rescore", str(earlier)] if rescore else arguments)
+    printed = capsys.readouterr()
+    assert "FAKE_ID" not in out.read_text() + printed.out + printed.err
+    assert "GOOGLE-LINK-REMOVED" in out.read_text()
+    assert "were replaced" in printed.err
+
+
 def test_rescore_compares_an_earlier_runs_drafts_without_asking_the_model(monkeypatch, tmp_path):
     def no_model(*args):
         raise AssertionError("the model was asked")

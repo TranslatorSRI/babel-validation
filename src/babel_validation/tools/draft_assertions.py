@@ -42,8 +42,9 @@
 #   - These issues are public, with their assertions, so the model may have seen the answer in
 #     training.
 #
-# Google links are replaced in the reports before the model sees them, and so in --out too, with one
-# warning for each other domain they link to: see links.py.
+# Google links are replaced in the reports before the model sees them, and again in everything written
+# to --out, because a draft can hold one of its own, with one warning for each other domain linked to:
+# see links.py.
 #
 # --rescore compares the drafts in an earlier output again, without asking the model, after a change
 # to the comparison or to the issues' assertions. It keeps that run's date, model and instructions.
@@ -375,11 +376,14 @@ def main(argv=None):
         "summary": summary,
         "items": records,
     }
+    # A draft, or the error in place of one, is a model's text and can hold a link too, and one from
+    # --rescore may be older than the rules in links.py. What is printed below comes from this copy.
+    output = without_google_links(output)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(output, indent=1, ensure_ascii=True))
-    for warning in spelling_warnings(records):
+    for warning in spelling_warnings(output["items"]):
         print(f"Warning: {warning}", file=sys.stderr)
-    for warning in link_warnings(records):
+    for warning in link_warnings(output):
         print(f"Warning, check before committing: {warning}", file=sys.stderr)
     print(json.dumps(summary, indent=1, ensure_ascii=True))
     print(f"Wrote {len(records)} items to {args.out}", file=sys.stderr)
