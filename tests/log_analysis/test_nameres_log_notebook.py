@@ -23,15 +23,11 @@ import pytest
 # file, and it looks like passing coverage while testing nothing.
 pytestmark = pytest.mark.unit
 
-NOTEBOOK = (
-    Path(__file__).parents[2] / "log-analysis" / "nameres" / "analyze_nameres_logs.py"
-)
+NOTEBOOK = Path(__file__).parents[2] / "log-analysis" / "nameres" / "analyze_nameres_logs.py"
 
 
 def _load_notebook():
-    spec = importlib.util.spec_from_file_location(
-        "analyze_nameres_logs_under_test", NOTEBOOK
-    )
+    spec = importlib.util.spec_from_file_location("analyze_nameres_logs_under_test", NOTEBOOK)
     module = importlib.util.module_from_spec(spec)
     # marimo's dataclass machinery resolves annotations against sys.modules.
     sys.modules[spec.name] = module
@@ -156,7 +152,9 @@ FAILED_TIMEOUT_LINE = _FAILED_PREFIX.replace("only_taxa=None)", "only_taxa=None,
         pytest.param(_V170_LINE, None, id="v1.7.0"),
         pytest.param(_V171_LINE, None, id="v1.7.1"),
         pytest.param(_V171_EXACT_LINE, "label", id="v1.7.1-exact-label"),
-        pytest.param(_V171_LINE.replace("exact=None", "exact=ExactMatchMode.synonyms"), "synonyms", id="v1.7.1-exact-synonyms"),
+        pytest.param(
+            _V171_LINE.replace("exact=None", "exact=ExactMatchMode.synonyms"), "synonyms", id="v1.7.1-exact-synonyms"
+        ),
         pytest.param(_V171_LINE.replace("exact=None", "exact=ExactMatchMode.any"), "any", id="v1.7.1-exact-any"),
         pytest.param(_ROUND_TRIP_LINE, None, id="after-v1.7.1-round-trip"),
     ],
@@ -333,9 +331,7 @@ def test_no_exports_is_not_an_error(spans):
 )
 def test_overlapping_spans_are_rejected(spans, case, b_span):
     with pytest.raises(ValueError) as excinfo:
-        spans["assert_no_overlapping_spans"](
-            {"a.json": _span("2026-08-03", "2026-08-25"), "b.json": _span(*b_span)}
-        )
+        spans["assert_no_overlapping_spans"]({"a.json": _span("2026-08-03", "2026-08-25"), "b.json": _span(*b_span)})
     message = str(excinfo.value)
     assert "double-count" in message
     # The error has to name both files, or the reader cannot act on it.
@@ -404,12 +400,8 @@ def test_unrelated_queries_start_new_chains(chain_helpers):
 
 def test_a_pause_longer_than_the_gap_splits_a_chain(chain_helpers):
     frame = _frame([("diab", 0), ("diabe", 120)])
-    assert (
-        chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=60)).nunique() == 2
-    )
-    assert (
-        chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=300)).nunique() == 1
-    )
+    assert chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=60)).nunique() == 2
+    assert chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=300)).nunique() == 1
 
 
 def test_a_different_request_shape_never_joins_a_chain(chain_helpers):

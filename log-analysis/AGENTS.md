@@ -77,9 +77,9 @@ its ancestors and hands back its definitions:
 ```python
 spec = importlib.util.spec_from_file_location("nb", NOTEBOOK)
 module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module          # marimo resolves annotations via sys.modules
+sys.modules[spec.name] = module  # marimo resolves annotations via sys.modules
 spec.loader.exec_module(module)
-_output, defs = module.parser.run()      # -> {"parse_record": ..., ...}
+_output, defs = module.parser.run()  # -> {"parse_record": ..., ...}
 ```
 
 This only works for cells that touch no data, since the log exports are not

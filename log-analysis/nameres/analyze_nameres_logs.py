@@ -61,18 +61,17 @@ def title(mo):
 
 @app.cell
 def imports():
+    import ast
     import json
     import re
-    import ast
-    from dataclasses import dataclass, field, asdict
+    from dataclasses import asdict, dataclass
     from datetime import datetime
     from itertools import combinations
-    from pathlib import Path
 
-    import marimo as mo
-    import pandas as pd
-    import numpy as np
     import altair as alt
+    import marimo as mo
+    import numpy as np
+    import pandas as pd
 
     return (
         alt,
@@ -163,20 +162,19 @@ def parser(ast, dataclass, datetime, re):
         only_prefixes: list[str]
         exclude_prefixes: list[str]
         only_taxa: list[str]
-        took_ms: float          # total request time (for a failed lookup: time until it failed)
-        solr_wait_ms: float     # time spent waiting for Solr; NaN for a failed lookup
-        slow_query: bool        # emitted as a WARNING "SLOW QUERY" line
+        took_ms: float  # total request time (for a failed lookup: time until it failed)
+        solr_wait_ms: float  # time spent waiting for Solr; NaN for a failed lookup
+        slow_query: bool  # emitted as a WARNING "SLOW QUERY" line
         # NameRes's `exact` parameter (exact-match mode, from v1.7.1), not the
         # autocomplete=False lookups this notebook calls "exact": "label", "synonyms"
         # or "any". None is the default tokenized search, which is what a line logging
         # `exact=None` and an older line with no `exact=` both were.
         exact: str | None = None
-        outcome: str = "ok"     # "ok", or a failed lookup's "timeout" / "error" / "cancelled"
-        error_type: str = ""    # exception class of a failed lookup, e.g. "ReadTimeout"
+        outcome: str = "ok"  # "ok", or a failed lookup's "timeout" / "error" / "cancelled"
+        error_type: str = ""  # exception class of a failed lookup, e.g. "ReadTimeout"
         pod_name: str = ""
         image_tag: str = ""
-        source_file: str = ""   # export the line came from, for provenance
-
+        source_file: str = ""  # export the line came from, for provenance
 
     # Matches the INFO, WARNING ("SLOW QUERY:") and WARNING ("FAILED QUERY") variants,
     # in each NameRes version's format: ") took" (release-v1.5.2-with-metrics),
@@ -206,14 +204,12 @@ def parser(ast, dataclass, datetime, re):
         r"|failed after (?P<failed_after>[\d.]+)ms)"
     )
 
-
     def _parse_filter_list(value: str) -> list[str]:
         """Normalize a '|'-delimited filter field; '' or 'None' -> []."""
         value = value.strip()
         if value in ("", "None"):
             return []
         return [part for part in value.split("|") if part]
-
 
     def parse_record(record: dict, source_file: str = "") -> QueryLogEntry | None:
         """Parse one CloudWatch record into a QueryLogEntry, or None if it is not a
@@ -233,7 +229,7 @@ def parser(ast, dataclass, datetime, re):
         failed = g["outcome"] is not None
 
         k8s = message.get("kubernetes", {}) if isinstance(message, dict) else {}
-        image = (k8s.get("container_image", "") or "")
+        image = k8s.get("container_image", "") or ""
 
         return QueryLogEntry(
             time=datetime.fromisoformat(record["@timestamp"]),
@@ -276,7 +272,6 @@ def span_helpers(combinations, datetime):
             raise ValueError("Log export contains no records")
         return min(times), max(times)
 
-
     def assert_no_overlapping_spans(spans: dict[str, tuple[datetime, datetime]]) -> None:
         """Raise if any two exports cover overlapping time ranges.
 
@@ -295,8 +290,7 @@ def span_helpers(combinations, datetime):
         ]
         if clashes:
             detail = "\n".join(
-                f"  - {a} ({a_span[0]} .. {a_span[1]})\n"
-                f"    overlaps {b} ({b_span[0]} .. {b_span[1]})"
+                f"  - {a} ({a_span[0]} .. {a_span[1]})\n    overlaps {b} ({b_span[0]} .. {b_span[1]})"
                 for a, a_span, b, b_span in clashes
             )
             raise ValueError(
@@ -311,7 +305,6 @@ def span_helpers(combinations, datetime):
 @app.cell
 def loader(
     LOG_PATHS,
-    QueryLogEntry,
     assert_no_overlapping_spans,
     json,
     log_file_span,
@@ -327,7 +320,9 @@ def loader(
 
     # Pass 2: parse the lookup lines, oldest export first.
     raw_records: list[dict] = []
-    entries: list[QueryLogEntry] = []
+    # Not annotated: marimo copies the annotation into the signature of every cell that uses
+    # `entries`, as a name those cells do not define, and ruff rejects it (F821).
+    entries = []
     skipped_records = 0
     _summary_rows = []
     for _name in sorted(records_by_file, key=lambda n: log_file_spans[n][0]):
@@ -370,7 +365,7 @@ def loader(
 
 
 @app.cell
-def dataframe(asdict, entries: "list[QueryLogEntry]", np, pd):
+def dataframe(asdict, entries, np, pd):
     # `pod_name` and `image_tag` are parsed onto every QueryLogEntry but deliberately
     # kept out of `df`. Nothing in this notebook analyses them, and `df` is the one
     # frame rendered in full — so it is the only place they reach the shared HTML
@@ -437,17 +432,17 @@ def overall_stats(df, mo):
     _reqs_per_day = _n / (_span.total_seconds() / 86400) if _span.total_seconds() else float("nan")
 
     mo.md(f"""
-    - **Time range:** {df['time'].min()} → {df['time'].max()} &nbsp; ({_span})
+    - **Time range:** {df["time"].min()} → {df["time"].max()} &nbsp; ({_span})
     - **Autocomplete lookups:** {_n:,} &nbsp; (~{_reqs_per_day:,.0f} / day)
-    - **Unique query strings:** {df['query'].nunique():,}
-    - **Slow queries (WARNING):** {int(df['slow_query'].sum()):,} ({df['slow_query'].mean() * 100:.2f}%)
-    - **Failed lookups:** {int((df['outcome'] != 'ok').sum()):,} ({(df['outcome'] != 'ok').mean() * 100:.2f}%), of which {int((df['outcome'] == 'timeout').sum()):,} timed out. Counted in total latency below, but not in Solr wait or app overhead.
-    - **Total latency:** median {df['took_ms'].median():.2f} ms, p95 {df['took_ms'].quantile(0.95):,.2f} ms, max {df['took_ms'].max():,.2f} ms
-    - **Solr wait:** median {df['solr_wait_ms'].median():.2f} ms, p95 {df['solr_wait_ms'].quantile(0.95):,.2f} ms, max {df['solr_wait_ms'].max():,.2f} ms
-    - **App overhead:** median {df['app_overhead_ms'].median():.2f} ms, p95 {df['app_overhead_ms'].quantile(0.95):.2f} ms &nbsp; ({df['app_overhead_ms'].sum() / df.loc[df['solr_wait_ms'].notna(), 'took_ms'].sum() * 100:.1f}% of total time)
-    - **Query length (chars):** median {int(df['query_length'].median())}, mean {df['query_length'].mean():.1f}, max {df['query_length'].max()}
-    - **Result limits requested:** {', '.join(f'{_k}×{_v:,}' for _k, _v in df['limit'].value_counts().items())}
-    - **Filters used:** biolink_types {df['has_biolink_filter'].mean() * 100:.0f}%, only_prefixes {df['has_only_prefixes'].mean() * 100:.0f}%, exclude_prefixes {df['has_exclude_prefixes'].mean() * 100:.0f}%, only_taxa {df['has_taxa_filter'].mean() * 100:.0f}%
+    - **Unique query strings:** {df["query"].nunique():,}
+    - **Slow queries (WARNING):** {int(df["slow_query"].sum()):,} ({df["slow_query"].mean() * 100:.2f}%)
+    - **Failed lookups:** {int((df["outcome"] != "ok").sum()):,} ({(df["outcome"] != "ok").mean() * 100:.2f}%), of which {int((df["outcome"] == "timeout").sum()):,} timed out. Counted in total latency below, but not in Solr wait or app overhead.
+    - **Total latency:** median {df["took_ms"].median():.2f} ms, p95 {df["took_ms"].quantile(0.95):,.2f} ms, max {df["took_ms"].max():,.2f} ms
+    - **Solr wait:** median {df["solr_wait_ms"].median():.2f} ms, p95 {df["solr_wait_ms"].quantile(0.95):,.2f} ms, max {df["solr_wait_ms"].max():,.2f} ms
+    - **App overhead:** median {df["app_overhead_ms"].median():.2f} ms, p95 {df["app_overhead_ms"].quantile(0.95):.2f} ms &nbsp; ({df["app_overhead_ms"].sum() / df.loc[df["solr_wait_ms"].notna(), "took_ms"].sum() * 100:.1f}% of total time)
+    - **Query length (chars):** median {int(df["query_length"].median())}, mean {df["query_length"].mean():.1f}, max {df["query_length"].max()}
+    - **Result limits requested:** {", ".join(f"{_k}×{_v:,}" for _k, _v in df["limit"].value_counts().items())}
+    - **Filters used:** biolink_types {df["has_biolink_filter"].mean() * 100:.0f}%, only_prefixes {df["has_only_prefixes"].mean() * 100:.0f}%, exclude_prefixes {df["has_exclude_prefixes"].mean() * 100:.0f}%, only_taxa {df["has_taxa_filter"].mean() * 100:.0f}%
     """)
     return
 
@@ -473,7 +468,6 @@ def latency_table(df, pd):
                 }
             )
         return rows
-
 
     # Everything here is autocomplete, so the interesting splits are the requested
     # result limit and how far into the word the user has typed.
@@ -524,8 +518,12 @@ def viz_controls(mo):
     )
     use_log = mo.ui.checkbox(value=True, label="Log scale")
     max_ms = mo.ui.slider(
-        start=50, stop=2000, step=50, value=500,
-        label="Max ms (linear scale only)", show_value=True,
+        start=50,
+        stop=2000,
+        step=50,
+        value=500,
+        label="Max ms (linear scale only)",
+        show_value=True,
     )
     mo.hstack([metric_choice, use_log, max_ms], justify="start", gap=2)
     return max_ms, metric_choice, use_log
@@ -715,13 +713,18 @@ def slow_rate(alt, df):
 @app.cell
 def slowest_queries(df):
     # The actual slowest autocomplete lookups in the export (by Solr wait time).
-    slowest_queries = (
-        df.nlargest(25, "solr_wait_ms")[
-            ["time", "query", "query_length", "limit", "num_biolink_types",
-             "has_exclude_prefixes", "solr_wait_ms", "took_ms"]
+    slowest_queries = df.nlargest(25, "solr_wait_ms")[
+        [
+            "time",
+            "query",
+            "query_length",
+            "limit",
+            "num_biolink_types",
+            "has_exclude_prefixes",
+            "solr_wait_ms",
+            "took_ms",
         ]
-        .reset_index(drop=True)
-    )
+    ].reset_index(drop=True)
     slowest_queries
     return
 
@@ -767,8 +770,12 @@ def chain_header(mo):
 @app.cell
 def chain_controls(mo):
     chain_gap = mo.ui.slider(
-        start=5, stop=300, step=5, value=60,
-        label="Max seconds between keystrokes in one chain", show_value=True,
+        start=5,
+        stop=300,
+        step=5,
+        value=60,
+        label="Max seconds between keystrokes in one chain",
+        show_value=True,
     )
     chain_gap
     return (chain_gap,)
@@ -789,7 +796,6 @@ def chain_helpers(pd):
             tuple(row["exclude_prefixes"]),
             tuple(row["only_taxa"]),
         )
-
 
     def assign_chains(frame: pd.DataFrame, gap: pd.Timedelta) -> pd.Series:
         """Group consecutive autocomplete lookups into inferred typing chains.
@@ -835,14 +841,14 @@ def chain_build(assign_chains, chain_gap, df, mo, pd):
 
     _multi = chains[chains["chain_length"] > 1]
     mo.md(f"""
-    - **Chains inferred:** {chains['chain_id'].nunique():,} from {len(chains):,} lookups
+    - **Chains inferred:** {chains["chain_id"].nunique():,} from {len(chains):,} lookups
       (gap = {chain_gap.value}s)
-    - **Multi-keystroke chains:** {_multi['chain_id'].nunique():,}
+    - **Multi-keystroke chains:** {_multi["chain_id"].nunique():,}
       ({len(_multi):,} lookups, {len(_multi) / len(chains) * 100:.0f}% of traffic)
-    - **Longest chain:** {int(chains['chain_length'].max())} lookups
+    - **Longest chain:** {int(chains["chain_length"].max())} lookups
     - **Solr wait per completed chain:** median
-      {_by_chain['solr_wait_ms'].sum().median():,.0f} ms, p95
-      {_by_chain['solr_wait_ms'].sum().quantile(0.95):,.0f} ms
+      {_by_chain["solr_wait_ms"].sum().median():,.0f} ms, p95
+      {_by_chain["solr_wait_ms"].sum().quantile(0.95):,.0f} ms
     """)
     return (chains,)
 
@@ -891,11 +897,11 @@ def chain_csv_export(NOTEBOOK_DIR, chains, df, mo):
 
     autocomplete_csv = chains[
         [
-            "query",              # the autocomplete term as typed
-            "time",               # when the lookup was issued
-            "solr_wait_ms",       # how long NameRes waited on Solr
-            "final_query",        # last query in the inferred typing chain
-            "longest_query",      # longest query in the chain (survives backspacing)
+            "query",  # the autocomplete term as typed
+            "time",  # when the lookup was issued
+            "solr_wait_ms",  # how long NameRes waited on Solr
+            "final_query",  # last query in the inferred typing chain
+            "longest_query",  # longest query in the chain (survives backspacing)
             "took_ms",
             "chain_id",
             "position_in_chain",
@@ -908,25 +914,26 @@ def chain_csv_export(NOTEBOOK_DIR, chains, df, mo):
     ].copy()
 
     autocomplete_csv_path = OUTPUT_DIR / (
-        f"nameres_autocomplete_terms_"
-        f"{df['time'].min():%Y-%m-%d}_to_{df['time'].max():%Y-%m-%d}.csv"
+        f"nameres_autocomplete_terms_{df['time'].min():%Y-%m-%d}_to_{df['time'].max():%Y-%m-%d}.csv"
     )
     _csv_text = autocomplete_csv.to_csv(index=False)
     autocomplete_csv_path.write_text(_csv_text)
 
-    mo.vstack([
-        mo.md(
-            f"Wrote **{len(autocomplete_csv):,}** rows to "
-            f"`{autocomplete_csv_path}` ({len(_csv_text) / 1e3:.0f} kB)."
-        ),
-        mo.download(
-            data=_csv_text.encode("utf-8"),
-            filename=autocomplete_csv_path.name,
-            mimetype="text/csv",
-            label="Download autocomplete terms CSV",
-        ),
-        autocomplete_csv.head(25),
-    ])
+    mo.vstack(
+        [
+            mo.md(
+                f"Wrote **{len(autocomplete_csv):,}** rows to "
+                f"`{autocomplete_csv_path}` ({len(_csv_text) / 1e3:.0f} kB)."
+            ),
+            mo.download(
+                data=_csv_text.encode("utf-8"),
+                filename=autocomplete_csv_path.name,
+                mimetype="text/csv",
+                label="Download autocomplete terms CSV",
+            ),
+            autocomplete_csv.head(25),
+        ]
+    )
     return
 
 
@@ -953,7 +960,7 @@ def bench_build(df, mo, pd):
     def build_benchmark_cases(frame: pd.DataFrame) -> list[dict]:
         """Deduplicate to one case per unique (query, params) and attach the observed
         Solr baseline latency for each case."""
-        _join = lambda xs: "|".join(xs)
+        _join = "|".join
         src = frame.assign(
             _bt=frame["biolink_types"].apply(_join),
             _op=frame["only_prefixes"].apply(_join),
@@ -962,8 +969,7 @@ def bench_build(df, mo, pd):
         )
         # `exact` is None for every default (non-exact) lookup; dropna=False keeps those
         # rows rather than silently dropping them from every group.
-        key = ["query", "autocomplete", "highlighting", "offset", "limit",
-               "_bt", "_op", "_ep", "_ot", "exact"]
+        key = ["query", "autocomplete", "highlighting", "offset", "limit", "_bt", "_op", "_ep", "_ot", "exact"]
 
         def _ms(value: float) -> float | None:
             # A case whose every observation failed has no Solr wait; NaN would be
@@ -1001,14 +1007,14 @@ def bench_build(df, mo, pd):
             )
         return cases
 
-
     benchmark_cases = build_benchmark_cases(df)
     benchmark_df = pd.json_normalize(benchmark_cases)
-    mo.vstack([
-        mo.md(f"**{len(benchmark_cases):,}** unique benchmark cases "
-              f"(from {len(df):,} log rows)."),
-        benchmark_df,
-    ])
+    mo.vstack(
+        [
+            mo.md(f"**{len(benchmark_cases):,}** unique benchmark cases (from {len(df):,} log rows)."),
+            benchmark_df,
+        ]
+    )
     return (benchmark_cases,)
 
 
@@ -1026,8 +1032,7 @@ def bench_export(
     # Name the export after the window the source logs actually cover, so two runs
     # over different log sets do not overwrite each other.
     benchmark_path = BENCHMARK_DIR / (
-        f"nameres_autocomplete_solr_benchmark_"
-        f"{df['time'].min():%Y-%m-%d}_to_{df['time'].max():%Y-%m-%d}.json"
+        f"nameres_autocomplete_solr_benchmark_{df['time'].min():%Y-%m-%d}_to_{df['time'].max():%Y-%m-%d}.json"
     )
 
     benchmark_payload = {
@@ -1041,18 +1046,20 @@ def bench_export(
     _benchmark_json = json.dumps(benchmark_payload, indent=2)
     benchmark_path.write_text(_benchmark_json)
 
-    mo.vstack([
-        mo.md(
-            f"Wrote **{len(benchmark_cases):,}** benchmark cases to "
-            f"`{benchmark_path}` ({len(_benchmark_json) / 1e6:.2f} MB)."
-        ),
-        mo.download(
-            data=_benchmark_json.encode("utf-8"),
-            filename=benchmark_path.name,
-            mimetype="application/json",
-            label="Download benchmark JSON",
-        ),
-    ])
+    mo.vstack(
+        [
+            mo.md(
+                f"Wrote **{len(benchmark_cases):,}** benchmark cases to "
+                f"`{benchmark_path}` ({len(_benchmark_json) / 1e6:.2f} MB)."
+            ),
+            mo.download(
+                data=_benchmark_json.encode("utf-8"),
+                filename=benchmark_path.name,
+                mimetype="application/json",
+                label="Download benchmark JSON",
+            ),
+        ]
+    )
     return
 
 
