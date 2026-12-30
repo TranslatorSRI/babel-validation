@@ -27,7 +27,12 @@ to hold in mind while doing so.
   ask again: their word covered only the comments they had seen.
 - **Never file or comment in another project's tracker** (the Biolink Model's or an
   ontology's, for example). Put the draft in the entry for the maintainer to send.
-- **Never close an issue anywhere**, and never edit an issue somebody else wrote.
+- **Never close an issue anywhere, and never edit one somebody else wrote**: not its text, labels,
+  milestone, assignee, parent or Project fields. If it lacks a BabelTest, run `check` on one and put
+  it in the entry for the maintainer to add (`docs/feedback-triage.md`, "Adding a BabelTest to an
+  existing issue"). Add it yourself only when the maintainer has read that block and said to, for
+  that issue, and only in a repository under `Repositories` in `tests/targets.ini`: never in the
+  report itself or in another group's tracker.
 - **Nothing from a report goes into a public repository** except a link to it and your own
   restatement of the problem from what the services return. No reporter's name, quotation,
   screenshot or UI link, in an issue, a commit, a pull request or a file in this repository.
