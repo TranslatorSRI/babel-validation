@@ -653,7 +653,8 @@ def pods(Patch, df, mo, np, pd, plt, safe_label):
     )
     pods_table = pods_table.sort_values("first_request")
     _nodes = sorted(pods_table["node"].unique())
-    _colours = dict(zip(_nodes, plt.get_cmap("tab20").colors))
+    _palette = plt.get_cmap("tab20").colors  # 20 colours, reused if there are more nodes than that
+    _colours = {_n: _palette[_i % len(_palette)] for _i, _n in enumerate(_nodes)}
 
     _fig, _ax = plt.subplots(figsize=(14, max(4, 0.045 * len(pods_table) + 1.5)))
     _ax.hlines(

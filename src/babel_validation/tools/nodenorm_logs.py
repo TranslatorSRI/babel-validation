@@ -44,7 +44,7 @@ _REQUEST_RE = re.compile(
 )
 _OPTIONS_RE = re.compile(r"(?:\w+=\w+, )*\w+=\w+\)")
 _FIRST_PREFIX_RE = re.compile(r"'([^':]{1,40}):")
-# ponytail: a CURIE containing an apostrophe is logged in double quotes and is missed
+# Known limit: a CURIE containing an apostrophe is logged in double quotes and is missed
 # here. Parse the list with ast.literal_eval if those ever matter; it is ~40x slower.
 _CURIE_RE = re.compile(r"'([^']*)'")
 
@@ -225,7 +225,7 @@ def iter_requests(log_dir, summaries: list | None = None) -> Iterator[tuple]:
     on, so one bad archive does not hide the rest. Check `FileSummary.status`.
     """
     log_dir = Path(log_dir)
-    # ponytail: one 64-bit hash per request (~300MB for 5M), so a collision is possible in
+    # Known limit: one 64-bit hash per request (~300MB for 5M), so a collision is possible in
     # principle. Keep the (pod, timestamp) pairs themselves if the logs outgrow this.
     seen = set()
     for path in sorted(p for p in log_dir.rglob("*") if p.is_file()):
@@ -257,9 +257,11 @@ def iter_requests(log_dir, summaries: list | None = None) -> Iterator[tuple]:
             OSError,
             EOFError,
             tarfile.TarError,
+            AttributeError,
             KeyError,
             TypeError,
             ValueError,
+            RecursionError,  # json.load on input nested thousands of levels deep
         ) as e:
             summary.error = f"{type(e).__name__}: {str(e)[:200]!r}"
 
@@ -305,7 +307,7 @@ def load_logs(log_dir) -> LoadedLogs:
 def count_curies(log_dir) -> Counter:
     """Count how often each CURIE was asked for, across every request under `log_dir`.
 
-    ponytail: holds every distinct CURIE as a string (16M in one month of dev logs, a few
+    Known limit: holds every distinct CURIE as a string (16M in one month of dev logs, a few
     GB). Count 64-bit hashes in a numpy array instead if this stops fitting in memory.
     """
     counts = Counter()

@@ -174,6 +174,24 @@ def test_a_broken_file_is_reported_and_the_rest_still_load(tmp_path):
     assert loaded.columns["curie_count"] == [1]
 
 
+@pytest.mark.parametrize(
+    "broken",
+    [
+        # Labels that are a list rather than a mapping.
+        json.dumps([[{"start": 0, "end": 1}, {"data": {"result": [{"stream": ["pod-a"], "values": [["0", "x"]]}]}}]]),
+        # Nested past what the JSON parser will follow.
+        "[" * 200_000 + "]" * 200_000,
+    ],
+    ids=["labels-not-a-mapping", "nested-too-deeply"],
+)
+def test_a_malformed_export_does_not_stop_the_rest_loading(tmp_path, broken):
+    (tmp_path / "a-broken.json").write_text(broken)
+    (tmp_path / "b.json").write_text(json.dumps(loki_export([log_line(["UMLS:C1"])])))
+    loaded = load_logs(tmp_path)
+    assert [f.status for f in loaded.files] == ["error", "loaded"]
+    assert loaded.columns["curie_count"] == [1]
+
+
 def test_counts_each_curie_once_per_distinct_request(tmp_path):
     lines = [log_line(["UMLS:C1", "GO:1"]), log_line(["UMLS:C1"], ms="3.0")]
     (tmp_path / "a.json").write_text(json.dumps(loki_export(lines)))
