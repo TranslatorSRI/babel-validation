@@ -179,15 +179,20 @@ def files_table(all_requests, loaded, mo, pd):
                 f"from {(files_table['status'] == 'loaded').sum()} of {len(files_table)} files, "
                 f"between {all_requests['time'].min():%Y-%m-%d %H:%M} and {all_requests['time'].max():%Y-%m-%d %H:%M} UTC."
             ),
-            mo.callout(
-                mo.md(
-                    f"**{len(_not_loaded)} file(s) were not loaded:** "
-                    + ", ".join(f"`{_p}`" for _p in _not_loaded["file"])
-                ),
-                kind="warn",
-            )
-            if len(_not_loaded)
-            else None,
+            # Spliced in, because marimo prints a bare None in a stack as the word "None".
+            *(
+                [
+                    mo.callout(
+                        mo.md(
+                            f"**{len(_not_loaded)} file(s) were not loaded:** "
+                            + ", ".join(f"`{_p}`" for _p in _not_loaded["file"])
+                        ),
+                        kind="warn",
+                    )
+                ]
+                if len(_not_loaded)
+                else []
+            ),
             mo.ui.table(files_table, selection=None, pagination=False),
             mo.md(
                 "*Hours queried* is the time the export's own queries say they cover, which is how "
