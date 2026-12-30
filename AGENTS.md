@@ -9,8 +9,9 @@ Babel Validation is a test suite and web tools for validating outputs from [Babe
 ## About these files
 
 Agent instructions live in `AGENTS.md` files: this one, `tests/AGENTS.md` (writing tests),
-`website/AGENTS.md` (the dashboard) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm
-ES investigations). **Before writing or changing anything under `tests/` or `website/`, read
+`website/AGENTS.md` (the dashboard), `log-analysis/AGENTS.md` (the marimo log-analysis
+notebooks) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm ES investigations).
+**Before writing or changing anything under `tests/`, `website/` or `log-analysis/`, read
 that directory's `AGENTS.md`**, because not every agent loads it for you. Claude Code loads a
 subdirectory's file only when it opens a file there with the Read tool, so writing a new file
 there does not load it; some other agents load only the files between the repository root and
@@ -138,6 +139,7 @@ it. To fix a branch cut before the rename, run
 - `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `offered_babel_releases()` and `babel_release_params()` for asking NodeNorm ES for a particular release it holds, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
+- `tools/nameres_logs.py` — reads NameRes lookup logs (CloudWatch Logs Insights JSON exports) from a directory: `parse_record()` reads one lookup line in any NameRes version's format, and `load_exports()` keeps each autocomplete lookup once, with a summary per file; standard library only, used by `log-analysis/nameres/analyze_nameres_logs.py`
 - `tools/nodenorm_logs.py` — reads NodeNorm request logs (Loki exports, loose or in tar archives) from a directory into per-request columns, de-duplicated, with a `FileSummary` per file saying what was read and skipped; standard library only, used by `log-analysis/nodenorm/analyze_nodenorm_logs.py`
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
