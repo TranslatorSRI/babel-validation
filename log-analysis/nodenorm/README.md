@@ -20,7 +20,7 @@ everything it finds there, subdirectories included, and its first table lists ev
 what was read from it, the period it covers and anything skipped. Nothing in the notebook
 names a file.
 
-What is there now is the Sterling web log archives, one `.tar.gz` per month:
+The Sterling web log archives, one `.tar.gz` per month, can go in like this:
 
 ```
 data/log-analysis/nodenorm/pjl-upload/
