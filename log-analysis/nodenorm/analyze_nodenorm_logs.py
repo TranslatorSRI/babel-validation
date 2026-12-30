@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App()
 
 
@@ -37,7 +37,6 @@ def intro(mo):
 
     All times are UTC.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -49,7 +48,6 @@ def files_header(mo):
 
     The reader understands Loki exports (`loki_query_results_*.json`), loose or inside a `.tar.gz`. Anything else is listed below as skipped, with the reason. Log entries that appear twice, in one file or across files, are counted once.
     """)
-    return
 
 
 @app.cell
@@ -201,7 +199,6 @@ def files_table(all_requests, loaded, mo, pd):
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -224,7 +221,6 @@ def export_header(mo):
 
     The CURIEs themselves are left out: there are tens of millions. The file goes in `exports/` beside this notebook, which is gitignored; it names pods and nodes, so share it the way you would share the logs.
     """)
-    return
 
 
 @app.cell
@@ -260,7 +256,6 @@ def export_csv(EXPORT_DIR, OPTION_FLAGS, all_requests, export_button, mo):
         ).to_csv(_path, index=False, date_format="%Y-%m-%dT%H:%M:%S.%fZ")
 
     mo.md(f"Wrote {len(all_requests):,} rows to `{_path}` ({_path.stat().st_size / 1e6:.0f} MB).")
-    return
 
 
 @app.cell(hide_code=True)
@@ -270,7 +265,6 @@ def filters_header(mo):
 
     Everything below is drawn from the requests that pass these filters.
     """)
-    return
 
 
 @app.cell
@@ -332,7 +326,6 @@ def coverage_header(mo):
 
     Which hours the logs cover, and how busy each was. Grey hours were not downloaded: no export queried them. White hours were queried and had no requests. Read every chart below with this in mind: a gap in a time series is usually a gap in the downloads.
     """)
-    return
 
 
 @app.cell
@@ -362,7 +355,6 @@ def coverage(LogNorm, Patch, covered_hours, hourly_requests, np, pd, plt):
     _fig.colorbar(_image, ax=_ax, label="Requests in the hour", pad=0.01)
     _fig.tight_layout()
     _fig
-    return
 
 
 @app.cell(hide_code=True)
@@ -370,7 +362,6 @@ def headline_header(mo):
     mo.md(r"""
     ## Headline numbers
     """)
-    return
 
 
 @app.cell
@@ -414,7 +405,6 @@ def headline(df, hourly_requests, mo, nodenorm_logs):
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -424,7 +414,6 @@ def over_time_header(mo):
 
     Daily percentiles of the time per request, and per CURIE. A step here that is not matched by a change in traffic is the thing to look for: it would point at a deployment, a data load, or the Redis backend. Per-CURIE time is the fairer comparison between days, because a day of large batches has slow requests without being a slow day.
     """)
-    return
 
 
 @app.cell
@@ -457,7 +446,6 @@ def over_time(QUANTILE_STYLES, df, pd, plt, quantile_table):
     _fig.autofmt_xdate()
     _fig.tight_layout()
     _fig
-    return
 
 
 @app.cell(hide_code=True)
@@ -469,7 +457,6 @@ def batch_header(mo):
 
     Requests whose first identifier has no prefix (bare numbers, gene symbols) are drawn separately in the second chart. NodeNorm answers those in about a millisecond whatever their size, presumably because there is nothing to look up, and mixed in with the rest they make batches look faster than they are.
     """)
-    return
 
 
 @app.cell
@@ -498,7 +485,6 @@ def batch_shares(QUANTILES, df, mo, np, pd, plt, quantile_table):
     _fig.tight_layout()
 
     mo.vstack([_fig, mo.ui.table(batch_table.round(2).reset_index(), selection=None, pagination=False)])
-    return
 
 
 @app.cell
@@ -556,7 +542,6 @@ def batch_latency(df, log_bins, mo, pd, plt):
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -568,7 +553,6 @@ def options_header(mo):
 
     The table compares single-CURIE requests only, so that the options are not confused with batch size.
     """)
-    return
 
 
 @app.cell
@@ -598,7 +582,6 @@ def options(QUANTILES, df, mo, np, plt, quantile_table, single):
     _fig.tight_layout()
 
     mo.vstack([mo.ui.table(options_table.round(2).reset_index(), selection=None, pagination=False), _fig])
-    return
 
 
 @app.cell(hide_code=True)
@@ -608,7 +591,6 @@ def infrastructure_header(mo):
 
     Loki records which pod served each request and which Kubernetes node that pod was on. A node that is slower than the rest on the same kind of request points at the hardware or at a noisy neighbour, not at NodeNorm. Single-CURIE requests only.
     """)
-    return
 
 
 @app.cell
@@ -645,7 +627,6 @@ def nodes(
     _fig.tight_layout()
 
     mo.vstack([_fig, mo.ui.table(nodes_table.round(2).reset_index(), selection=None, pagination=False)])
-    return
 
 
 @app.cell
@@ -689,7 +670,6 @@ def pods(Patch, df, mo, np, pd, plt, safe_label):
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -699,7 +679,6 @@ def load_header(mo):
 
     Each pod is one process, so what a request competes with is the other work its own pod is doing. Here every single-CURIE request is placed by how many CURIEs its pod handled in the same minute. A flat line means the pod had headroom; a line that climbs to the right shows where requests start waiting on each other.
     """)
-    return
 
 
 @app.cell
@@ -750,7 +729,6 @@ def load_vs_latency(
     _axes[1].grid(True, which="both", alpha=0.3)
     _fig.tight_layout()
     _fig
-    return
 
 
 @app.cell(hide_code=True)
@@ -760,7 +738,6 @@ def when_header(mo):
 
     Average requests per hour, by day of the week and hour of the day, counting only hours the logs cover. Regular blocks are scheduled jobs; a working-hours pattern is people.
     """)
-    return
 
 
 @app.cell
@@ -782,7 +759,6 @@ def when(LogNorm, hourly_requests, plt):
     _fig.colorbar(_image, ax=_ax, label="Requests per hour", pad=0.01)
     _fig.tight_layout()
     _fig
-    return
 
 
 @app.cell(hide_code=True)
@@ -794,7 +770,6 @@ def prefixes_header(mo):
 
     Identifiers with no prefix at all show up as `(no prefix)`, and malformed ones (a URL, a lower-case prefix) appear under whatever came before their first colon. NodeNorm cannot normalize those, so they are wasted calls that a client could avoid.
     """)
-    return
 
 
 @app.cell
@@ -841,7 +816,6 @@ def prefixes(
             mo.ui.table(prefix_table.round(2).reset_index(), selection=None, page_size=15),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -851,7 +825,6 @@ def slow_header(mo):
 
     Every request that spent a second or more in the normalizer. The chart shows whether they are spread out or arrive together: a cluster at one moment across several pods points at the backend, and a cluster on one pod points at that pod or at one client's large batches.
     """)
-    return
 
 
 @app.cell
@@ -885,7 +858,6 @@ def slow(LogNorm, df, mo, nodenorm_logs, plt):
             mo.ui.table(slow_table.round({"time_taken_ms": 0, "ms_per_curie": 2}), selection=None, page_size=15),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -897,7 +869,6 @@ def repeats_header(mo):
 
     Counting every distinct CURIE takes a second pass over the logs and a lot of memory (about a minute and 8 GB for three months of dev logs, which name 21 million distinct CURIEs), so it runs only when asked. It covers everything loaded; the filters above do not apply.
     """)
-    return
 
 
 @app.cell
@@ -975,7 +946,6 @@ def repeats(curie_counts, mo, np, pd, plt):
             mo.ui.table(repeats_by_prefix.round(2).reset_index(), selection=None, page_size=15),
         ]
     )
-    return
 
 
 if __name__ == "__main__":
