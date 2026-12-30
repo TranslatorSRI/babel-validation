@@ -97,14 +97,19 @@ The other columns are:
 
 | Column | Meaning |
 |---|---|
-| `labels` | What NodeNorm calls each CURIE |
+| `labels` | What the newest of these releases that has the CURIE calls it, so a CURIE with a name here may be gone today |
 | `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
-| `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can) or `n/a` (NameRes serves only one release) |
+| `result_2022dec2`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
 | `issue_state` | Whether the issue is open, and what closed it |
 | `fix_in_build` | The first of those releases that contains the pull request that closed it. `none yet` means that nothing has been built since, so neither result shows the fix |
 
 A `fail` does not count against an assertion: one that describes a problem nobody has fixed should fail. Babel is
 built for each release, not for each pull request, so there is no result from just before and just after a fix.
+
+Reading the results from left to right shows more than any one of them. `fail` then `pass` is an assertion that
+describes the problem, and a problem that has since been fixed. `pass` on every release, on a report that is older
+than the first, is one that never showed the problem: it may guard something that should stay true, or it may not
+be about the problem at all.
 
 To score another model on the same reports, run `draft_assertions` with it and then this, with one more `--draft`.
 Verdicts are kept, so only statements that nobody has judged are blank. Run it after a new Babel release too,
@@ -114,8 +119,36 @@ for a column of results on it.
 $ uv run python -m babel_validation.tools.review_drafts build \
     --draft opus=docs/draft-assertions/draft-assertions-opus.json \
     --draft sonnet=docs/draft-assertions/draft-assertions-sonnet.json \
+    --extract docs/draft-assertions/babel-2022dec2.json \
     --review docs/draft-assertions/review.csv --reports docs/draft-assertions/reports.md
 ```
+
+### Results on an older release
+
+NodeNorm ES holds only the last few Babel releases. Results on an older one come from the build's own files:
+[`babel-2022dec2.json`](./babel-2022dec2.json) has every clique from Babel 2022dec2 that holds a CURIE in `review.csv`,
+taken from a backup of that build's `compendia/` and `conflation/` directories (2022dec2-2, probably the final one) by this
+command, which reads all 11 GB in about two minutes:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts extract \
+    --build data/babel-outputs/2022dec2-2 --release 2022dec2 \
+    --review docs/draft-assertions/review.csv --out docs/draft-assertions/babel-2022dec2.json
+```
+
+Run it again if `review.csv` gains a CURIE. Until then that CURIE's result is `n/a` and `build` prints a warning,
+because a CURIE that nobody looked for is not one that Babel lacked.
+
+[`babel_build`](../../src/babel_validation/tools/babel_build.py) then answers as today's NodeNorm would with that
+build loaded: the data is the build's, and how a label is chosen and what a type's ancestors are is today's.
+
+Two things to know when reading the 2022dec2 results:
+
+- **`unclear`** means that the build put a CURIE in two cliques, and the result depends on which one NodeNorm
+  used. The files do not say. Nine of the CURIEs here are like that, most of them in `Protein` and in a chemical
+  compendium.
+- **It has no DrugChemical conflation,** which Babel first built in 2023. So an assertion that needs a drug and its
+  ingredient to be conflated fails there for that reason alone, as in Babel#553 and Babel#554.
 
 ## What it showed
 

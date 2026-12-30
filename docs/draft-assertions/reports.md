@@ -272,7 +272,7 @@ Statements to judge:
 
 ```text
 ResolvesWith|GO:0006879|GO:0055072|conflations=DrugChemical+GeneProtein
-    GO:0006879 = intracellular iron ion homeostasis; GO:0055072 = (not found)
+    GO:0006879 = intracellular iron ion homeostasis; GO:0055072 = iron ion homeostasis
 ```
 
 ## Babel#280
@@ -708,9 +708,9 @@ Statements to judge:
 
 ````text
 DoesNotResolveWith|DOID:14330|OMIM:PS168600|conflations=DrugChemical+GeneProtein
-    DOID:14330 = Parkinson's disease; OMIM:PS168600 = (not found)
+    DOID:14330 = Parkinson's disease; OMIM:PS168600 = (in a clique called Parkinson disease)
 DoesNotResolve|OMIM:PS168600|conflations=DrugChemical+GeneProtein
-    OMIM:PS168600 = (not found)
+    OMIM:PS168600 = (in a clique called Parkinson disease)
 ResolvesWith|DOID:14330|OMIM:168600|conflations=DrugChemical+GeneProtein
     DOID:14330 = Parkinson's disease; OMIM:168600 = (in a clique called late-onset Parkinson disease)
 ResolvesWith|DOID:14330|OMIM:168600|conflations=none
@@ -1407,13 +1407,13 @@ Statements to judge:
 
 ```text
 ResolvesWithType|biolink:ChemicalEntity|MESH:C000598555|conflations=DrugChemical+GeneProtein
-    MESH:C000598555 = (not found)
+    MESH:C000598555 = 2,5-dihexyl-N,N'-dicyano-p-quinonediimine
 ResolvesWithType|biolink:ChemicalEntity|MESH:C000598555|conflations=none
-    MESH:C000598555 = (not found)
+    MESH:C000598555 = 2,5-dihexyl-N,N'-dicyano-p-quinonediimine
 ResolvesWithType|biolink:ChemicalEntity|MESH:C100843|conflations=none
-    MESH:C100843 = (not found)
+    MESH:C100843 = Lacteol
 ResolvesWithType|biolink:Drug|MESH:C100843|conflations=DrugChemical+GeneProtein
-    MESH:C100843 = (not found)
+    MESH:C100843 = Lacteol
 ```
 
 ## Babel#1165

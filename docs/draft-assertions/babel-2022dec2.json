@@ -1,0 +1,3747 @@
+{
+ "release": "2022dec2",
+ "biolink_model": "v4.4.3",
+ "ancestors": {
+  "biolink:AnatomicalEntity": [
+   "biolink:AnatomicalEntity",
+   "biolink:OrganismalEntity",
+   "biolink:PhysicalEssence",
+   "biolink:OntologyClass",
+   "biolink:BiologicalEntity",
+   "biolink:SubjectOfInvestigation",
+   "biolink:PhysicalEssenceOrOccurrent",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:BiologicalProcess": [
+   "biolink:BiologicalProcess",
+   "biolink:BiologicalProcessOrActivity",
+   "biolink:Occurrent",
+   "biolink:OntologyClass",
+   "biolink:BiologicalEntity",
+   "biolink:PhysicalEssenceOrOccurrent",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:Cell": [
+   "biolink:Cell",
+   "biolink:AnatomicalEntity",
+   "biolink:OrganismalEntity",
+   "biolink:PhysicalEssence",
+   "biolink:OntologyClass",
+   "biolink:BiologicalEntity",
+   "biolink:SubjectOfInvestigation",
+   "biolink:PhysicalEssenceOrOccurrent",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:CellularComponent": [
+   "biolink:CellularComponent",
+   "biolink:AnatomicalEntity",
+   "biolink:OrganismalEntity",
+   "biolink:PhysicalEssence",
+   "biolink:OntologyClass",
+   "biolink:BiologicalEntity",
+   "biolink:SubjectOfInvestigation",
+   "biolink:PhysicalEssenceOrOccurrent",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:ChemicalEntity": [
+   "biolink:ChemicalEntity",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:ChemicalMixture": [
+   "biolink:ChemicalMixture",
+   "biolink:ChemicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:ClinicalAttribute": [
+   "biolink:ClinicalAttribute",
+   "biolink:Attribute",
+   "biolink:NamedThing",
+   "biolink:OntologyClass"
+  ],
+  "biolink:ComplexMolecularMixture": [
+   "biolink:ComplexMolecularMixture",
+   "biolink:ChemicalMixture",
+   "biolink:ChemicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:Disease": [
+   "biolink:Disease",
+   "biolink:DiseaseOrPhenotypicFeature",
+   "biolink:BiologicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:Drug": [
+   "biolink:Drug",
+   "biolink:MolecularMixture",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:OntologyClass",
+   "biolink:ChemicalMixture",
+   "biolink:ChemicalEntity",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:MolecularActivity": [
+   "biolink:MolecularActivity",
+   "biolink:BiologicalProcessOrActivity",
+   "biolink:Occurrent",
+   "biolink:OntologyClass",
+   "biolink:BiologicalEntity",
+   "biolink:PhysicalEssenceOrOccurrent",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:MolecularMixture": [
+   "biolink:MolecularMixture",
+   "biolink:ChemicalMixture",
+   "biolink:ChemicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:OrganismTaxon": [
+   "biolink:OrganismTaxon",
+   "biolink:NamedThing"
+  ],
+  "biolink:PhenotypicFeature": [
+   "biolink:PhenotypicFeature",
+   "biolink:DiseaseOrPhenotypicFeature",
+   "biolink:BiologicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:Polypeptide": [
+   "biolink:Polypeptide",
+   "biolink:BiologicalEntity",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon"
+  ],
+  "biolink:Procedure": [
+   "biolink:Procedure",
+   "biolink:NamedThing",
+   "biolink:ActivityAndBehavior",
+   "biolink:Occurrent",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ],
+  "biolink:Protein": [
+   "biolink:Protein",
+   "biolink:Polypeptide",
+   "biolink:GeneProductMixin",
+   "biolink:BiologicalEntity",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:GeneOrGeneProduct",
+   "biolink:NamedThing",
+   "biolink:ThingWithTaxon",
+   "biolink:MacromolecularMachineMixin"
+  ],
+  "biolink:SmallMolecule": [
+   "biolink:SmallMolecule",
+   "biolink:MolecularEntity",
+   "biolink:ChemicalEntity",
+   "biolink:OntologyClass",
+   "biolink:NamedThing",
+   "biolink:PhysicalEssence",
+   "biolink:ChemicalOrDrugOrTreatment",
+   "biolink:ChemicalEntityOrGeneOrGeneProduct",
+   "biolink:ChemicalEntityOrProteinOrPolypeptide",
+   "biolink:PhysicalEssenceOrOccurrent"
+  ]
+ },
+ "looked_for": [
+  "CHEBI:1037",
+  "CHEBI:10968",
+  "CHEBI:12146",
+  "CHEBI:1216",
+  "CHEBI:12457",
+  "CHEBI:12894",
+  "CHEBI:156577",
+  "CHEBI:1614",
+  "CHEBI:16467",
+  "CHEBI:17295",
+  "CHEBI:176889",
+  "CHEBI:17895",
+  "CHEBI:18145",
+  "CHEBI:192712",
+  "CHEBI:193608",
+  "CHEBI:19659",
+  "CHEBI:20232",
+  "CHEBI:22051",
+  "CHEBI:22315",
+  "CHEBI:22421",
+  "CHEBI:234517",
+  "CHEBI:2360",
+  "CHEBI:23649",
+  "CHEBI:2376",
+  "CHEBI:23770",
+  "CHEBI:2386",
+  "CHEBI:23888",
+  "CHEBI:24432",
+  "CHEBI:24774",
+  "CHEBI:26504",
+  "CHEBI:27172",
+  "CHEBI:27693",
+  "CHEBI:29016",
+  "CHEBI:2955",
+  "CHEBI:3298",
+  "CHEBI:33229",
+  "CHEBI:35469",
+  "CHEBI:35475",
+  "CHEBI:35482",
+  "CHEBI:40237",
+  "CHEBI:421707",
+  "CHEBI:42355",
+  "CHEBI:441792",
+  "CHEBI:46195",
+  "CHEBI:48923",
+  "CHEBI:50275",
+  "CHEBI:50906",
+  "CHEBI:51086",
+  "CHEBI:5147",
+  "CHEBI:5163",
+  "CHEBI:520984",
+  "CHEBI:525912",
+  "CHEBI:572",
+  "CHEBI:59163",
+  "CHEBI:59283",
+  "CHEBI:714",
+  "CHEBI:74908",
+  "CHEBI:76940",
+  "CHEBI:77260",
+  "CHEBI:7772",
+  "CHEBI:79699",
+  "CHEBI:85164",
+  "CHEBI:86461",
+  "CHEBI:91413",
+  "CHEBI:9168",
+  "CHEBI:91775",
+  "CHEBI:9253",
+  "CHEBI:94035",
+  "CHEBI:9927",
+  "CHEMBL.COMPOUND:CHEMBL1201522",
+  "CHEMBL.COMPOUND:CHEMBL221542",
+  "CHEMBL.COMPOUND:CHEMBL339829",
+  "CL:0000000",
+  "CL:0000775",
+  "CL:0002382",
+  "CL:0002383",
+  "DOID:0060320",
+  "DOID:0060321",
+  "DOID:0111946",
+  "DOID:11086",
+  "DOID:11282",
+  "DOID:11772",
+  "DOID:12143",
+  "DOID:1283",
+  "DOID:1392",
+  "DOID:14070",
+  "DOID:14330",
+  "DOID:1607",
+  "DOID:1920",
+  "DOID:2058",
+  "DOID:4377",
+  "DOID:4379",
+  "DOID:9341",
+  "DRUGBANK:DB00083",
+  "DRUGBANK:DB00135",
+  "DRUGBANK:DB00338",
+  "EC:3.1.1.7",
+  "GO:0003990",
+  "GO:0005840",
+  "GO:0006879",
+  "GO:0032259",
+  "GO:0055072",
+  "GTOPDB:5488",
+  "GTOPDB:5936",
+  "GTOPDB:836",
+  "HMDB:HMDB0255615",
+  "HP:0001250",
+  "HP:0001386",
+  "HP:0002527",
+  "HP:0012531",
+  "INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N",
+  "MEDDRA:10005750",
+  "MEDDRA:10011906",
+  "MEDDRA:10013709",
+  "MEDDRA:10016173",
+  "MEDDRA:10023232",
+  "MEDDRA:10033371",
+  "MEDDRA:10035528",
+  "MEDDRA:10042674",
+  "MEDDRA:10053762",
+  "MEDDRA:10066901",
+  "MESH:C000598555",
+  "MESH:C038967",
+  "MESH:C100843",
+  "MESH:C115990",
+  "MESH:C542869",
+  "MESH:D000375",
+  "MESH:D000701",
+  "MESH:D000894",
+  "MESH:D000928",
+  "MESH:D005938",
+  "MESH:D007980",
+  "MESH:D009504",
+  "MESH:D010649",
+  "MESH:D012254",
+  "MESH:D012270",
+  "MESH:D013629",
+  "MESH:D013668",
+  "MESH:D014443",
+  "MESH:D015415",
+  "MESH:D017328",
+  "MESH:D020909",
+  "MESH:D022242",
+  "MESH:D065095",
+  "MONDO:0002049",
+  "MONDO:0004955",
+  "MONDO:0005027",
+  "MONDO:0005044",
+  "MONDO:0005147",
+  "MONDO:0005148",
+  "MONDO:0005569",
+  "MONDO:0008345",
+  "MONDO:0021668",
+  "NCBIGene:110357",
+  "NCBITaxon:10114",
+  "NCBITaxon:10116",
+  "NCIT:C12533",
+  "NCIT:C13187",
+  "NCIT:C200647",
+  "NCIT:C3399",
+  "NCIT:C9661",
+  "OMIM:114580",
+  "OMIM:168600",
+  "OMIM:177800",
+  "OMIM:212050",
+  "OMIM:607644",
+  "OMIM:613108",
+  "OMIM:613956",
+  "OMIM:614162",
+  "OMIM:615527",
+  "OMIM:616445",
+  "OMIM:PS168600",
+  "PUBCHEM.COMPOUND:115237",
+  "PUBCHEM.COMPOUND:135423438",
+  "PUBCHEM.COMPOUND:135565903",
+  "PUBCHEM.COMPOUND:165363555",
+  "PUBCHEM.COMPOUND:1983",
+  "PUBCHEM.COMPOUND:21944094",
+  "PUBCHEM.COMPOUND:222284",
+  "PUBCHEM.COMPOUND:33572",
+  "PUBCHEM.COMPOUND:45357796",
+  "PUBCHEM.COMPOUND:4594",
+  "PUBCHEM.COMPOUND:5284616",
+  "PUBCHEM.COMPOUND:6816",
+  "PUBCHEM.COMPOUND:68617",
+  "PUBCHEM.COMPOUND:6918289",
+  "PUBCHEM.COMPOUND:87642",
+  "RHEA:17561",
+  "RXCUI:1656336",
+  "RXCUI:16681",
+  "RXCUI:1999667",
+  "RXCUI:202433",
+  "RXCUI:2601552",
+  "RXCUI:308962",
+  "RXCUI:50166",
+  "RXCUI:616538",
+  "RXCUI:659877",
+  "UMLS:C0000657",
+  "UMLS:C0002518",
+  "UMLS:C0002772",
+  "UMLS:C0005516",
+  "UMLS:C0006938",
+  "UMLS:C0007634",
+  "UMLS:C0021641",
+  "UMLS:C0023570",
+  "UMLS:C0025723",
+  "UMLS:C0027603",
+  "UMLS:C0027950",
+  "UMLS:C0031453",
+  "UMLS:C0035525",
+  "UMLS:C0038999",
+  "UMLS:C0039286",
+  "UMLS:C0041485",
+  "UMLS:C0050393",
+  "UMLS:C0078398",
+  "UMLS:C0085639",
+  "UMLS:C0106127",
+  "UMLS:C0118168",
+  "UMLS:C0152031",
+  "UMLS:C0162643",
+  "UMLS:C0392386",
+  "UMLS:C0497247",
+  "UMLS:C0650607",
+  "UMLS:C0699142",
+  "UMLS:C0812732",
+  "UMLS:C0852908",
+  "UMLS:C0876134",
+  "UMLS:C1096117",
+  "UMLS:C1149827",
+  "UMLS:C1268823",
+  "UMLS:C1277075",
+  "UMLS:C1306577",
+  "UMLS:C1562036",
+  "UMLS:C3536840",
+  "UNII:T58MSI464G",
+  "UNII:V69IJ95J08"
+ ],
+ "compendia": [
+  "AnatomicalEntity",
+  "BiologicalProcess",
+  "Cell",
+  "CellularComponent",
+  "ChemicalEntity",
+  "ChemicalMixture",
+  "ComplexMolecularMixture",
+  "Disease",
+  "Gene",
+  "GeneFamily",
+  "GrossAnatomicalStructure",
+  "MacromolecularComplex",
+  "MacromolecularComplexMixin",
+  "MolecularActivity",
+  "MolecularMixture",
+  "OrganismTaxon",
+  "Pathway",
+  "PhenotypicFeature",
+  "Polypeptide",
+  "Protein",
+  "SmallMolecule",
+  "umls"
+ ],
+ "conflations": {
+  "GeneProtein": []
+ },
+ "cliques": [
+  {
+   "compendium": "AnatomicalEntity",
+   "type": "biolink:AnatomicalEntity",
+   "identifiers": [
+    {
+     "i": "NCIT:C13187",
+     "l": "Amino Acid Sequence"
+    }
+   ]
+  },
+  {
+   "compendium": "BiologicalProcess",
+   "type": "biolink:BiologicalProcess",
+   "identifiers": [
+    {
+     "i": "GO:0006879",
+     "l": "cellular iron ion homeostasis"
+    }
+   ]
+  },
+  {
+   "compendium": "BiologicalProcess",
+   "type": "biolink:BiologicalProcess",
+   "identifiers": [
+    {
+     "i": "GO:0032259",
+     "l": "methylation"
+    }
+   ]
+  },
+  {
+   "compendium": "BiologicalProcess",
+   "type": "biolink:BiologicalProcess",
+   "identifiers": [
+    {
+     "i": "GO:0055072",
+     "l": "iron ion homeostasis"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "CL:0000000",
+     "l": "cell"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "CL:0000775",
+     "l": "neutrophil"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "CL:0002382",
+     "l": "multinucleate conidium"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "CL:0002383",
+     "l": "conidium of conidiophore head"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "MESH:D009504",
+     "l": "Neutrophils"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "NCIT:C12533",
+     "l": "Neutrophil"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "UMLS:C0007634",
+     "l": "Cells"
+    },
+    {
+     "i": "NCIT:C12508",
+     "l": "Cell"
+    },
+    {
+     "i": "MESH:D002477",
+     "l": "Cells"
+    },
+    {
+     "i": "SNOMEDCT:4421005"
+    }
+   ]
+  },
+  {
+   "compendium": "Cell",
+   "type": "biolink:Cell",
+   "identifiers": [
+    {
+     "i": "UMLS:C0027950",
+     "l": "neutrophil"
+    }
+   ]
+  },
+  {
+   "compendium": "CellularComponent",
+   "type": "biolink:CellularComponent",
+   "identifiers": [
+    {
+     "i": "GO:0005840",
+     "l": "ribosome"
+    }
+   ]
+  },
+  {
+   "compendium": "CellularComponent",
+   "type": "biolink:CellularComponent",
+   "identifiers": [
+    {
+     "i": "MESH:D012270",
+     "l": "Ribosomes"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "CHEBI:48923",
+     "l": "erythromycin"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1201522",
+     "l": "TECHNETIUM TC 99M ALBUMIN AGGREGATED"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:C000598555",
+     "l": "2,5-dihexyl-N,N'-dicyano-p-quinonediimine"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:C100843",
+     "l": "Lacteol"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:C115990",
+     "l": "7SL RNA"
+    },
+    {
+     "i": "UMLS:C0000657",
+     "l": "7SL RNA"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:C542869",
+     "l": "abobotulinumtoxinA"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D000470",
+     "l": "Alkaloids"
+    },
+    {
+     "i": "UMLS:C0002062",
+     "l": "Alkaloids"
+    },
+    {
+     "i": "CHEBI:22315",
+     "l": "alkaloid"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D000701",
+     "l": "Analgesics, Opioid"
+    },
+    {
+     "i": "UMLS:C0002772",
+     "l": "Analgesics, Opioid"
+    },
+    {
+     "i": "CHEBI:35482",
+     "l": "opioid analgesic"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D000894",
+     "l": "Anti-Inflammatory Agents, Non-Steroidal"
+    },
+    {
+     "i": "CHEBI:35475",
+     "l": "non-steroidal anti-inflammatory drug"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D000928",
+     "l": "Antidepressive Agents"
+    },
+    {
+     "i": "CHEBI:35469",
+     "l": "antidepressant"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D005938",
+     "l": "Glucocorticoids"
+    },
+    {
+     "i": "UMLS:C0017710",
+     "l": "Glucocorticoids"
+    },
+    {
+     "i": "CHEBI:24261",
+     "l": "glucocorticoid"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D013668",
+     "l": "Technetium Tc 99m Aggregated Albumin"
+    },
+    {
+     "i": "UMLS:C0039415",
+     "l": "Technetium Tc 99m Aggregated Albumin"
+    },
+    {
+     "i": "DRUGBANK:DB09447"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D014815",
+     "l": "Vitamins"
+    },
+    {
+     "i": "UMLS:C0042890",
+     "l": "Vitamins"
+    },
+    {
+     "i": "CHEBI:33229",
+     "l": "vitamin (role)"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "MESH:D015415",
+     "l": "Biomarkers"
+    },
+    {
+     "i": "CHEBI:59163",
+     "l": "biomarker"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UMLS:C0021641",
+     "l": "Insulin"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UMLS:C0106127",
+     "l": "beta sitosterol"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UMLS:C0699142",
+     "l": "Tylenol"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UMLS:C0876134",
+     "l": "Prevnar"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UMLS:C1277075"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalEntity",
+   "type": "biolink:ChemicalEntity",
+   "identifiers": [
+    {
+     "i": "UNII:0A6JH35GMQ",
+     "l": "PRABOTULINUMTOXIN A"
+    },
+    {
+     "i": "UMLS:C2719767",
+     "l": "onabotulinumtoxinA"
+    },
+    {
+     "i": "UMLS:C4762545",
+     "l": "PRABOTULINUMTOXINA"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL4297229",
+     "l": "PRABOTULINUMTOXIN A"
+    },
+    {
+     "i": "DRUGBANK:DB00083"
+    },
+    {
+     "i": "DrugCentral:5331",
+     "l": "prabotulinumtoxinA"
+    }
+   ]
+  },
+  {
+   "compendium": "ChemicalMixture",
+   "type": "biolink:ChemicalMixture",
+   "identifiers": [
+    {
+     "i": "CHEBI:192712",
+     "l": "Paxlovid"
+    }
+   ]
+  },
+  {
+   "compendium": "ComplexMolecularMixture",
+   "type": "biolink:ComplexMolecularMixture",
+   "identifiers": [
+    {
+     "i": "MESH:D022242",
+     "l": "Pneumococcal Vaccines"
+    },
+    {
+     "i": "UMLS:C0358314",
+     "l": "Pneumococcal vaccine"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0002049",
+     "l": "thrombocytopenia"
+    },
+    {
+     "i": "DOID:1588",
+     "l": "thrombocytopenia"
+    },
+    {
+     "i": "UMLS:C0040034",
+     "l": "Thrombocytopenia"
+    },
+    {
+     "i": "UMLS:C0392386",
+     "l": "Decreased platelet count"
+    },
+    {
+     "i": "UMLS:C5201036",
+     "l": "Low Platelet Count"
+    },
+    {
+     "i": "UMLS:CN130080"
+    },
+    {
+     "i": "MESH:D013921",
+     "l": "Thrombocytopenia"
+    },
+    {
+     "i": "MEDDRA:10024922"
+    },
+    {
+     "i": "MEDDRA:10035528"
+    },
+    {
+     "i": "MEDDRA:10035529"
+    },
+    {
+     "i": "MEDDRA:10035545"
+    },
+    {
+     "i": "MEDDRA:10038213"
+    },
+    {
+     "i": "MEDDRA:10043546"
+    },
+    {
+     "i": "MEDDRA:10043554"
+    },
+    {
+     "i": "MEDDRA:10043555"
+    },
+    {
+     "i": "MEDDRA:10043560"
+    },
+    {
+     "i": "MEDDRA:10043569"
+    },
+    {
+     "i": "NCIT:C162108",
+     "l": "Low Platelet Count"
+    },
+    {
+     "i": "NCIT:C3408",
+     "l": "Thrombocytopenia"
+    },
+    {
+     "i": "SNOMEDCT:302215000"
+    },
+    {
+     "i": "SNOMEDCT:415116008"
+    },
+    {
+     "i": "ICD10:D69.6"
+    },
+    {
+     "i": "ICD9:287.5"
+    },
+    {
+     "i": "HP:0001873",
+     "l": "Thrombocytopenia"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0005027",
+     "l": "epilepsy"
+    },
+    {
+     "i": "DOID:1826",
+     "l": "epilepsy"
+    },
+    {
+     "i": "EFO:0000474"
+    },
+    {
+     "i": "UMLS:C0014544",
+     "l": "Epilepsy"
+    },
+    {
+     "i": "UMLS:C0036572",
+     "l": "Seizures"
+    },
+    {
+     "i": "UMLS:C4317109",
+     "l": "Epileptic Seizures"
+    },
+    {
+     "i": "MESH:D004827",
+     "l": "Epilepsy"
+    },
+    {
+     "i": "MEDDRA:10010904"
+    },
+    {
+     "i": "MEDDRA:10010914"
+    },
+    {
+     "i": "MEDDRA:10010922"
+    },
+    {
+     "i": "MEDDRA:10015037"
+    },
+    {
+     "i": "MEDDRA:10015042"
+    },
+    {
+     "i": "MEDDRA:10015046"
+    },
+    {
+     "i": "MEDDRA:10015051"
+    },
+    {
+     "i": "MEDDRA:10015052"
+    },
+    {
+     "i": "MEDDRA:10039906"
+    },
+    {
+     "i": "MEDDRA:10039910"
+    },
+    {
+     "i": "NCIT:C2962",
+     "l": "Seizure"
+    },
+    {
+     "i": "NCIT:C3020",
+     "l": "Seizure Disorder"
+    },
+    {
+     "i": "SNOMEDCT:128613002"
+    },
+    {
+     "i": "SNOMEDCT:313307000"
+    },
+    {
+     "i": "SNOMEDCT:84757009"
+    },
+    {
+     "i": "SNOMEDCT:91175000"
+    },
+    {
+     "i": "ICD10:G40.909"
+    },
+    {
+     "i": "ICD9:345.9"
+    },
+    {
+     "i": "HP:0001250",
+     "l": "Seizure"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0005044",
+     "l": "hypertensive disorder"
+    },
+    {
+     "i": "DOID:10763",
+     "l": "hypertension"
+    },
+    {
+     "i": "EFO:0000537"
+    },
+    {
+     "i": "UMLS:C0020538",
+     "l": "Hypertensive disease"
+    },
+    {
+     "i": "UMLS:C0497247",
+     "l": "Increase in blood pressure"
+    },
+    {
+     "i": "MESH:D006973",
+     "l": "Hypertension"
+    },
+    {
+     "i": "MEDDRA:10003168"
+    },
+    {
+     "i": "MEDDRA:10003170"
+    },
+    {
+     "i": "MEDDRA:10005747"
+    },
+    {
+     "i": "MEDDRA:10005750"
+    },
+    {
+     "i": "MEDDRA:10005755"
+    },
+    {
+     "i": "MEDDRA:10006067"
+    },
+    {
+     "i": "MEDDRA:10014475"
+    },
+    {
+     "i": "MEDDRA:10020772"
+    },
+    {
+     "i": "MEDDRA:10020775"
+    },
+    {
+     "i": "MEDDRA:10020782"
+    },
+    {
+     "i": "MEDDRA:10021655"
+    },
+    {
+     "i": "MEDDRA:10036639"
+    },
+    {
+     "i": "MEDDRA:10036640"
+    },
+    {
+     "i": "MEDDRA:10037806"
+    },
+    {
+     "i": "MEDDRA:10037808"
+    },
+    {
+     "i": "MEDDRA:10039196"
+    },
+    {
+     "i": "MEDDRA:10039197"
+    },
+    {
+     "i": "MEDDRA:10057166"
+    },
+    {
+     "i": "MEDDRA:10081425"
+    },
+    {
+     "i": "NCIT:C3117",
+     "l": "Hypertension"
+    },
+    {
+     "i": "SNOMEDCT:24184005"
+    },
+    {
+     "i": "SNOMEDCT:38341003"
+    },
+    {
+     "i": "ICD10:I10"
+    },
+    {
+     "i": "ICD9:401-405.99"
+    },
+    {
+     "i": "HP:0000822",
+     "l": "Hypertension"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0005147",
+     "l": "type 1 diabetes mellitus"
+    },
+    {
+     "i": "DOID:9744",
+     "l": "type 1 diabetes mellitus"
+    },
+    {
+     "i": "OMIM:222100"
+    },
+    {
+     "i": "ORPHANET:243377"
+    },
+    {
+     "i": "EFO:0001359"
+    },
+    {
+     "i": "UMLS:C0011854",
+     "l": "Diabetes Mellitus, Insulin-Dependent"
+    },
+    {
+     "i": "UMLS:C5435660",
+     "l": "TYPE 1 DIABETES MELLITUS 1"
+    },
+    {
+     "i": "MESH:D003922",
+     "l": "Diabetes Mellitus, Type 1"
+    },
+    {
+     "i": "MEDDRA:10012608"
+    },
+    {
+     "i": "MEDDRA:10012609"
+    },
+    {
+     "i": "MEDDRA:10021211"
+    },
+    {
+     "i": "MEDDRA:10022482"
+    },
+    {
+     "i": "MEDDRA:10022497"
+    },
+    {
+     "i": "MEDDRA:10023253"
+    },
+    {
+     "i": "MEDDRA:10045228"
+    },
+    {
+     "i": "MEDDRA:10067584"
+    },
+    {
+     "i": "MEDDRA:10085412"
+    },
+    {
+     "i": "NCIT:C2986",
+     "l": "Type 1 Diabetes Mellitus"
+    },
+    {
+     "i": "SNOMEDCT:46635009"
+    },
+    {
+     "i": "KEGG.DISEASE:04940"
+    },
+    {
+     "i": "HP:0100651",
+     "l": "Type I diabetes mellitus"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0005148",
+     "l": "type 2 diabetes mellitus"
+    },
+    {
+     "i": "DOID:9352",
+     "l": "type 2 diabetes mellitus"
+    },
+    {
+     "i": "OMIM:125853"
+    },
+    {
+     "i": "OMIM:147545"
+    },
+    {
+     "i": "OMIM:168820"
+    },
+    {
+     "i": "EFO:0001360"
+    },
+    {
+     "i": "UMLS:C0011860",
+     "l": "Diabetes Mellitus, Non-Insulin-Dependent"
+    },
+    {
+     "i": "UMLS:C1840169",
+     "l": "CORONARY ARTERY DISEASE, SUSCEPTIBILITY TO"
+    },
+    {
+     "i": "UMLS:C1852091",
+     "l": "INSULIN RESISTANCE, SUSCEPTIBILITY TO"
+    },
+    {
+     "i": "UMLS:C2674662",
+     "l": "PON1 ENZYME ACTIVITY, VARIATION IN"
+    },
+    {
+     "i": "UMLS:C2674663",
+     "l": "ORGANOPHOSPHATE POISONING, SUSCEPTIBILITY TO"
+    },
+    {
+     "i": "UMLS:C2674665",
+     "l": "MICROVASCULAR COMPLICATIONS OF DIABETES, SUSCEPTIBILITY TO, 5 (finding)"
+    },
+    {
+     "i": "UMLS:C3149706",
+     "l": "CORONARY ARTERY SPASM 2, SUSCEPTIBILITY TO"
+    },
+    {
+     "i": "UMLS:C4017238",
+     "l": "TYPE 2 DIABETES MELLITUS, PROTECTION AGAINST"
+    },
+    {
+     "i": "UMLS:CN244395"
+    },
+    {
+     "i": "MESH:D003924",
+     "l": "Diabetes Mellitus, Type 2"
+    },
+    {
+     "i": "MEDDRA:10012611"
+    },
+    {
+     "i": "MEDDRA:10012613"
+    },
+    {
+     "i": "MEDDRA:10026947"
+    },
+    {
+     "i": "MEDDRA:10029402"
+    },
+    {
+     "i": "MEDDRA:10029505"
+    },
+    {
+     "i": "MEDDRA:10045242"
+    },
+    {
+     "i": "MEDDRA:10067585"
+    },
+    {
+     "i": "NCIT:C26747",
+     "l": "Type 2 Diabetes Mellitus"
+    },
+    {
+     "i": "SNOMEDCT:44054006"
+    },
+    {
+     "i": "ICD10:E11"
+    },
+    {
+     "i": "KEGG.DISEASE:04930"
+    },
+    {
+     "i": "HP:0005978",
+     "l": "Type II diabetes mellitus"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0005180",
+     "l": "Parkinson disease"
+    },
+    {
+     "i": "DOID:14330",
+     "l": "Parkinson's disease"
+    },
+    {
+     "i": "OMIM:PS168600"
+    },
+    {
+     "i": "OMIM.PS:168600"
+    },
+    {
+     "i": "ORPHANET:319705"
+    },
+    {
+     "i": "EFO:0002508"
+    },
+    {
+     "i": "UMLS:C0030567",
+     "l": "Parkinson Disease"
+    },
+    {
+     "i": "MESH:D010300",
+     "l": "Parkinson Disease"
+    },
+    {
+     "i": "MEDDRA:10013113"
+    },
+    {
+     "i": "MEDDRA:10033801"
+    },
+    {
+     "i": "MEDDRA:10034007"
+    },
+    {
+     "i": "MEDDRA:10034008"
+    },
+    {
+     "i": "MEDDRA:10061536"
+    },
+    {
+     "i": "NCIT:C26845",
+     "l": "Parkinson's Disease"
+    },
+    {
+     "i": "SNOMEDCT:49049000"
+    },
+    {
+     "i": "ICD9:332"
+    },
+    {
+     "i": "KEGG.DISEASE:05012"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "MONDO:0008199",
+     "l": "late-onset Parkinson disease"
+    },
+    {
+     "i": "DOID:0060892",
+     "l": "late onset Parkinson's disease"
+    },
+    {
+     "i": "OMIM:168600"
+    },
+    {
+     "i": "ORPHANET:411602"
+    },
+    {
+     "i": "UMLS:C3160718",
+     "l": "PARKINSON DISEASE, LATE-ONSET"
+    },
+    {
+     "i": "UMLS:C4274355",
+     "l": "Autosomal dominant late onset Parkinson disease"
+    },
+    {
+     "i": "SNOMEDCT:716662004"
+    }
+   ]
+  },
+  {
+   "compendium": "Disease",
+   "type": "biolink:Disease",
+   "identifiers": [
+    {
+     "i": "UMLS:C1096117",
+     "l": "Off-Label Treatment"
+    },
+    {
+     "i": "MESH:D056687",
+     "l": "Off-Label Use"
+    },
+    {
+     "i": "MEDDRA:10053746"
+    },
+    {
+     "i": "MEDDRA:10053762"
+    },
+    {
+     "i": "MEDDRA:10076291"
+    }
+   ]
+  },
+  {
+   "compendium": "MolecularActivity",
+   "type": "biolink:MolecularActivity",
+   "identifiers": [
+    {
+     "i": "GO:0003990",
+     "l": "acetylcholinesterase activity"
+    }
+   ]
+  },
+  {
+   "compendium": "MolecularActivity",
+   "type": "biolink:MolecularActivity",
+   "identifiers": [
+    {
+     "i": "RHEA:17561",
+     "l": "acetylcholine + H2O = acetate + choline + H(+)"
+    },
+    {
+     "i": "EC:3.1.1.7",
+     "l": "\"acetylcholinesterase\""
+    }
+   ]
+  },
+  {
+   "compendium": "MolecularMixture",
+   "type": "biolink:MolecularMixture",
+   "identifiers": [
+    {
+     "i": "CHEBI:5147",
+     "l": "formoterol"
+    }
+   ]
+  },
+  {
+   "compendium": "MolecularMixture",
+   "type": "biolink:MolecularMixture",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:165363555",
+     "l": "Trikafta"
+    },
+    {
+     "i": "MESH:C000706587",
+     "l": "elexacaftor, ivacaftor, tezacaftor drug combination"
+    },
+    {
+     "i": "CAS:2398469-65-1"
+    }
+   ]
+  },
+  {
+   "compendium": "OrganismTaxon",
+   "type": "biolink:OrganismTaxon",
+   "identifiers": [
+    {
+     "i": "MESH:C000598555",
+     "l": "2,5-dihexyl-N,N'-dicyano-p-quinonediimine"
+    },
+    {
+     "i": "UMLS:C4042005",
+     "l": "2,5-dihexyl-N,N'-dicyano-p-quinonediimine"
+    }
+   ]
+  },
+  {
+   "compendium": "OrganismTaxon",
+   "type": "biolink:OrganismTaxon",
+   "identifiers": [
+    {
+     "i": "NCBITaxon:10114",
+     "l": "Rattus"
+    },
+    {
+     "i": "MESH:D051381",
+     "l": "Rats"
+    },
+    {
+     "i": "UMLS:C0034721",
+     "l": "Rattus"
+    }
+   ]
+  },
+  {
+   "compendium": "OrganismTaxon",
+   "type": "biolink:OrganismTaxon",
+   "identifiers": [
+    {
+     "i": "NCBITaxon:10116",
+     "l": "Rattus norvegicus"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "HP:0001386",
+     "l": "Joint swelling"
+    },
+    {
+     "i": "NCIT:C50627",
+     "l": "Joint Swelling"
+    },
+    {
+     "i": "UMLS:C0152031",
+     "l": "Joint swelling"
+    },
+    {
+     "i": "MEDDRA:10023232"
+    },
+    {
+     "i": "MEDDRA:10042721"
+    },
+    {
+     "i": "MEDDRA:10042722"
+    },
+    {
+     "i": "SNOMEDCT:271771009"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "HP:0002527",
+     "l": "Falls"
+    },
+    {
+     "i": "UMLS:C0085639",
+     "l": "Falls"
+    },
+    {
+     "i": "MEDDRA:10016173"
+    },
+    {
+     "i": "MEDDRA:10016177"
+    },
+    {
+     "i": "MEDDRA:10016178"
+    },
+    {
+     "i": "SNOMEDCT:161898004"
+    },
+    {
+     "i": "SNOMEDCT:1912002"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "HP:0012531",
+     "l": "Pain"
+    },
+    {
+     "i": "NCIT:C3303",
+     "l": "Pain"
+    },
+    {
+     "i": "UMLS:C0030193",
+     "l": "Pain"
+    },
+    {
+     "i": "MEDDRA:10033371"
+    },
+    {
+     "i": "MEDDRA:10033470"
+    },
+    {
+     "i": "SNOMEDCT:22253000"
+    },
+    {
+     "i": "MESH:D010146",
+     "l": "Pain"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "NCIT:C3399",
+     "l": "Swelling"
+    },
+    {
+     "i": "UMLS:C0038999",
+     "l": "Swelling"
+    },
+    {
+     "i": "MEDDRA:10042674"
+    },
+    {
+     "i": "MEDDRA:10042687"
+    },
+    {
+     "i": "SNOMEDCT:413269001"
+    },
+    {
+     "i": "SNOMEDCT:442672001"
+    },
+    {
+     "i": "SNOMEDCT:65124004"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "UMLS:C0162643",
+     "l": "treatment failure"
+    },
+    {
+     "i": "MEDDRA:10066901"
+    },
+    {
+     "i": "MESH:D017211",
+     "l": "Treatment Failure"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "UMLS:C0852908",
+     "l": "Drug ineffective"
+    },
+    {
+     "i": "MEDDRA:10013709"
+    }
+   ]
+  },
+  {
+   "compendium": "PhenotypicFeature",
+   "type": "biolink:PhenotypicFeature",
+   "identifiers": [
+    {
+     "i": "UMLS:C1306577",
+     "l": "Death (finding)"
+    },
+    {
+     "i": "MEDDRA:10011906"
+    },
+    {
+     "i": "MEDDRA:10011914"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0000657",
+     "l": "7SL RNA"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0006938",
+     "l": "captopril"
+    },
+    {
+     "i": "UMLS:C0591224",
+     "l": "Capoten"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0021641",
+     "l": "Insulin"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0023570",
+     "l": "levodopa"
+    },
+    {
+     "i": "UMLS:C0699991",
+     "l": "Larodopa"
+    },
+    {
+     "i": "UMLS:C0700880",
+     "l": "Levopa"
+    },
+    {
+     "i": "UMLS:C0720022",
+     "l": "Dopar"
+    },
+    {
+     "i": "UMLS:C1449995",
+     "l": "Dopaflex"
+    },
+    {
+     "i": "UMLS:C1517845",
+     "l": "Bendopa"
+    },
+    {
+     "i": "UMLS:C1517846",
+     "l": "Eldopar"
+    },
+    {
+     "i": "UMLS:C1517847",
+     "l": "Laradopa"
+    },
+    {
+     "i": "UMLS:C1517848",
+     "l": "Cidandopa"
+    },
+    {
+     "i": "UMLS:C1517849",
+     "l": "Deadopa"
+    },
+    {
+     "i": "UMLS:C1517850",
+     "l": "Dopaidan"
+    },
+    {
+     "i": "UMLS:C1517851",
+     "l": "Dopalina"
+    },
+    {
+     "i": "UMLS:C1517852",
+     "l": "Dopal"
+    },
+    {
+     "i": "UMLS:C1517853",
+     "l": "Doparkine"
+    },
+    {
+     "i": "UMLS:C1517854",
+     "l": "Doparl"
+    },
+    {
+     "i": "UMLS:C1517855",
+     "l": "Dopasol"
+    },
+    {
+     "i": "UMLS:C1517856",
+     "l": "Dopaston"
+    },
+    {
+     "i": "UMLS:C1517857",
+     "l": "Dopastral"
+    },
+    {
+     "i": "UMLS:C1517858",
+     "l": "Doprin"
+    },
+    {
+     "i": "UMLS:C1517859",
+     "l": "Eldopal"
+    },
+    {
+     "i": "UMLS:C1517860",
+     "l": "Eldopatec"
+    },
+    {
+     "i": "UMLS:C1517861",
+     "l": "Eurodopa"
+    },
+    {
+     "i": "UMLS:C1517862",
+     "l": "Ledopa"
+    },
+    {
+     "i": "UMLS:C1517863",
+     "l": "Maipedopa"
+    },
+    {
+     "i": "UMLS:C1517864",
+     "l": "Parda"
+    },
+    {
+     "i": "UMLS:C1517865",
+     "l": "Veldopa"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0031453",
+     "l": "phenylalanine"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0041485",
+     "l": "tyrosine"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0650607"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C0876134",
+     "l": "Prevnar"
+    },
+    {
+     "i": "UMLS:C0979582",
+     "l": "Streptococcus pneumoniae Danish serotype 4, 6B, 9V, 14, 18C, 19F, and 23F capsular polysaccharide antigens conjugated only vaccine product"
+    }
+   ]
+  },
+  {
+   "compendium": "Protein",
+   "type": "biolink:Protein",
+   "identifiers": [
+    {
+     "i": "UMLS:C1277075"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "CHEBI:176889",
+     "l": "B-sitosterol"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL2136735",
+     "l": "CHEMBL2136735"
+    },
+    {
+     "i": "CHEBI:91413",
+     "l": "3-[[4-[methyl-[2-(4-methyl-1-piperazinyl)-1-oxoethyl]amino]anilino]-phenylmethylidene]-2-oxo-1H-indole-6-carboxylic acid methyl ester"
+    },
+    {
+     "i": "INCHIKEY:XZXHXSATPCNXJR-UHFFFAOYSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL339829",
+     "l": "CHEMBL339829"
+    },
+    {
+     "i": "INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL502835",
+     "l": "NINTEDANIB"
+    },
+    {
+     "i": "UNII:G6HRD2P839",
+     "l": "NINTEDANIB"
+    },
+    {
+     "i": "CHEBI:85164",
+     "l": "nintedanib"
+    },
+    {
+     "i": "DRUGBANK:DB09079"
+    },
+    {
+     "i": "MESH:C530716",
+     "l": "nintedanib"
+    },
+    {
+     "i": "DrugCentral:4903",
+     "l": "nintedanib"
+    },
+    {
+     "i": "GTOPDB:5936",
+     "l": "nintedanib"
+    },
+    {
+     "i": "INCHIKEY:XZXHXSATPCNXJR-ZIADKAODSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "GTOPDB:836",
+     "l": "CXCL11"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "HMDB:HMDB0255615",
+     "l": "Nintedanib"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:115237",
+     "l": "Paliperidone"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1621",
+     "l": "PALIPERIDONE"
+    },
+    {
+     "i": "UNII:838F01T721",
+     "l": "PALIPERIDONE"
+    },
+    {
+     "i": "CHEBI:83804",
+     "l": "3-{2-[4-(6-fluoro-1,2-benzoxazol-3-yl)piperidin-1-yl]ethyl}-9-hydroxy-2-methyl-6,7,8,9-tetrahydropyrido[1,2-a]pyrimidin-4-one"
+    },
+    {
+     "i": "DRUGBANK:DB01267"
+    },
+    {
+     "i": "MESH:C079150",
+     "l": "[OBSOLETE] paliperidone"
+    },
+    {
+     "i": "CAS:144598-75-4"
+    },
+    {
+     "i": "DrugCentral:4137",
+     "l": "paliperidone"
+    },
+    {
+     "i": "GTOPDB:7258",
+     "l": "paliperidone"
+    },
+    {
+     "i": "HMDB:HMDB0015396",
+     "l": "Paliperidone"
+    },
+    {
+     "i": "INCHIKEY:PMXMIIMHBWHSKN-UHFFFAOYSA-N"
+    },
+    {
+     "i": "UMLS:C0753678",
+     "l": "paliperidone"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:12560",
+     "l": "Erythromycin"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL532",
+     "l": "ERYTHROMYCIN"
+    },
+    {
+     "i": "UNII:63937KV33D",
+     "l": "ERYTHROMYCIN"
+    },
+    {
+     "i": "CHEBI:42355",
+     "l": "erythromycin A"
+    },
+    {
+     "i": "DRUGBANK:DB00199"
+    },
+    {
+     "i": "MESH:D004917",
+     "l": "Erythromycin"
+    },
+    {
+     "i": "DrugCentral:1048",
+     "l": "erythromycin"
+    },
+    {
+     "i": "GTOPDB:1456",
+     "l": "erythromycin"
+    },
+    {
+     "i": "KEGG.COMPOUND:C01912",
+     "l": "Erythromycin"
+    },
+    {
+     "i": "INCHIKEY:ULGZDMOVFRHVEP-RWJQBGPGSA-N"
+    },
+    {
+     "i": "UMLS:C0014806",
+     "l": "erythromycin"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:135423438",
+     "l": "Nintedanib"
+    },
+    {
+     "i": "CAS:1160294-26-7"
+    },
+    {
+     "i": "CAS:656247-17-5"
+    },
+    {
+     "i": "CAS:928326-83-4"
+    },
+    {
+     "i": "INCHIKEY:CPMDPSXJELVGJG-UHFFFAOYSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:135565903",
+     "l": "Opicapone"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1089318",
+     "l": "OPICAPONE"
+    },
+    {
+     "i": "UNII:Y5929UIJ5N",
+     "l": "OPICAPONE"
+    },
+    {
+     "i": "CHEBI:134699",
+     "l": "opicapone"
+    },
+    {
+     "i": "DRUGBANK:DB11632"
+    },
+    {
+     "i": "MESH:C549349",
+     "l": "opicapone"
+    },
+    {
+     "i": "CAS:923287-50-7"
+    },
+    {
+     "i": "DrugCentral:5143",
+     "l": "opicapone"
+    },
+    {
+     "i": "INCHIKEY:ASOADIZOVZTJSR-UHFFFAOYSA-N"
+    },
+    {
+     "i": "UMLS:C2933912",
+     "l": "opicapone"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:14985",
+     "l": "Vitamin E"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL47",
+     "l": "VITAMIN E"
+    },
+    {
+     "i": "UNII:H4N855PNZ1",
+     "l": ".ALPHA.-TOCOPHEROL"
+    },
+    {
+     "i": "UNII:N9PR3490H9",
+     "l": ".ALPHA.-TOCOPHEROL, D-"
+    },
+    {
+     "i": "CHEBI:18145",
+     "l": "(R,R,R)-alpha-tocopherol"
+    },
+    {
+     "i": "DRUGBANK:DB00163"
+    },
+    {
+     "i": "MESH:D024502",
+     "l": "alpha-Tocopherol"
+    },
+    {
+     "i": "CAS:18920-62-2"
+    },
+    {
+     "i": "CAS:2074-53-5"
+    },
+    {
+     "i": "CAS:59-02-9"
+    },
+    {
+     "i": "DrugCentral:4280",
+     "l": "tocofersolan"
+    },
+    {
+     "i": "HMDB:HMDB0001893",
+     "l": "alpha-Tocopherol"
+    },
+    {
+     "i": "KEGG.COMPOUND:C02477",
+     "l": "alpha-Tocopherol"
+    },
+    {
+     "i": "INCHIKEY:GVJHHUAWPYXKBD-IEOSBIPESA-N"
+    },
+    {
+     "i": "UMLS:C0969677",
+     "l": "alpha tocopherol"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:1983",
+     "l": "Acetaminophen"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL112",
+     "l": "ACETAMINOPHEN"
+    },
+    {
+     "i": "UNII:362O9ITL9D",
+     "l": "ACETAMINOPHEN"
+    },
+    {
+     "i": "CHEBI:46195",
+     "l": "paracetamol"
+    },
+    {
+     "i": "DRUGBANK:DB00316"
+    },
+    {
+     "i": "MESH:D000082",
+     "l": "Acetaminophen"
+    },
+    {
+     "i": "CAS:103-90-2"
+    },
+    {
+     "i": "DrugCentral:52",
+     "l": "paracetamol"
+    },
+    {
+     "i": "GTOPDB:5239",
+     "l": "paracetamol"
+    },
+    {
+     "i": "HMDB:HMDB0001859",
+     "l": "Acetaminophen"
+    },
+    {
+     "i": "KEGG.COMPOUND:C06804",
+     "l": "Acetaminophen"
+    },
+    {
+     "i": "INCHIKEY:RZVAJINKPMORJF-UHFFFAOYSA-N"
+    },
+    {
+     "i": "UMLS:C0000970",
+     "l": "acetaminophen"
+    },
+    {
+     "i": "UMLS:C1258986",
+     "l": "p-hydroxyphenolacetamide"
+    },
+    {
+     "i": "UMLS:C1950939",
+     "l": "Acetaminophene brand of acetaminophen"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:21944094",
+     "l": "(3S,6R,7E,9R,10R,12R,14S,15E,17E,19E,21S,23S,26R,27R,34aS)-9,10,12,13,14,21,22,23,24,25,26,27,32,33,34,34a-Hexadecahydro-9,27-dihydroxy-3-[(1R)-2-[(1S,3R,4R)-4-hydroxy-3-methoxycyclohexyl]-1-methylethyl]-10,21-dimethoxy-6,8,12,14,20,26-hexamethyl-23,27-epoxy-3H-pyrido[2,1-c][1,4]oxaazacyclohentriacontine-1,5,11,28,29(4H,6H,31H)-pentone"
+    },
+    {
+     "i": "INCHIKEY:QFJCIRLUMZQUOT-KADBNGAOSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:222284",
+     "l": "Beta-Sitosterol"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL221542",
+     "l": "BETA-SITOSTEROL"
+    },
+    {
+     "i": "UNII:S347WMO6M4",
+     "l": ".BETA.-SITOSTEROL"
+    },
+    {
+     "i": "CHEBI:27693",
+     "l": "sitosterol"
+    },
+    {
+     "i": "DRUGBANK:DB14038"
+    },
+    {
+     "i": "MESH:D012855",
+     "l": "Sitosterols"
+    },
+    {
+     "i": "CAS:76772-70-8"
+    },
+    {
+     "i": "CAS:83-46-5"
+    },
+    {
+     "i": "DrugCentral:2451",
+     "l": "sitosterol"
+    },
+    {
+     "i": "HMDB:HMDB0000852",
+     "l": "beta-Sitosterol"
+    },
+    {
+     "i": "KEGG.COMPOUND:C01753",
+     "l": "beta-Sitosterol"
+    },
+    {
+     "i": "INCHIKEY:KZJWDPNRJALLNS-VJSFXXLFSA-N"
+    },
+    {
+     "i": "UMLS:C0037215",
+     "l": "sitosterols"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:232",
+     "l": "DL-Arginine"
+    },
+    {
+     "i": "UNII:FL26NTK3EP",
+     "l": "ARGININE, DL-"
+    },
+    {
+     "i": "CHEBI:29016",
+     "l": "arginine"
+    },
+    {
+     "i": "CAS:7004-12-8"
+    },
+    {
+     "i": "CAS:7200-25-1"
+    },
+    {
+     "i": "KEGG.COMPOUND:C02385",
+     "l": "Amino acid(Arg-)"
+    },
+    {
+     "i": "INCHIKEY:ODKSFYDXXFIFQN-UHFFFAOYSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:2733526",
+     "l": "Tamoxifen"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL83",
+     "l": "TAMOXIFEN"
+    },
+    {
+     "i": "UNII:094ZI81Y45",
+     "l": "TAMOXIFEN"
+    },
+    {
+     "i": "CHEBI:41774",
+     "l": "tamoxifen"
+    },
+    {
+     "i": "DRUGBANK:DB00675"
+    },
+    {
+     "i": "MESH:D013629",
+     "l": "Tamoxifen"
+    },
+    {
+     "i": "CAS:10540-29-1"
+    },
+    {
+     "i": "DrugCentral:2561",
+     "l": "tamoxifen"
+    },
+    {
+     "i": "GTOPDB:1016",
+     "l": "tamoxifen"
+    },
+    {
+     "i": "GTOPDB:5384",
+     "l": "[<sup>3</sup>H]tamoxifen"
+    },
+    {
+     "i": "HMDB:HMDB0014813",
+     "l": "Tamoxifen"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07108",
+     "l": "Tamoxifen"
+    },
+    {
+     "i": "INCHIKEY:NKANXQFJJICGDU-QPLCGJKRSA-N"
+    },
+    {
+     "i": "UMLS:C0039286",
+     "l": "tamoxifen"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:31729",
+     "l": "4-[2-[[1-Hydroxy-1-(4-hydroxyphenyl)propan-2-yl]amino]ethyl]phenol"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL83063",
+     "l": "RITODRINE"
+    },
+    {
+     "i": "CHEBI:91775",
+     "l": "4-[2-[[1-hydroxy-1-(4-hydroxyphenyl)propan-2-yl]amino]ethyl]phenol"
+    },
+    {
+     "i": "INCHIKEY:IOVGROKTTNBUGK-UHFFFAOYSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:33572",
+     "l": "Ritodrine"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL785",
+     "l": "RITODRINE"
+    },
+    {
+     "i": "DRUGBANK:DB00867"
+    },
+    {
+     "i": "CAS:26652-09-5"
+    },
+    {
+     "i": "GTOPDB:7294",
+     "l": "ritodrine"
+    },
+    {
+     "i": "HMDB:HMDB0015005",
+     "l": "Ritodrine"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07239",
+     "l": "Ritodrine"
+    },
+    {
+     "i": "INCHIKEY:IOVGROKTTNBUGK-SJCJKPOMSA-N"
+    },
+    {
+     "i": "UMLS:C0035661",
+     "l": "ritodrine"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:37542",
+     "l": "Ribavirin"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1643",
+     "l": "RIBAVIRIN"
+    },
+    {
+     "i": "UNII:49717AWG6K",
+     "l": "RIBAVIRIN"
+    },
+    {
+     "i": "CHEBI:63580",
+     "l": "ribavirin"
+    },
+    {
+     "i": "DRUGBANK:DB00811"
+    },
+    {
+     "i": "MESH:D012254",
+     "l": "Ribavirin"
+    },
+    {
+     "i": "DrugCentral:2373",
+     "l": "ribavirin"
+    },
+    {
+     "i": "GTOPDB:6842",
+     "l": "ribavirin"
+    },
+    {
+     "i": "HMDB:HMDB0014949",
+     "l": "Ribavirin"
+    },
+    {
+     "i": "INCHIKEY:IWUCXVSUMQZMFG-AFCXAGJDSA-N"
+    },
+    {
+     "i": "UMLS:C0035525",
+     "l": "ribavirin"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:41774",
+     "l": "Precose"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL404271",
+     "l": "ACARBOSE"
+    },
+    {
+     "i": "CHEBI:2376",
+     "l": "acarbose"
+    },
+    {
+     "i": "DrugCentral:39",
+     "l": "acarbose"
+    },
+    {
+     "i": "KEGG.COMPOUND:C06802",
+     "l": "Acarbose"
+    },
+    {
+     "i": "INCHIKEY:XUFXOAAUWZOOIT-UGEKTDRHSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:4369359",
+     "l": "Sitagliptin"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1422",
+     "l": "SITAGLIPTIN"
+    },
+    {
+     "i": "UNII:QFP0P1DV7Z",
+     "l": "SITAGLIPTIN"
+    },
+    {
+     "i": "CHEBI:40237",
+     "l": "sitagliptin"
+    },
+    {
+     "i": "DRUGBANK:DB01261"
+    },
+    {
+     "i": "MESH:C496398",
+     "l": "[OBSOLETE] sitagliptin"
+    },
+    {
+     "i": "MESH:D000068900",
+     "l": "Sitagliptin Phosphate"
+    },
+    {
+     "i": "CAS:486460-32-6"
+    },
+    {
+     "i": "CAS:790712-60-6"
+    },
+    {
+     "i": "DrugCentral:2448",
+     "l": "sitagliptin"
+    },
+    {
+     "i": "GTOPDB:6286",
+     "l": "sitagliptin"
+    },
+    {
+     "i": "HMDB:HMDB0015390",
+     "l": "Sitagliptin"
+    },
+    {
+     "i": "INCHIKEY:MFFMDFFZMYYVKS-SECBINFHSA-N"
+    },
+    {
+     "i": "UMLS:C1565750",
+     "l": "sitagliptin"
+    },
+    {
+     "i": "UMLS:C1667080",
+     "l": "sitagliptin phosphate"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:441300",
+     "l": "Abacavir"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1380",
+     "l": "ABACAVIR"
+    },
+    {
+     "i": "UNII:WR2TIP26VS",
+     "l": "ABACAVIR"
+    },
+    {
+     "i": "CHEBI:421707",
+     "l": "abacavir"
+    },
+    {
+     "i": "DRUGBANK:DB01048"
+    },
+    {
+     "i": "MESH:C106538",
+     "l": "abacavir"
+    },
+    {
+     "i": "CAS:136470-78-5"
+    },
+    {
+     "i": "DrugCentral:34",
+     "l": "abacavir"
+    },
+    {
+     "i": "GTOPDB:11152",
+     "l": "abacavir"
+    },
+    {
+     "i": "HMDB:HMDB0015182",
+     "l": "Abacavir"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07624",
+     "l": "Abacavir"
+    },
+    {
+     "i": "INCHIKEY:MCGSCOLBFJQGHM-SCZZXKLOSA-N"
+    },
+    {
+     "i": "UMLS:C0663655",
+     "l": "abacavir"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:444254",
+     "l": "Acarbose"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1566",
+     "l": "ACARBOSE"
+    },
+    {
+     "i": "CHEBI:94035",
+     "l": "(2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S,4R,5S,6S)-4,5,6-trihydroxy-3-(hydroxymethyl)-1-cyclohex-2-enyl]amino]-2-oxanyl]oxy]-3,4-dihydroxy-6-(hydroxymethyl)-2-oxanyl]oxy]-6-(hydroxymethyl)oxane-2,3,4-triol"
+    },
+    {
+     "i": "MESH:D020909",
+     "l": "Acarbose"
+    },
+    {
+     "i": "GTOPDB:6791",
+     "l": "acarbose"
+    },
+    {
+     "i": "INCHIKEY:XUFXOAAUWZOOIT-SXARVLRPSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:4454",
+     "l": "Fradiomycin B;Neomycin B"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL266347",
+     "l": "CHEMBL266347"
+    },
+    {
+     "i": "UNII:I16QD7X297",
+     "l": "NEOMYCIN"
+    },
+    {
+     "i": "CHEBI:7507",
+     "l": "neomycin"
+    },
+    {
+     "i": "MESH:D009355",
+     "l": "Neomycin"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00384",
+     "l": "Neomycin"
+    },
+    {
+     "i": "INCHIKEY:PGBHMTALBVVCIT-UHFFFAOYSA-N"
+    },
+    {
+     "i": "UMLS:C0027603",
+     "l": "neomycin"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:447043",
+     "l": "Azithromycin"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL529",
+     "l": "AZITHROMYCIN"
+    },
+    {
+     "i": "UNII:J2KLZ20U1M",
+     "l": "AZITHROMYCIN ANHYDROUS"
+    },
+    {
+     "i": "CHEBI:2955",
+     "l": "azithromycin"
+    },
+    {
+     "i": "DRUGBANK:DB00207"
+    },
+    {
+     "i": "MESH:D017963",
+     "l": "Azithromycin"
+    },
+    {
+     "i": "CAS:83905-01-5"
+    },
+    {
+     "i": "DrugCentral:276",
+     "l": "azithromycin"
+    },
+    {
+     "i": "GTOPDB:6510",
+     "l": "azithromycin"
+    },
+    {
+     "i": "HMDB:HMDB0014352",
+     "l": "Azithromycin"
+    },
+    {
+     "i": "INCHIKEY:MQTOSJVFKKJCRP-BICOPXKESA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:45357796",
+     "l": "Fozitec"
+    },
+    {
+     "i": "UNII:R43D2573WO",
+     "l": "FOSINOPRIL"
+    },
+    {
+     "i": "DRUGBANK:DB00492"
+    },
+    {
+     "i": "INCHIKEY:BIDNLKIUORFRQP-FLODCBCLSA-N"
+    },
+    {
+     "i": "UMLS:C0118168",
+     "l": "fosinopril"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:4594",
+     "l": "Omeprazole"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1503",
+     "l": "OMEPRAZOLE"
+    },
+    {
+     "i": "UNII:KG60484QX9",
+     "l": "OMEPRAZOLE"
+    },
+    {
+     "i": "CHEBI:77260",
+     "l": "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole"
+    },
+    {
+     "i": "CHEBI:7772",
+     "l": "omeprazole"
+    },
+    {
+     "i": "CHEBI:91766",
+     "l": "6-methoxy-2-[(4-methoxy-3,5-dimethyl-2-pyridinyl)methylsulfinyl]-1H-benzimidazole"
+    },
+    {
+     "i": "DRUGBANK:DB00338"
+    },
+    {
+     "i": "MESH:D009853",
+     "l": "Omeprazole"
+    },
+    {
+     "i": "CAS:73590-58-6"
+    },
+    {
+     "i": "DrugCentral:1990",
+     "l": "omeprazole"
+    },
+    {
+     "i": "GTOPDB:4279",
+     "l": "omeprazole"
+    },
+    {
+     "i": "HMDB:HMDB0001913",
+     "l": "Omeprazole"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07324",
+     "l": "Omeprazole"
+    },
+    {
+     "i": "INCHIKEY:SUBDBMMJDZJVOS-UHFFFAOYSA-N"
+    },
+    {
+     "i": "UMLS:C0028978",
+     "l": "omeprazole"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:5284616",
+     "l": "Sirolimus"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL413",
+     "l": "SIROLIMUS"
+    },
+    {
+     "i": "UNII:W36ZG6FT64",
+     "l": "SIROLIMUS"
+    },
+    {
+     "i": "CHEBI:9168",
+     "l": "sirolimus"
+    },
+    {
+     "i": "DRUGBANK:DB00877"
+    },
+    {
+     "i": "MESH:D020123",
+     "l": "Sirolimus"
+    },
+    {
+     "i": "CAS:53123-88-9"
+    },
+    {
+     "i": "DrugCentral:2446",
+     "l": "sirolimus"
+    },
+    {
+     "i": "GTOPDB:6031",
+     "l": "sirolimus"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07909",
+     "l": "Sirolimus"
+    },
+    {
+     "i": "INCHIKEY:QFJCIRLUMZQUOT-HPLJOQBZSA-N"
+    },
+    {
+     "i": "UMLS:C0072980",
+     "l": "sirolimus"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:53362112",
+     "l": "Ebaresdax"
+    },
+    {
+     "i": "PUBCHEM.COMPOUND:155025759",
+     "l": "(4R)-2-(2-hydroxyanilino)-5,5-dimethyl-4H-1,3-thiazol-3-ium-4-carboxylate"
+    },
+    {
+     "i": "UNII:V69IJ95J08",
+     "l": "EBARESDAX"
+    },
+    {
+     "i": "CAS:1334471-39-4"
+    },
+    {
+     "i": "GTOPDB:12149",
+     "l": "ebaresdax"
+    },
+    {
+     "i": "INCHIKEY:OASISJWJIHWVKX-SECBINFHSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:55891",
+     "l": "(2S,4S)-4-cyclohexyl-1-[2-[(2-methyl-1-propanoyloxypropoxy)-(4-phenylbutyl)phosphoryl]acetyl]pyrrolidine-2-carboxylic acid"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL3306578",
+     "l": "CHEMBL3306578"
+    },
+    {
+     "i": "CHEBI:5163",
+     "l": "fosinopril"
+    },
+    {
+     "i": "MESH:D017328",
+     "l": "Fosinopril"
+    },
+    {
+     "i": "CAS:474519-28-3"
+    },
+    {
+     "i": "HMDB:HMDB0014635",
+     "l": "Fosinopril"
+    },
+    {
+     "i": "INCHIKEY:BIDNLKIUORFRQP-FKDWWROVSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6047",
+     "l": "Levodopa"
+    },
+    {
+     "i": "PUBCHEM.COMPOUND:6971033",
+     "l": "(2S)-2-azaniumyl-3-(3,4-dihydroxyphenyl)propanoate"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1009",
+     "l": "LEVODOPA"
+    },
+    {
+     "i": "UNII:46627O600J",
+     "l": "LEVODOPA"
+    },
+    {
+     "i": "CHEBI:15765",
+     "l": "L-dopa"
+    },
+    {
+     "i": "CHEBI:57504",
+     "l": "L-dopa zwitterion"
+    },
+    {
+     "i": "DRUGBANK:DB01235"
+    },
+    {
+     "i": "MESH:D007980",
+     "l": "Levodopa"
+    },
+    {
+     "i": "CAS:122769-74-8"
+    },
+    {
+     "i": "DrugCentral:1567",
+     "l": "levodopa"
+    },
+    {
+     "i": "GTOPDB:3639",
+     "l": "levodopa"
+    },
+    {
+     "i": "HMDB:HMDB0000181",
+     "l": "L-Dopa"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00355",
+     "l": "3,4-Dihydroxy-L-phenylalanine"
+    },
+    {
+     "i": "INCHIKEY:WTDRDQBEARUVNC-LURJTMIESA-N"
+    },
+    {
+     "i": "UMLS:C0023570",
+     "l": "levodopa"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6057",
+     "l": "Tyrosine"
+    },
+    {
+     "i": "PUBCHEM.COMPOUND:6942100",
+     "l": "(2S)-2-ammonio-3-(4-hydroxyphenyl)propanoate"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL925",
+     "l": "TYROSINE"
+    },
+    {
+     "i": "UNII:42HK56048U",
+     "l": "TYROSINE"
+    },
+    {
+     "i": "CHEBI:17895",
+     "l": "L-tyrosine"
+    },
+    {
+     "i": "CHEBI:58315",
+     "l": "L-tyrosine zwitterion"
+    },
+    {
+     "i": "DRUGBANK:DB00135"
+    },
+    {
+     "i": "MESH:D014443",
+     "l": "Tyrosine"
+    },
+    {
+     "i": "CAS:1189756-47-5"
+    },
+    {
+     "i": "CAS:25619-78-7"
+    },
+    {
+     "i": "CAS:60-18-4"
+    },
+    {
+     "i": "DrugCentral:2786",
+     "l": "tyrosine"
+    },
+    {
+     "i": "GTOPDB:4791",
+     "l": "L-tyrosine"
+    },
+    {
+     "i": "HMDB:HMDB0000158",
+     "l": "L-Tyrosine"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00082",
+     "l": "L-Tyrosine"
+    },
+    {
+     "i": "INCHIKEY:OUYCCCASQSFEME-QMMMGPOBSA-N"
+    },
+    {
+     "i": "UMLS:C0041485",
+     "l": "tyrosine"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:60846",
+     "l": "Valsartan"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1069",
+     "l": "VALSARTAN"
+    },
+    {
+     "i": "UNII:80M03YXJ7I",
+     "l": "VALSARTAN"
+    },
+    {
+     "i": "CHEBI:9927",
+     "l": "valsartan"
+    },
+    {
+     "i": "DRUGBANK:DB00177"
+    },
+    {
+     "i": "MESH:D000068756",
+     "l": "Valsartan"
+    },
+    {
+     "i": "CAS:137862-53-4"
+    },
+    {
+     "i": "CAS:137863-60-6"
+    },
+    {
+     "i": "DrugCentral:2806",
+     "l": "valsartan"
+    },
+    {
+     "i": "GTOPDB:3937",
+     "l": "valsartan"
+    },
+    {
+     "i": "GTOPDB:593",
+     "l": "[<sup>3</sup>H]valsartan"
+    },
+    {
+     "i": "HMDB:HMDB0014323",
+     "l": "Valsartan"
+    },
+    {
+     "i": "INCHIKEY:ACWBQPMHZXGDFX-QFIPXVFZSA-N"
+    },
+    {
+     "i": "UMLS:C0216784",
+     "l": "valsartan"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6140",
+     "l": "Phenylalanine"
+    },
+    {
+     "i": "PUBCHEM.COMPOUND:6925665",
+     "l": "(2S)-2-azaniumyl-3-phenylpropanoate"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL301523",
+     "l": "PHENYLALANINE"
+    },
+    {
+     "i": "UNII:47E5O17Y3R",
+     "l": "PHENYLALANINE"
+    },
+    {
+     "i": "CHEBI:17295",
+     "l": "L-phenylalanine"
+    },
+    {
+     "i": "CHEBI:58095",
+     "l": "L-phenylalanine zwitterion"
+    },
+    {
+     "i": "DRUGBANK:DB00120"
+    },
+    {
+     "i": "MESH:D010649",
+     "l": "Phenylalanine"
+    },
+    {
+     "i": "CAS:136019-12-0"
+    },
+    {
+     "i": "DrugCentral:2144",
+     "l": "phenylalanine"
+    },
+    {
+     "i": "GTOPDB:3313",
+     "l": "L-phenylalanine"
+    },
+    {
+     "i": "HMDB:HMDB0000159",
+     "l": "L-Phenylalanine"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00079",
+     "l": "L-Phenylalanine"
+    },
+    {
+     "i": "INCHIKEY:COLNVLDHVKWLRT-QMMMGPOBSA-N"
+    },
+    {
+     "i": "UMLS:C0031453",
+     "l": "phenylalanine"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6322",
+     "l": "Arginine"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1485",
+     "l": "ARGININE"
+    },
+    {
+     "i": "UNII:94ZLA3W45F",
+     "l": "ARGININE"
+    },
+    {
+     "i": "CHEBI:16467",
+     "l": "L-arginine"
+    },
+    {
+     "i": "DRUGBANK:DB00125"
+    },
+    {
+     "i": "MESH:D001120",
+     "l": "Arginine"
+    },
+    {
+     "i": "CAS:4455-52-1"
+    },
+    {
+     "i": "CAS:74-79-3"
+    },
+    {
+     "i": "DrugCentral:1549",
+     "l": "arginine"
+    },
+    {
+     "i": "GTOPDB:721",
+     "l": "L-arginine"
+    },
+    {
+     "i": "HMDB:HMDB0000517",
+     "l": "L-Arginine"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00062",
+     "l": "L-Arginine"
+    },
+    {
+     "i": "INCHIKEY:ODKSFYDXXFIFQN-BYPYZUCNSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6816",
+     "l": "[[(2R,3S,4R,5R)-5-(6-aminopurin-9-yl)-4-hydroxy-3-phosphonooxyoxolan-2-yl]methoxy-hydroxyphosphoryl] [3-hydroxy-2,2-dimethyl-4-oxo-4-[[3-oxo-3-(2-sulfanylethylamino)propyl]amino]butyl] hydrogen phosphate"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1623949",
+     "l": "CHEMBL1623949"
+    },
+    {
+     "i": "CAS:85-61-0"
+    },
+    {
+     "i": "KEGG.COMPOUND:C00010",
+     "l": "CoA"
+    },
+    {
+     "i": "INCHIKEY:RGJOEKWQDUBAIZ-DRCCLKDXSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:68617",
+     "l": "Sertraline"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL809",
+     "l": "SERTRALINE"
+    },
+    {
+     "i": "UNII:QUC7NX6WMB",
+     "l": "SERTRALINE"
+    },
+    {
+     "i": "CHEBI:9123",
+     "l": "sertraline"
+    },
+    {
+     "i": "DRUGBANK:DB01104"
+    },
+    {
+     "i": "MESH:D020280",
+     "l": "Sertraline"
+    },
+    {
+     "i": "DrugCentral:2436",
+     "l": "sertraline"
+    },
+    {
+     "i": "GTOPDB:4798",
+     "l": "sertraline"
+    },
+    {
+     "i": "HMDB:HMDB0005010",
+     "l": "Sertraline"
+    },
+    {
+     "i": "KEGG.COMPOUND:C07246",
+     "l": "Sertraline"
+    },
+    {
+     "i": "INCHIKEY:VGKDLMBJGBXTGI-SJCJKPOMSA-N"
+    },
+    {
+     "i": "UMLS:C0074393",
+     "l": "sertraline"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:688570",
+     "l": "Ritodrina"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL489553",
+     "l": "rel-RITODRINE"
+    },
+    {
+     "i": "UNII:I0Q6O6740J",
+     "l": "RITODRINE"
+    },
+    {
+     "i": "CHEBI:156577",
+     "l": "(1S,2R)-ritodrine"
+    },
+    {
+     "i": "DrugCentral:2390",
+     "l": "ritodrine"
+    },
+    {
+     "i": "INCHIKEY:IOVGROKTTNBUGK-SJKOYZFVSA-N"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:6918289",
+     "l": "Temsirolimus"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1201182",
+     "l": "TEMSIROLIMUS"
+    },
+    {
+     "i": "UNII:624KN6GM2T",
+     "l": "TEMSIROLIMUS"
+    },
+    {
+     "i": "CHEBI:79699",
+     "l": "Temsirolimus"
+    },
+    {
+     "i": "DRUGBANK:DB06287"
+    },
+    {
+     "i": "DrugCentral:4161",
+     "l": "temsirolimus"
+    },
+    {
+     "i": "GTOPDB:5892",
+     "l": "temsirolimus"
+    },
+    {
+     "i": "HMDB:HMDB0015632",
+     "l": "Temsirolimus"
+    },
+    {
+     "i": "KEGG.COMPOUND:C15182",
+     "l": "Temsirolimus"
+    },
+    {
+     "i": "INCHIKEY:CBPNZQVSJQDFBE-FUXHJELOSA-N"
+    },
+    {
+     "i": "UMLS:C1707080",
+     "l": "temsirolimus"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:71992",
+     "l": "Alacepril"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL2103775",
+     "l": "ALACEPRIL"
+    },
+    {
+     "i": "UNII:X39TL7JDPF",
+     "l": "ALACEPRIL"
+    },
+    {
+     "i": "CHEBI:31182",
+     "l": "Alacepril"
+    },
+    {
+     "i": "MESH:C046835",
+     "l": "alacepril"
+    },
+    {
+     "i": "CAS:219554-02-6"
+    },
+    {
+     "i": "CAS:74258-86-9"
+    },
+    {
+     "i": "DrugCentral:101",
+     "l": "alacepril"
+    },
+    {
+     "i": "INCHIKEY:FHHHOYXPRDYHEZ-COXVUDFISA-N"
+    },
+    {
+     "i": "UMLS:C0006938",
+     "l": "captopril"
+    },
+    {
+     "i": "UMLS:C0051050",
+     "l": "alacepril"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:87642",
+     "l": "coenzyme A"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1213327",
+     "l": "COENZYME_A"
+    },
+    {
+     "i": "UNII:SAA04E81UX",
+     "l": "COENZYME A"
+    },
+    {
+     "i": "CHEBI:15346",
+     "l": "coenzyme A"
+    },
+    {
+     "i": "DRUGBANK:DB01992"
+    },
+    {
+     "i": "MESH:D003065",
+     "l": "Coenzyme A"
+    },
+    {
+     "i": "CAS:143180-18-1"
+    },
+    {
+     "i": "GTOPDB:3044",
+     "l": "coenzyme A"
+    },
+    {
+     "i": "HMDB:HMDB0001423",
+     "l": "Coenzyme A"
+    },
+    {
+     "i": "INCHIKEY:RGJOEKWQDUBAIZ-IBOSZNHHSA-N"
+    },
+    {
+     "i": "UMLS:C0009140",
+     "l": "CoASH"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:9568614",
+     "l": "Esomeprazole"
+    },
+    {
+     "i": "CHEMBL.COMPOUND:CHEMBL1201320",
+     "l": "ESOMEPRAZOLE"
+    },
+    {
+     "i": "UNII:N3PA6559FT",
+     "l": "ESOMEPRAZOLE"
+    },
+    {
+     "i": "CHEBI:50275",
+     "l": "esomeprazole"
+    },
+    {
+     "i": "DRUGBANK:DB00736"
+    },
+    {
+     "i": "MESH:D064098",
+     "l": "Esomeprazole"
+    },
+    {
+     "i": "CAS:161796-77-6"
+    },
+    {
+     "i": "CAS:326602-80-6"
+    },
+    {
+     "i": "DrugCentral:1055",
+     "l": "esomeprazole"
+    },
+    {
+     "i": "GTOPDB:5488",
+     "l": "esomeprazole"
+    },
+    {
+     "i": "INCHIKEY:SUBDBMMJDZJVOS-DEOSSOPVSA-N"
+    },
+    {
+     "i": "UMLS:C0937846",
+     "l": "esomeprazole"
+    }
+   ]
+  },
+  {
+   "compendium": "SmallMolecule",
+   "type": "biolink:SmallMolecule",
+   "identifiers": [
+    {
+     "i": "PUBCHEM.COMPOUND:9811704",
+     "l": "Acarbosa"
+    },
+    {
+     "i": "UNII:T58MSI464G",
+     "l": "ACARBOSE"
+    },
+    {
+     "i": "DRUGBANK:DB00284"
+    },
+    {
+     "i": "INCHIKEY:CEMXHAPUFJOOSV-XGWNLRGSSA-N"
+    },
+    {
+     "i": "UMLS:C0050393",
+     "l": "acarbose"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:Polypeptide",
+   "identifiers": [
+    {
+     "i": "UMLS:C0002518",
+     "l": "Amino Acid Sequence"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:ClinicalAttribute",
+   "identifiers": [
+    {
+     "i": "UMLS:C0005516",
+     "l": "Biological Markers"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:MolecularActivity",
+   "identifiers": [
+    {
+     "i": "UMLS:C0025723",
+     "l": "Methylation"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:Procedure",
+   "identifiers": [
+    {
+     "i": "UMLS:C0078398",
+     "l": "VMCP protocol"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:Drug",
+   "identifiers": [
+    {
+     "i": "UMLS:C0812732",
+     "l": "INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:MolecularActivity",
+   "identifiers": [
+    {
+     "i": "UMLS:C1149827",
+     "l": "acetylcholinesterase activity"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:Drug",
+   "identifiers": [
+    {
+     "i": "UMLS:C1562036",
+     "l": "Calcineurin inhibitor"
+    }
+   ]
+  },
+  {
+   "compendium": "umls",
+   "type": "biolink:Drug",
+   "identifiers": [
+    {
+     "i": "UMLS:C3536840",
+     "l": "Nonsteroidal Anti-inflammatory Drug [EPC]"
+    }
+   ]
+  }
+ ]
+}
