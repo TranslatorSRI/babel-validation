@@ -15,6 +15,7 @@ import importlib.util
 import json
 import sys
 import time
+import types
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -332,6 +333,72 @@ def test_parse_record_rejects_a_half_failed_line(parser, line):
         parser["parse_record"](_record(line))
 
 
+def _entries_frame(notebook, parser, lines):
+    """The notebook's own `df`, built from (log line, second it was logged)."""
+    entries = [
+        parser["parse_record"](_record(line, timestamp=str(pd.Timestamp("2026-09-01 12:00") + pd.Timedelta(seconds=s))))
+        for line, s in lines
+    ]
+    _output, defs = notebook.dataframe.run(entries=entries)
+    return defs["df"]
+
+
+def test_lookups_are_ordered_by_when_they_started(notebook, parser, chain_helpers):
+    """NameRes logs a lookup when it finishes, so a slow short prefix is logged after the
+    longer ones typed next. In log order, this user would have ended up at "dia"."""
+    lines = [
+        (_lookup("diab").replace("took 30.20ms", "took 300.00ms"), 6.3),
+        (_lookup("diabetes").replace("took 30.20ms", "took 50.00ms"), 8.05),
+        (_lookup("dia").replace("took 30.20ms", "took 5000.00ms"), 10),
+    ]
+    df = _entries_frame(notebook, parser, lines)
+    assert list(df["query"]) == ["dia", "diab", "diabetes"]
+    assert df["started_at"][0] == pd.Timestamp("2026-09-01 12:00:05")
+
+
+def test_a_chain_whose_lookups_all_failed_has_no_solr_wait(notebook, parser, chain_helpers):
+    """Not a wait of 0 ms, which would make an outage look like an improvement."""
+    df = _entries_frame(notebook, parser, [(FAILED_TIMEOUT_LINE, 40), (_lookup("aspirin"), 50)])
+    gap = types.SimpleNamespace(value=60)
+    _output, defs = notebook.chain_build.run(df=df, chain_gap=gap)
+    chains = defs["chains"].set_index("query")
+    assert pd.isna(chains.loc["autism", "chain_solr_wait_ms"])
+    assert chains.loc["autism", "chain_took_ms"] == pytest.approx(30001.23)
+    assert chains.loc["aspirin", "chain_solr_wait_ms"] == pytest.approx(27.75)
+
+
+@pytest.mark.parametrize("cell", ["box_by_qlen", "slow_rate"])
+def test_charts_show_query_lengths_shortest_first(notebook, parser, cell):
+    df = _entries_frame(notebook, parser, [(_lookup("x" * n), i) for i, n in enumerate([25, 2, 15, 7, 4])])
+    chart, _defs = getattr(notebook, cell).run(df=df)
+    sorts = [
+        channel["sort"]
+        for channel in chart.to_dict()["encoding"].values()
+        if isinstance(channel, dict) and channel.get("field") == "query_length_bucket" and "sort" in channel
+    ]
+    assert sorts, "no channel says how to order the lengths"
+    assert all(sort == ["1-3", "4-5", "6-8", "9-12", "13-20", "21+"] for sort in sorts)
+
+
+def test_the_slowest_lookups_include_the_ones_that_timed_out(notebook, parser):
+    df = _entries_frame(notebook, parser, [(_lookup("aspirin"), 1), (FAILED_TIMEOUT_LINE, 40)])
+    slowest, _defs = notebook.slowest_queries.run(df=df)
+    assert list(slowest["query"]) == ["autism", "aspirin"]
+    assert list(slowest["outcome"]) == ["timeout", "ok"]
+
+
+@pytest.mark.parametrize("start", ["=", "+", "-", "@", "\t", "\r"])
+def test_the_csv_does_not_hold_a_query_a_spreadsheet_would_run(notebook, start):
+    _output, defs = notebook.csv_helpers.run()
+    assert defs["spreadsheet_safe"](f"{start}1+1") == f"'{start}1+1"
+
+
+@pytest.mark.parametrize("query", ["", "aspirin", "β-catenin", "'quoted'", "a=b"])
+def test_the_csv_leaves_other_queries_alone(notebook, query):
+    _output, defs = notebook.csv_helpers.run()
+    assert defs["spreadsheet_safe"](query) == query
+
+
 def test_benchmark_export_handles_failed_and_exact_lookups(notebook, parser):
     """A case whose every observation failed must still serialize as valid JSON, and
     NameRes's exact flag must reach the case so a replay reissues it."""
@@ -526,16 +593,16 @@ SHAPE = {
 
 
 def _frame(rows):
-    """Build a time-sorted lookup frame from (query, seconds-from-t0[, overrides])."""
+    """Build a lookup frame in the order typed, from (query, seconds-from-t0[, overrides])."""
     t0 = pd.Timestamp("2026-09-01 12:00:00")
     built = [
-        {"query": q, "time": t0 + pd.Timedelta(seconds=offset), **SHAPE, **extra}
+        {"query": q, "started_at": t0 + pd.Timedelta(seconds=offset), **SHAPE, **extra}
         for q, offset, *rest in rows
         for extra in [rest[0] if rest else {}]
     ]
     # An empty list would give a frame with no columns at all, so name them.
-    columns = ["query", "time", *SHAPE]
-    return pd.DataFrame(built, columns=columns).sort_values("time")
+    columns = ["query", "started_at", *SHAPE]
+    return pd.DataFrame(built, columns=columns).sort_values("started_at")
 
 
 def test_a_typed_prefix_run_forms_one_chain(chain_helpers):
@@ -589,6 +656,18 @@ def test_interleaved_shapes_do_not_break_each_others_chains(chain_helpers):
     assert ids.nunique() == 2
     assert ids.iloc[0] == ids.iloc[2]
     assert ids.iloc[1] == ids.iloc[3]
+
+
+def test_two_people_typing_at_once_through_one_widget_get_a_chain_each(chain_helpers):
+    frame = _frame([("canc", 0), ("hear", 1), ("cance", 2), ("heart", 3)])
+    ids = list(chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=60)))
+    assert ids[0] == ids[2] != ids[1] == ids[3]
+
+
+def test_a_lookup_joins_the_most_recent_chain_it_fits(chain_helpers):
+    frame = _frame([("diabetes", 0), ("diab", 1, {"limit": 10}), ("dia", 5), ("diam", 6), ("diame", 7)])
+    ids = list(chain_helpers["assign_chains"](frame, pd.Timedelta(seconds=60)))
+    assert ids[2] == ids[3] == ids[4]
 
 
 def test_chain_ids_align_with_the_frames_index(chain_helpers):

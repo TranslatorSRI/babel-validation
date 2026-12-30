@@ -130,7 +130,7 @@ def parser(ast, dataclass, datetime, json, re):
     class QueryLogEntry:
         """A single NameRes Solr lookup, parsed from one log line."""
 
-        time: datetime
+        time: datetime  # when NameRes logged it, which is when the lookup finished
         query: str
         query_length: int
         autocomplete: bool
@@ -489,6 +489,9 @@ def dataframe(asdict, entries, np, pd):
     # instances; rebuild from `entries` there rather than adding them back here.
     df = pd.DataFrame([asdict(e) for e in entries]).drop(columns=["pod_name", "image_tag"])
     df["time"] = pd.to_datetime(df["time"])
+    # NameRes logs a lookup when it finishes, so a slow one is logged after faster ones that
+    # were typed later. Everything that depends on order needs when it started instead.
+    df["started_at"] = df["time"] - pd.to_timedelta(df["took_ms"], unit="ms")
 
     # Some clients send biolink_types=[''] (an empty string rather than no filter);
     # treat that as "no filter" so the filter-usage counts mean what they say.
@@ -504,15 +507,14 @@ def dataframe(asdict, entries, np, pd):
     df["app_overhead_ms"] = df["took_ms"] - df["solr_wait_ms"]
     # Short prefixes are the interesting case for autocomplete, so bucket finely at
     # the low end and coarsely at the top.
+    QUERY_LENGTH_LABELS = ["1-3", "4-5", "6-8", "9-12", "13-20", "21+"]
     df["query_length_bucket"] = pd.cut(
-        df["query_length"],
-        bins=[0, 3, 5, 8, 12, 20, np.inf],
-        labels=["1-3", "4-5", "6-8", "9-12", "13-20", "21+"],
+        df["query_length"], bins=[0, 3, 5, 8, 12, 20, np.inf], labels=QUERY_LENGTH_LABELS
     )
 
-    df = df.sort_values("time").reset_index(drop=True)
+    df = df.sort_values("started_at", kind="stable", ignore_index=True)
     df
-    return (df,)
+    return QUERY_LENGTH_LABELS, df
 
 
 @app.cell(hide_code=True)
@@ -531,7 +533,7 @@ def measures_header(mo):
 
 
 @app.cell
-def overall_stats(df, loaded, mo):
+def overall_stats(SLOW_QUERY_MS, df, loaded, mo):
     _n = len(df)
     _span = df["time"].max() - df["time"].min()
     # Only the days the exports cover, so that a gap between two exports doesn't lower the rate.
@@ -542,7 +544,7 @@ def overall_stats(df, loaded, mo):
     - **Time range:** {df["time"].min()} → {df["time"].max()} &nbsp; ({_span})
     - **Autocomplete lookups:** {_n:,} &nbsp; (~{_reqs_per_day:,.0f} / day)
     - **Unique query strings:** {df["query"].nunique():,}
-    - **Slow queries (WARNING):** {int(df["slow_query"].sum()):,} ({df["slow_query"].mean() * 100:.2f}%)
+    - **Slow queries (over {SLOW_QUERY_MS:.0f} ms):** {int(df["slow_query"].sum()):,} ({df["slow_query"].mean() * 100:.2f}%)
     - **Failed lookups:** {int((df["outcome"] != "ok").sum()):,} ({(df["outcome"] != "ok").mean() * 100:.2f}%), of which {int((df["outcome"] == "timeout").sum()):,} timed out. Counted in total latency below, but not in Solr wait or app overhead.
     - **Total latency:** median {df["took_ms"].median():.2f} ms, p95 {df["took_ms"].quantile(0.95):,.2f} ms, max {df["took_ms"].max():,.2f} ms
     - **Solr wait:** median {df["solr_wait_ms"].median():.2f} ms, p95 {df["solr_wait_ms"].quantile(0.95):,.2f} ms, max {df["solr_wait_ms"].max():,.2f} ms
@@ -661,14 +663,14 @@ def latency_hist(alt, df, max_ms, metric_choice, mo, np, use_log):
 
 
 @app.cell
-def box_by_qlen(alt, df):
+def box_by_qlen(QUERY_LENGTH_LABELS, alt, df):
     # Solr wait by how many characters the user has typed. Short prefixes match a
     # huge slice of the index, so this is where autocomplete is expected to hurt.
     _bq = (
         alt.Chart(df.loc[df["solr_wait_ms"] > 0, ["query_length_bucket", "solr_wait_ms"]])
         .mark_boxplot(extent=1.5)
         .encode(
-            alt.X("query_length_bucket:N", title="Query length (chars)", sort=None),
+            alt.X("query_length_bucket:N", title="Query length (chars)", sort=QUERY_LENGTH_LABELS),
             alt.Y("solr_wait_ms:Q", scale=alt.Scale(type="log"), title="Solr wait (ms, log)"),
             alt.Color("query_length_bucket:N", legend=None),
         )
@@ -775,21 +777,23 @@ def time_chart(alt, df):
 
 
 @app.cell(hide_code=True)
-def slow_header(mo):
-    mo.md(r"""
+def slow_header(SLOW_QUERY_MS, mo):
+    mo.md(rf"""
     # Slow queries
 
-    NameRes logs a `WARNING: SLOW QUERY` when a lookup crosses its slow-query
-    threshold. These are the requests an ElasticSearch backend would most need to
-    improve on, and in autocomplete they land directly in a user's typing loop.
-    Below: how the slow-query rate varies by result limit and query length, and the
-    actual slowest queries in the export.
+    A lookup counts as slow if it took more than **{SLOW_QUERY_MS:.0f} ms** in total, which is
+    NameRes's own default threshold. That includes lookups that failed, since a timeout is
+    the slowest of all. (NameRes's `SLOW QUERY` marker is not used: v1.7.0 and v1.7.1 don't
+    write it.) These are the requests an ElasticSearch backend would most need to improve
+    on, and in autocomplete they land directly in a user's typing loop. Below: how the
+    slow-query rate varies by result limit and query length, and the slowest lookups.
     """)
     return
 
 
 @app.cell
-def slow_rate(alt, df):
+def slow_rate(QUERY_LENGTH_LABELS, alt, df):
+    # The order has to be given: sort=None is the order the data happens to come in.
     _slow = (
         df.groupby(["limit", "query_length_bucket"], observed=True)["slow_query"]
         .agg(["mean", "size"])
@@ -802,8 +806,8 @@ def slow_rate(alt, df):
         .encode(
             alt.X("limit:O", title="limit (requested results)"),
             alt.Y("fraction_slow:Q", title="fraction slow", axis=alt.Axis(format="%")),
-            alt.Color("query_length_bucket:N", title="Query length", sort=None),
-            alt.XOffset("query_length_bucket:N", sort=None),
+            alt.Color("query_length_bucket:N", title="Query length", sort=QUERY_LENGTH_LABELS),
+            alt.XOffset("query_length_bucket:N", sort=QUERY_LENGTH_LABELS),
             tooltip=["limit", "query_length_bucket", alt.Tooltip("fraction_slow:Q", format=".1%"), "n"],
         )
         .properties(height=300, title="Slow-query rate by result limit and query length")
@@ -814,8 +818,8 @@ def slow_rate(alt, df):
 
 @app.cell
 def slowest_queries(df):
-    # The actual slowest autocomplete lookups in the export (by Solr wait time).
-    slowest_queries = df.nlargest(25, "solr_wait_ms")[
+    # By total time, not Solr wait, which a lookup that timed out doesn't have.
+    slowest_queries = df.nlargest(25, "took_ms")[
         [
             "time",
             "query",
@@ -823,8 +827,9 @@ def slowest_queries(df):
             "limit",
             "num_biolink_types",
             "has_exclude_prefixes",
-            "solr_wait_ms",
+            "outcome",
             "took_ms",
+            "solr_wait_ms",
         ]
     ].reset_index(drop=True)
     slowest_queries
@@ -842,21 +847,19 @@ def chain_header(mo):
     prefixes were expensive on the way there, and how many round trips a single
     lookup actually costs.
 
-    The logs carry **no session or user ID**, so chains are inferred. Consecutive
-    lookups are joined into one chain when all of the following hold:
+    The logs carry **no session or user ID**, so chains are inferred. A lookup joins the
+    most recent chain for which all of the following hold, or else starts a new one:
 
     1. they share the same request shape (`limit`, `biolink_types`, `only_prefixes`,
        `exclude_prefixes`, `only_taxa`) — i.e. the same client widget;
-    2. one query is a **prefix of the other**, case-insensitively (so both typing
-       forward and backspacing extend a chain);
-    3. they are less than `chain_gap` apart in time.
+    2. its query and the chain's last one are the same, or one is a **prefix of the
+       other**, case-insensitively (so both typing forward and backspacing extend a chain);
+    3. they started no more than `chain_gap` apart.
 
-    This is a heuristic, and it has two known failure modes: two users typing the
-    same term at the same moment through the same widget merge into one chain, and a
-    user who pauses longer than `chain_gap` is split into two. In this export the
-    median gap between prefix-compatible consecutive queries is ~2 s and the 90th
-    percentile is ~43 s, so the result is not very sensitive to the threshold —
-    between a 30 s and a 60 s gap the chain count moves by under 3%.
+    This is a heuristic, and it has two known failure modes: two users typing terms that
+    start alike at the same moment, through the same widget, merge into one chain, and a
+    user who pauses longer than `chain_gap` is split into two. To show how much the
+    threshold matters, the figures below give the chain count at half and twice the gap.
 
     Two "final term" columns are produced, because they answer different questions:
 
@@ -900,29 +903,31 @@ def chain_helpers(pd):
         )
 
     def assign_chains(frame: pd.DataFrame, gap: pd.Timedelta) -> pd.Series:
-        """Group consecutive autocomplete lookups into inferred typing chains.
+        """Group autocomplete lookups into inferred typing chains.
 
-        `frame` must be sorted by time. Returns a chain ID per row, aligned to
+        `frame` must be sorted by `started_at`. Returns a chain ID per row, aligned to
         `frame.index`. See the section header for the joining rules and caveats.
         """
-        last_by_shape: dict[tuple, tuple[int, str, pd.Timestamp]] = {}
+        # Every chain a later lookup could still join, oldest first, because several people
+        # can be typing through the same widget at once: request shape -> [[ID, last query,
+        # when that started]].
+        open_chains: dict[tuple, list[list]] = {}
         chain_ids: list[int] = []
         next_id = 0
         for _, row in frame.iterrows():
             shape = request_shape(row)
             query = row["query"].casefold()
-            previous = last_by_shape.get(shape)
-            if (
-                previous is not None
-                and row["time"] - previous[2] <= gap
-                and (query.startswith(previous[1]) or previous[1].startswith(query))
-            ):
-                chain_id = previous[0]
-            else:
-                chain_id = next_id
+            started_at = row["started_at"]
+            candidates = [c for c in open_chains.get(shape, []) if started_at - c[2] <= gap]
+            chain = next((c for c in reversed(candidates) if query.startswith(c[1]) or c[1].startswith(query)), None)
+            if chain is None:
+                chain = [next_id, query, started_at]
                 next_id += 1
-            chain_ids.append(chain_id)
-            last_by_shape[shape] = (chain_id, query, row["time"])
+            else:
+                candidates.remove(chain)
+                chain[1:] = [query, started_at]
+            open_chains[shape] = [*candidates, chain]
+            chain_ids.append(chain[0])
         return pd.Series(chain_ids, index=frame.index, name="chain_id")
 
     return (assign_chains,)
@@ -937,20 +942,29 @@ def chain_build(assign_chains, chain_gap, df, mo, pd):
         position_in_chain=_by_chain.cumcount() + 1,
         final_query=_by_chain["query"].transform("last"),
         longest_query=_by_chain["query"].transform(lambda s: max(s, key=len)),
-        chain_started_at=_by_chain["time"].transform("first"),
-        chain_solr_wait_ms=_by_chain["solr_wait_ms"].transform("sum"),
+        chain_started_at=_by_chain["started_at"].transform("first"),
+        chain_took_ms=_by_chain["took_ms"].transform("sum"),
+        # min_count: with every lookup failed there is no Solr wait to add up, and a sum of
+        # nothing is 0, which would make an outage look like an improvement.
+        chain_solr_wait_ms=_by_chain["solr_wait_ms"].transform("sum", min_count=1),
+    )
+    _per_chain = chains.drop_duplicates("chain_id")
+    _sensitivity = ", ".join(
+        f"{assign_chains(df, pd.Timedelta(seconds=_seconds)).nunique():,} at {_seconds:g}s"
+        for _seconds in (chain_gap.value / 2, chain_gap.value * 2)
     )
 
     _multi = chains[chains["chain_length"] > 1]
     mo.md(f"""
     - **Chains inferred:** {chains["chain_id"].nunique():,} from {len(chains):,} lookups
-      (gap = {chain_gap.value}s)
+      (gap = {chain_gap.value}s; {_sensitivity})
     - **Multi-keystroke chains:** {_multi["chain_id"].nunique():,}
       ({len(_multi):,} lookups, {len(_multi) / len(chains) * 100:.0f}% of traffic)
     - **Longest chain:** {int(chains["chain_length"].max())} lookups
-    - **Solr wait per completed chain:** median
-      {_by_chain["solr_wait_ms"].sum().median():,.0f} ms, p95
-      {_by_chain["solr_wait_ms"].sum().quantile(0.95):,.0f} ms
+    - **Total time per chain:** median {_per_chain["chain_took_ms"].median():,.0f} ms, p95
+      {_per_chain["chain_took_ms"].quantile(0.95):,.0f} ms
+    - **Solr wait per chain:** median {_per_chain["chain_solr_wait_ms"].median():,.0f} ms, p95
+      {_per_chain["chain_solr_wait_ms"].quantile(0.95):,.0f} ms, leaving out chains whose every lookup failed
     """)
     return (chains,)
 
@@ -963,15 +977,16 @@ def chain_examples(chains):
         chains[chains["chain_length"] > 1]
         .groupby("chain_id", sort=False)
         .agg(
-            started_at=("time", "first"),
+            started_at=("started_at", "first"),
             keystrokes=("query", "size"),
             typed=("query", lambda s: " → ".join(s)),
             final_query=("final_query", "first"),
             longest_query=("longest_query", "first"),
             limit=("limit", "first"),
-            total_solr_wait_ms=("solr_wait_ms", "sum"),
+            total_took_ms=("chain_took_ms", "first"),
+            total_solr_wait_ms=("chain_solr_wait_ms", "first"),
         )
-        .sort_values(["keystrokes", "total_solr_wait_ms"], ascending=False)
+        .sort_values(["keystrokes", "total_took_ms"], ascending=False)
         .reset_index(drop=True)
     )
     chain_examples
@@ -984,27 +999,41 @@ def chain_csv_header(mo):
     ## CSV export
 
     One row per autocomplete lookup, with the inferred final search term attached.
-    The four columns asked for are `query`, `time`, `solr_wait_ms` and
-    `final_query`; the rest are there to let a reader judge how much to trust the
-    chain inference (`chain_length`, `position_in_chain`) and to reproduce the
-    request (`limit`).
+    `started_at` is when the user made the request and `time` is when NameRes logged it, on
+    finishing. `chain_length` and `position_in_chain` are there to let a reader judge how
+    much to trust the chain inference.
+
+    Queries are whatever callers typed, so in `query`, `final_query` and `longest_query` one
+    that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
+    Otherwise a spreadsheet would run it as a formula.
     """)
     return
 
 
 @app.cell
-def chain_csv_export(NOTEBOOK_DIR, chains, df, mo):
+def csv_helpers():
+    def spreadsheet_safe(text: str) -> str:
+        """`text`, with a leading apostrophe if a spreadsheet would run it as a formula."""
+        return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+    return (spreadsheet_safe,)
+
+
+@app.cell
+def chain_csv_export(NOTEBOOK_DIR, chains, df, mo, spreadsheet_safe):
     OUTPUT_DIR = NOTEBOOK_DIR / "output"
     OUTPUT_DIR.mkdir(exist_ok=True)
 
     autocomplete_csv = chains[
         [
             "query",  # the autocomplete term as typed
-            "time",  # when the lookup was issued
+            "started_at",  # when the lookup was issued
+            "time",  # when NameRes logged it, on finishing
             "solr_wait_ms",  # how long NameRes waited on Solr
             "final_query",  # last query in the inferred typing chain
             "longest_query",  # longest query in the chain (survives backspacing)
             "took_ms",
+            "outcome",
             "chain_id",
             "position_in_chain",
             "chain_length",
@@ -1014,12 +1043,14 @@ def chain_csv_export(NOTEBOOK_DIR, chains, df, mo):
             "source_file",
         ]
     ].copy()
+    for _column in ["query", "final_query", "longest_query"]:
+        autocomplete_csv[_column] = autocomplete_csv[_column].map(spreadsheet_safe)
 
     autocomplete_csv_path = OUTPUT_DIR / (
         f"nameres_autocomplete_terms_{df['time'].min():%Y-%m-%d}_to_{df['time'].max():%Y-%m-%d}.csv"
     )
     _csv_text = autocomplete_csv.to_csv(index=False)
-    autocomplete_csv_path.write_text(_csv_text)
+    autocomplete_csv_path.write_text(_csv_text, encoding="utf-8", newline="")
 
     mo.vstack(
         [
