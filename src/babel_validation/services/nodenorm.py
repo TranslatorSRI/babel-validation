@@ -185,3 +185,29 @@ class ConflatedNodeNorm:
 
     def invalidate_curie(self, curie: str) -> None:
         self.nodenorm.invalidate_curie(curie)
+
+
+class ReleaseNodeNorm:
+    """A NodeNormService that asks *nodenorm* every question about one Babel release.
+
+    Only the Elasticsearch NodeNorm can answer: the Redis one holds a single release and ignores
+    ``babel_version``, so check offered_babel_releases() in service_checks.py first. The release is
+    Babel's data only. Everything else, such as the Biolink Model whose ancestors a node's types
+    are given, is what the deployment runs today, not what it ran when that release was current.
+    """
+
+    def __init__(self, nodenorm: NodeNormService, babel_version: str):
+        self.nodenorm = nodenorm
+        self.babel_version = babel_version
+
+    def __str__(self):
+        return f"{self.nodenorm} [babel_version={self.babel_version}]"
+
+    def normalize_curies(self, curies: list[str], **params) -> dict[str, dict | None]:
+        return self.nodenorm.normalize_curies(curies, babel_version=self.babel_version, **params)
+
+    def normalize_curie(self, curie: str, **params) -> dict | None:
+        return self.nodenorm.normalize_curie(curie, babel_version=self.babel_version, **params)
+
+    def invalidate_curie(self, curie: str) -> None:
+        self.nodenorm.invalidate_curie(curie)

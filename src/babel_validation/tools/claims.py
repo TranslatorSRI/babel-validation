@@ -87,7 +87,7 @@ def curie_key(curie: str) -> str:
     return percent_decoded(curie).casefold()
 
 
-def _claim_key(claim: tuple) -> tuple:
+def claim_key(claim: tuple) -> tuple:
     """A claim with curie_key() in place of each of its CURIEs, and everything else as it is."""
     name, conflations, *params = claim
     handler = ASSERTION_HANDLERS.get(name)
@@ -113,11 +113,11 @@ def compare_claims(before: set[tuple], after: set[tuple]) -> tuple[list[tuple], 
     removed, added = before - after, after - before
     candidates = collections.defaultdict(list)
     for claim in sorted(added, key=claim_text, reverse=True):
-        candidates[_claim_key(claim)].append(claim)
+        candidates[claim_key(claim)].append(claim)
     respelled = []
     for claim in sorted(removed, key=claim_text):
-        if candidates[_claim_key(claim)]:
-            respelled.append((claim, candidates[_claim_key(claim)].pop()))
+        if candidates[claim_key(claim)]:
+            respelled.append((claim, candidates[claim_key(claim)].pop()))
     return respelled, removed - {old for old, _ in respelled}, added - {new for _, new in respelled}
 
 
