@@ -86,8 +86,14 @@ To review:
 $ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
 ```
 
-Only a person fills in `follows_from_report`: a coding agent's verdicts would be a model marking its own kind of
-work. The other columns are:
+Only a person decides what goes in `follows_from_report`: a coding agent's verdicts would be a model marking its own
+kind of work. The maintainer decided one thing for a whole group of rows: a statement that the maintainer and at
+least one model both made is `yes`, with the note "same as the maintainer's", because the models had little but
+the report to go on. Those 76 rows were not judged one by one, so a score takes the maintainer's assertions as
+right wherever a model agrees with them. Statements that only the maintainer made are judged like any other: many
+came from investigating, and a report that could not have led to one is a `no`, which is no fault in the assertion.
+
+The other columns are:
 
 | Column | Meaning |
 |---|---|
