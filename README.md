@@ -282,8 +282,11 @@ format them with `!r` before they reach a terminal or a web page.
 
 ## Log Analysis
 
-The Jupyter Notebook in `log-analysis/` contains some basic analysis of the
-logs from NodeNorm (and, someday, NameRes) instances.
+Two marimo notebooks analyse request logs: `log-analysis/nodenorm/analyze_nodenorm_logs.py` for
+NodeNorm and `log-analysis/nameres/analyze_nameres_logs.py` for NameRes autocomplete lookups. Each
+reads every log export in its service's directory under `data/log-analysis/`, which is gitignored,
+and its first cell or the README beside it says how to get the logs. Open one with
+`uv run marimo edit <notebook>`.
 
 ## The dashboard website
 

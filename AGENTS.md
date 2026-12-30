@@ -9,8 +9,9 @@ Babel Validation is a test suite and web tools for validating outputs from [Babe
 ## About these files
 
 Agent instructions live in `AGENTS.md` files: this one, `tests/AGENTS.md` (writing tests),
-`website/AGENTS.md` (the dashboard) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm
-ES investigations). **Before writing or changing anything under `tests/` or `website/`, read
+`website/AGENTS.md` (the dashboard), `log-analysis/AGENTS.md` (the marimo log-analysis
+notebooks) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm ES investigations).
+**Before writing or changing anything under `tests/`, `website/` or `log-analysis/`, read
 that directory's `AGENTS.md`**, because not every agent loads it for you. Claude Code loads a
 subdirectory's file only when it opens a file there with the Read tool, so writing a new file
 there does not load it; some other agents load only the files between the repository root and
@@ -138,6 +139,8 @@ it. To fix a branch cut before the rename, run
 - `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `offered_babel_releases()` and `babel_release_params()` for asking NodeNorm ES for a particular release it holds, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
 - `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
+- `tools/nameres_logs.py` — reads NameRes lookup logs (CloudWatch Logs Insights JSON exports) from a directory: `parse_record()` reads one lookup line in any NameRes version's format, and `load_exports()` keeps each autocomplete lookup once, with a summary per file; standard library only, used by `log-analysis/nameres/analyze_nameres_logs.py`
+- `tools/nodenorm_logs.py` — reads NodeNorm request logs (Loki exports, loose or in tar archives) from a directory into per-request columns, de-duplicated, with a `FileSummary` per file saying what was read and skipped; standard library only, used by `log-analysis/nodenorm/analyze_nodenorm_logs.py`
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
@@ -381,7 +384,7 @@ the two halves of the codebase disagreed about where the cache was.
 
 ## Key Dependencies
 
-- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
+- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff, and marimo, matplotlib, numpy, pandas and seaborn for the notebooks in `log-analysis/` (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
 - `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
@@ -421,7 +424,15 @@ issue, so they stay here:
   hypothetical — issue #115 was filed with a marker in it and immediately failed the live suite.
   Quote a partial marker instead, dropping the closing `}}`, which the pattern needs to match. A
   one-line ```` ```yaml babel_tests: ``` ```` in prose is already safe: the block pattern requires a
-  newline after the key.
+  newline after the key. This is about *describing* the syntax: a block meant to run as a test of the
+  issue belongs in its description.
+- **To add tests to someone else's issue, follow Babel's rule**,
+  [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue):
+  append them below the author's text, leave that text alone, and don't put back tests that someone
+  removed. The one thing in the author's text that may change is a BabelTest that can't work as
+  written, or whose issue is being closed as a duplicate or not planned. The rule covers every
+  repository in the `Repositories` list, this one included, and is kept there because that is where
+  such issues are filed and where reporters are sent to read about it. Don't copy it here.
 - To check behaviour when no GitHub token is available, run with `GITHUB_TOKEN=` (set but
   empty) rather than unsetting it: `dotenv.load_dotenv()` will not override a key already
   present in `os.environ`, so this defeats the token in the developer's `.env` file
