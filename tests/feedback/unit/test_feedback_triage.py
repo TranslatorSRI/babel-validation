@@ -1197,6 +1197,63 @@ class TestCheck:
             assert [status for _target, _test, status, _message in rows] == ["rejected"]
 
 
+class TestGraphs:
+    TARGETS_INI = (
+        "[ci]\nRetrieverURL = https://r.example/\n[prod]\nRetrieverURL = https://down.example/\n"
+        "[exp]\nNodeNormURL = https://nn.example/\n"
+    )
+    MIXED = {
+        "tier_0": {
+            "releases": {"2026jul22": 1},
+            "unreadable": 0,
+            "graphs": [{"name": "kg", "babel_version": "2026jul22"}],
+        },
+        "tier_1": {
+            "releases": {"2026jul22": 1, "2025sep1": 2},
+            "unreadable": 1,
+            "graphs": [
+                {"name": "hpoa", "babel_version": "2025sep1"},
+                {"name": "ctkp", "babel_version": "2026jul22"},
+                {"name": "ctd", "babel_version": "2025sep1"},
+                {"name": "bad\nci tier 1: 2026jul22", "babel_version": None},
+            ],
+        },
+    }
+
+    def run(self, monkeypatch, tmp_path, *arguments):
+        answers = {
+            "https://r.example/": self.MIXED,
+            "https://down.example/": {"tier_0": self.MIXED["tier_0"], "tier_1": {"error": "ConnectionError"}},
+            None: None,
+        }
+        monkeypatch.setattr(feedback_triage, "fetch_graph_tiers", answers.__getitem__)
+        targets_ini = tmp_path / "targets.ini"
+        targets_ini.write_text(self.TARGETS_INI)
+        return feedback_triage.main(["graphs", "--targets-ini", str(targets_ini), *arguments])
+
+    def test_a_mixed_tier_names_the_graphs_on_each_release(self, monkeypatch, tmp_path, capsys):
+        assert self.run(monkeypatch, tmp_path, "--target", "ci") == 0
+        assert capsys.readouterr().out.splitlines() == [
+            "ci tier 0: 2026jul22",
+            "ci tier 1: 2026jul22 (1), 2025sep1 (2), unreadable (1)",
+            "    2026jul22: ctkp",
+            "    2025sep1: ctd, hpoa",
+            "    unreadable: bad ci tier 1: 2026jul22",
+        ]
+
+    def test_every_target_with_a_retriever_is_the_default_and_an_unread_tier_fails(self, monkeypatch, tmp_path, capsys):
+        assert self.run(monkeypatch, tmp_path) == 1
+        out = capsys.readouterr().out
+        assert "ci tier 0: 2026jul22" in out and "prod tier 1: could not be read (ConnectionError)" in out
+        assert "exp" not in out
+
+    def test_a_target_without_a_retriever_says_so_and_an_unknown_one_is_refused(self, monkeypatch, tmp_path, capsys):
+        assert self.run(monkeypatch, tmp_path, "--target", "exp") == 0
+        assert capsys.readouterr().out == "exp: no Retriever\n"
+        with pytest.raises(ValueError, match="nowhere"):
+            self.run(monkeypatch, tmp_path, "--target", "nowhere")
+
+
 class TestExistingIssues:
     @pytest.fixture
     def searches(self, monkeypatch):

@@ -37,6 +37,8 @@ Commands (``uv run python -m feedback_triage <command>``):
     sync        check every entry, rebuild the index, commit and push
     check FILE  run the BabelTests in a draft against several targets
     link        print a Babel Explorer link
+    graphs      print the Babel releases each target's knowledge graphs were built on, which say
+                whether a reporter can see a fix yet
 
 Several sessions can work at once. Each report has its own files, so two sessions never edit
 the same one; a claim is an exclusive create of queue/<N>.yaml; and every Git operation in the
@@ -64,7 +66,7 @@ import yaml
 from filelock import FileLock
 
 from babel_validation.sources.github.github_issues_test_cases import _NoAliasSafeLoader, body_has_tests
-from babel_validation.tools.generate_report import read_targets, sanitize
+from babel_validation.tools.generate_report import fetch_graph_tiers, read_targets, sanitize, summarize_graph_tier
 
 EXPLORER = "https://translatorsri.github.io/babel-explorer/"
 
@@ -1876,15 +1878,20 @@ def targets_ini_path(argument: Path | None) -> Path:
     raise ValueError(f"No targets.ini at {str(CHECKOUT_TARGETS_INI)!r}: pass --targets-ini")
 
 
+def check_targets(targets: list[str], config, targets_ini: Path) -> None:
+    """Raise ValueError if targets.ini, read into *config*, lacks any of the named targets."""
+    unknown = [target for target in targets if target not in config]
+    if unknown:
+        raise ValueError(f"No target {unknown!r} in {targets_ini}")
+
+
 def target_services(targets: list[str], targets_ini: Path) -> dict:
     """{target: (NodeNorm, NameRes)} for the named targets in tests/targets.ini."""
     # Imported here so that surveying and claiming do not need the services' modules.
     from babel_validation import CachedNameRes, CachedNodeNorm
 
     _names, _allowlist, config = read_targets(targets_ini)
-    unknown = [target for target in targets if target not in config]
-    if unknown:
-        raise ValueError(f"No target {unknown!r} in {targets_ini}")
+    check_targets(targets, config, targets_ini)
     return {
         target: (
             CachedNodeNorm.from_url(config[target]["NodeNormURL"]),
@@ -1938,6 +1945,41 @@ def check_summary(rows: list[tuple[str, str, str, str]]) -> dict[str, dict[str, 
         summary.setdefault(target, {}).setdefault(status, 0)
         summary[target][status] += 1
     return summary
+
+
+def target_graphs(targets: list[str] | None, targets_ini: Path) -> dict[str, dict | None]:
+    """{target: its Retriever's tiers}, as fetch_graph_tiers() gives them: None for a target without
+    a Retriever. With no targets named, every one that has a Retriever."""
+    names, _allowlist, config = read_targets(targets_ini)
+    if not targets:
+        targets = [name for name in names if config[name].get("RetrieverURL")]
+    check_targets(targets, config, targets_ini)
+    return {target: fetch_graph_tiers(config[target].get("RetrieverURL")) for target in targets}
+
+
+def render_graphs(target: str, tiers: dict | None) -> list[str]:
+    """
+    The lines that say which Babel releases a target's knowledge graphs were built on.
+
+    A tier on more than one release also gets a line per release naming its graphs, because a fix
+    shows only in results from the graphs that have it.
+    """
+    if tiers is None:
+        return [f"{target}: no Retriever"]
+    lines = []
+    for key, tier in tiers.items():
+        label = f"{target} {key.replace('_', ' ')}"
+        if "error" in tier:
+            lines.append(f"{label}: could not be read ({tier['error']})")
+            continue
+        lines.append(f"{label}: {summarize_graph_tier(tiers, key)}")
+        releases = [*tier["releases"], *([None] if tier["unreadable"] else [])]
+        if len(releases) > 1:
+            for release in releases:
+                # sanitize() keeps newlines, and a graph's name must not be able to start a line.
+                names = sorted(" ".join(g["name"].split()) for g in tier["graphs"] if g["babel_version"] == release)
+                lines.append(f"    {release or 'unreadable'}: {', '.join(names)}")
+    return lines
 
 
 # ---- command line ---------------------------------------------------------------------------
@@ -1998,6 +2040,13 @@ def main(argv=None):
     link_parser.add_argument("--target", action="append")
     link_parser.add_argument("--expected", action="append", default=[])
     link_parser.add_argument("--preset")
+    graphs_parser = commands.add_parser(
+        "graphs", help="Print the Babel releases each target's knowledge graphs were built on"
+    )
+    graphs_parser.add_argument(
+        "--target", action="append", help="A target in tests/targets.ini; may repeat (default: all with a Retriever)"
+    )
+    graphs_parser.add_argument("--targets-ini", type=Path, help="Default: tests/targets.ini in this checkout")
     args = parser.parse_args(argv)
 
     if args.command == "link":
@@ -2014,6 +2063,12 @@ def main(argv=None):
         if not rows:
             print("No BabelTests found in the draft.")
         return 0
+    if args.command == "graphs":
+        graphs = target_graphs(args.target, targets_ini_path(args.targets_ini))
+        for target, tiers in graphs.items():
+            print("\n".join(render_graphs(target, tiers)))
+        # An unread tier says nothing about whether a fix is visible, so it is not a success.
+        return int(any("error" in tier for tiers in graphs.values() for tier in (tiers or {}).values()))
 
     triage_dir = find_triage_dir(args.dir)
     if not (triage_dir / ".git").exists():

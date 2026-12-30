@@ -800,3 +800,100 @@ class TestUnattributedResults:
         results, counts, _ = build_results(records, TARGETS, ALLOWLIST)
         assert list(results[f"{key}[row=1]"]["outcomes"]) == ["dev"]
         assert counts["?"]["passed"] == 1
+
+
+class TestKnowledgeGraphs:
+    """The graphs' Babel releases, from each target's Retriever."""
+
+    TIER_0 = {"name": "translator_kg", "version": "1.0.2", "translator:babelVersion": "2026jul22"}
+    TIER_1 = {
+        "ctd_x": {"release": {"source": "ctd", "babel_version": "2025sep1", "release_version": "1.0.2"}},
+        "goa_x": {"release": {"source": "goa", "babel_version": "2025sep1"}},
+        "ctkp_x": {"release": {"source": "ctkp", "babel_version": "2026jul22"}},
+    }
+
+    def _serve(self, monkeypatch, tier_0, tier_1):
+        """Answer each tier's URL with a body, or raise it if it is an exception."""
+
+        class Response:
+            def __init__(self, body):
+                self.body = body
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return self.body
+
+        def fake_get(url, timeout=None):
+            body = {"tier_0": tier_0, "tier_1": tier_1}[url.rsplit("/", 1)[1]]
+            if isinstance(body, Exception):
+                raise body
+            return Response(body)
+
+        monkeypatch.setattr(generate_report.requests, "get", fake_get)
+
+    def _summaries(self, tiers):
+        return [generate_report.summarize_graph_tier(tiers, name) for name in ("tier_0", "tier_1")]
+
+    def test_each_tier_is_counted_and_listed(self, monkeypatch):
+        self._serve(monkeypatch, self.TIER_0, self.TIER_1)
+        tiers = generate_report.fetch_graph_tiers("https://r.example/")
+        assert tiers["tier_0"]["url"] == "https://r.example/metadata/tier_0"
+        assert tiers["tier_0"]["releases"] == {"2026jul22": 1}
+        assert list(tiers["tier_1"]["releases"].items()) == [("2026jul22", 1), ("2025sep1", 2)]
+        assert tiers["tier_1"]["graphs"][0] == {
+            "name": "ctd",
+            "babel_version": "2025sep1",
+            "version": "1.0.2",
+            "biolink_version": None,
+            "build_date": None,
+        }
+        assert self._summaries(tiers) == ["2026jul22", "2026jul22 (1), 2025sep1 (2)"]
+
+    def test_a_graph_without_a_readable_release_is_counted_not_dropped(self, monkeypatch):
+        hostile = {"release": {"source": "\x1b[31m<b>evil</b>", "babel_version": "<script>", "build_date": "x" * 999}}
+        self._serve(monkeypatch, self.TIER_0, {"ctd_x": self.TIER_1["ctd_x"], "bad": hostile})
+        tiers = generate_report.fetch_graph_tiers("https://r.example/")
+        tier = tiers["tier_1"]
+        assert (tier["releases"], tier["unreadable"]) == ({"2025sep1": 1}, 1)
+        bad = tier["graphs"][1]
+        assert bad["babel_version"] is None
+        assert "\x1b" not in bad["name"]
+        assert len(bad["build_date"]) < 100
+        assert "<script>" not in json.dumps(tiers)
+        assert self._summaries(tiers)[1] == "2025sep1 (1), unreadable (1)"
+
+    def test_every_graph_is_counted_past_the_most_listed(self, monkeypatch):
+        many = {str(i): {"release": {"source": str(i), "babel_version": "2025sep1"}} for i in range(500)}
+        self._serve(monkeypatch, self.TIER_0, many)
+        tier = generate_report.fetch_graph_tiers("https://r.example/")["tier_1"]
+        assert tier["releases"] == {"2025sep1": 500}
+        assert len(tier["graphs"]) == generate_report.MAX_GRAPHS_LISTED
+
+    def test_one_tier_failing_leaves_the_other(self, monkeypatch):
+        self._serve(monkeypatch, self.TIER_0, generate_report.requests.ConnectionError("secret detail"))
+        tiers = generate_report.fetch_graph_tiers("https://r.example/")
+        assert tiers["tier_1"] == {"url": "https://r.example/metadata/tier_1", "error": "ConnectionError"}
+        assert self._summaries(tiers) == ["2026jul22", None]
+
+    def test_a_body_that_is_not_graphs_is_an_error(self, monkeypatch):
+        self._serve(monkeypatch, {"detail": "not yet implemented"}, ["no"])
+        tiers = generate_report.fetch_graph_tiers("https://r.example/")
+        assert {tier["error"] for tier in tiers.values()} == {"RetrieverMetadataError"}
+
+    def test_the_report_and_history_line_carry_them(self, monkeypatch):
+        self._serve(monkeypatch, self.TIER_0, self.TIER_1)
+        monkeypatch.setattr(generate_report, "fetch_status", lambda url, service: {"status": "ok"})
+        config = configparser.ConfigParser()
+        config.read_string("[ci]\nRetrieverURL = https://r.example/\n[exp]\nNodeNormURL = https://nn.example/\n")
+        counts = collections.defaultdict(collections.Counter)
+        report = generate_report.build_report({}, counts, True, ["ci", "exp"], ALLOWLIST, config)
+        assert report["targets"]["ci"]["retriever_docs_url"] == "https://r.example/docs"
+        # A target with no Retriever is not one whose Retriever is down.
+        assert report["targets"]["exp"]["graph_tiers"] is None
+        assert report["targets"]["exp"]["retriever_docs_url"] is None
+        lines = generate_report.build_history_line(report)["targets"]
+        assert lines["ci"]["tier_0_babel_version"] == "2026jul22"
+        assert lines["ci"]["tier_1_babel_version"] == "2026jul22 (1), 2025sep1 (2)"
+        assert lines["exp"]["tier_1_babel_version"] is None

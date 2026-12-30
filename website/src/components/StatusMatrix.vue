@@ -2,7 +2,8 @@
   StatusMatrix.vue - the /status of every environment, side by side in
   deployment order, so that a value differing from its neighbours stands out.
   NodeNorm and NameRes get a section each, since they are loaded separately and
-  can be on different Babel releases; a third section holds the test counts.
+  can be on different Babel releases. A third section has the Babel releases
+  Translator's knowledge graphs were built on, and a fourth the test counts.
 
   Report values are untrusted: render them with {{ }} only, never v-html, and
   link only to URLs the generator built or validated (a section's `docsUrl`,
@@ -28,12 +29,14 @@ export default {
     sections() {
       // Hide a row no environment has a value for: the Elasticsearch rows on a
       // day with no NodeNorm ES target, say, would otherwise be a line of dashes.
+      // And a section with no rows left, as the knowledge graphs have in a report
+      // from before they were recorded.
       return STATUS_SECTIONS.map((section) => ({
         ...section,
         rows: section.rows.filter((row) =>
           this.targetNames.some((t) => this.statusValue(row, t) != null)
         ),
-      }));
+      })).filter((section) => section.rows.length);
     },
     countRows() {
       // Always show the outcomes that carry meaning; the rarer ones only when
@@ -71,6 +74,7 @@ export default {
     statusCellClass(statusRow, target) {
       const info = this.report.targets[target];
       if (statusRow.danger?.(info)) return 'cell-broken';
+      if (statusRow.warn?.(info)) return 'cell-differs';
       // Only rows the environments should agree on: see `compare` in STATUS_SECTIONS.
       if (!statusRow.compare) return '';
       // A service that reports nothing is not an odd one out: the majority is

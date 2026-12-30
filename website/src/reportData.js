@@ -120,6 +120,60 @@ function commonRows(service) {
   ];
 }
 
+// --- Knowledge graphs ----------------------------------------------------
+// Retriever's tiers of graphs. NodeNorm serving a Babel release does not put it
+// in Translator's results: those come from graphs normalized when they were
+// built, so each tier says which release that was, or how many of its graphs
+// are on the newest one it has. A target without a Retriever has a null
+// graph_tiers, and so did every target before 2026-12.
+export const GRAPH_TIERS = [
+  { key: 'tier_0', label: 'Tier 0', short: 'T0' },
+  { key: 'tier_1', label: 'Tier 1', short: 'T1' },
+];
+
+export function graphTier(target, key) {
+  return target.graph_tiers?.[key] ?? null;
+}
+
+// The tier's releases as [name, count], newest first, as the generator wrote
+// them, then any graphs whose release could not be read.
+function tierCounts(tier) {
+  const counts = Object.entries(tier.releases ?? {});
+  if (tier.unreadable) counts.push(['unreadable', tier.unreadable]);
+  return counts;
+}
+
+// `compact` is for the cards, which are too narrow for the table's wording.
+export function graphTierSummary(tier, compact = false) {
+  if (!tier) return null;
+  if (tier.error) return tier.error;
+  const counts = tierCounts(tier);
+  if (!counts.length) return null;
+  const [newest, count] = counts[0];
+  const total = counts.reduce((sum, [, n]) => sum + n, 0);
+  if (count < total) return compact ? `${count}/${total} on ${newest}` : `${count} of ${total} on ${newest}`;
+  return total > 1 && !compact ? `${newest} (all ${total})` : newest;
+}
+
+export function graphTierTitle(tier) {
+  if (!tier || tier.error) return null;
+  return tierCounts(tier)
+    .map(([release, n]) => `${release}: ${n} ${n === 1 ? 'graph' : 'graphs'}`)
+    .join(', ');
+}
+
+const graphRows = GRAPH_TIERS.map(({ key, label }) => ({
+  label,
+  value: (t) => graphTierSummary(graphTier(t, key)),
+  title: (t) => graphTierTitle(graphTier(t, key)),
+  href: (t) => graphTier(t, key)?.url,
+  danger: (t) => Boolean(graphTier(t, key)?.error || graphTier(t, key)?.unreadable),
+  // Amber for a mix within the tier, which is wrong whatever the other
+  // environments have. Not `compare`d with them as well, or with every
+  // environment mixed, one that is not would be shaded for being different.
+  warn: (t) => Object.keys(graphTier(t, key)?.releases ?? {}).length > 1,
+}));
+
 export const STATUS_SECTIONS = [
   {
     key: 'nodenorm',
@@ -207,6 +261,12 @@ export const STATUS_SECTIONS = [
       },
       { label: '/status time', value: (t) => millis(t.nameres_status.response_ms) },
     ],
+  },
+  {
+    key: 'graphs',
+    title: 'Knowledge graphs (Retriever)',
+    docsUrl: (t) => t.retriever_docs_url,
+    rows: graphRows,
   },
 ];
 

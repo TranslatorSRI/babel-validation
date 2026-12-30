@@ -2,7 +2,8 @@
 # generate_report.py - build the dashboard report from raw pytest outcomes.
 #
 # Reads the JSONL files written by `pytest --report-jsonl` (see tests/conftest.py),
-# fetches each target's NodeNorm/NameRes /status endpoint, and writes:
+# fetches each target's NodeNorm/NameRes /status endpoint and its Retriever's
+# knowledge graph metadata, and writes:
 #   - report.json:   the full latest-run report the dashboard renders
 #   - history.jsonl: an append-only one-line-per-run summary for trends
 #
@@ -34,6 +35,13 @@ from urllib.parse import unquote
 import requests
 
 from babel_validation.core.babel_release import babel_release_date
+from babel_validation.services.retriever import (
+    METADATA_TIMEOUT_SECONDS,
+    TIERS,
+    count_releases,
+    metadata_url,
+    parse_tier,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +52,9 @@ logger = logging.getLogger(__name__)
 
 STATUS_TIMEOUT_SECONDS = 30
 MAX_MESSAGE_CHARS = 500
+# A bound on hostile input: the tiers had 1 and 28 graphs in 2026-12. Every graph
+# is counted, whether or not it is listed.
+MAX_GRAPHS_LISTED = 200
 
 # Worst outcome wins when a nodeid has several records (phases, subtests).
 OUTCOME_SEVERITY = {
@@ -423,6 +434,64 @@ def fetch_status(status_url, service):
         return {"error": type(e).__name__}
 
 
+def fetch_graph_tier(url, tier):
+    """
+    GET the knowledge graphs in one Retriever tier, reduced to what says which
+    Babel release each was built on. A graph that does not say is kept, with a
+    babel_version of None, and counted as unreadable. Errors become just a type
+    name, for the same reason as in fetch_status.
+    """
+    try:
+        response = requests.get(url, timeout=METADATA_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        graphs = parse_tier(tier, response.json())
+        counts = count_releases(graphs)
+        return {
+            "url": url,
+            # Newest release first. Both these names and each graph's babel_version
+            # passed babel_release_date(), so they need no further escaping.
+            "releases": {release: count for release, count in counts.items() if release is not None},
+            "unreadable": counts.get(None, 0),
+            "graphs": [
+                {
+                    "name": sanitize(graph.name, 100),
+                    "babel_version": graph.babel_release,
+                    "version": sanitize(graph.version, 50),
+                    "biolink_version": sanitize(graph.biolink_version, 50),
+                    "build_date": sanitize(graph.build_date, 40),
+                }
+                for graph in graphs[:MAX_GRAPHS_LISTED]
+            ],
+        }
+    except Exception as e:
+        logger.warning("Could not fetch knowledge graphs from %r: %s", url, type(e).__name__)
+        return {"url": url, "error": type(e).__name__}
+
+
+def fetch_graph_tiers(retriever_url):
+    """Every tier of a target's Retriever by name ("tier_0"), or None if it has no Retriever."""
+    if not retriever_url:
+        return None
+    return {f"tier_{tier}": fetch_graph_tier(metadata_url(retriever_url, tier), tier) for tier in TIERS}
+
+
+def summarize_graph_tier(graph_tiers, name):
+    """
+    The Babel releases one tier is on as a line of text: "2026jul22", or
+    "2026jul22 (5), 2025sep1 (23)" for a mix. None if there is no such tier or
+    it could not be read.
+    """
+    tier = (graph_tiers or {}).get(name)
+    if not tier or "error" in tier:
+        return None
+    parts = list(tier["releases"].items())
+    if tier["unreadable"]:
+        parts.append(("unreadable", tier["unreadable"]))
+    if len(parts) == 1:
+        return parts[0][0]
+    return ", ".join(f"{release} ({count})" for release, count in parts)
+
+
 def read_raw_records(raw_dir):
     """Read every *.jsonl file in raw_dir. Bad lines are logged and skipped —
     one corrupt line must not sink the whole report."""
@@ -572,6 +641,7 @@ def build_report(results, counts, github_issues_ran, targets, allowlist, config)
         section = config[target]
         nodenorm_url = section.get("NodeNormURL")
         nameres_url = section.get("NameResURL")
+        retriever_url = section.get("RetrieverURL")
         # The configured backend rather than the one /status reports: NameRes
         # /status does not report one, and the NodeNorm tests already check the
         # configured one against /status. None for a service the environment
@@ -594,6 +664,8 @@ def build_report(results, counts, github_issues_ran, targets, allowlist, config)
             "nameres_status_url": nameres_status_url,
             "nodenorm_status": fetch_status(nodenorm_status_url, "nodenorm"),
             "nameres_status": fetch_status(nameres_status_url, "nameres"),
+            "retriever_docs_url": retriever_url.rstrip("/") + "/docs" if retriever_url else None,
+            "graph_tiers": fetch_graph_tiers(retriever_url),
             "counts": target_counts,
             "unreachable": total == 0 or target_counts["error"] == total,
         }
@@ -633,6 +705,11 @@ def build_history_line(report):
             # change shows up in the history diff on its own.
             "nameres_babel_version": nameres_status.get("babel_version"),
             "biolink_version": nodenorm_status.get("biolink_version"),
+            # What Translator's knowledge graphs were built on, which changes when
+            # new graphs are deployed. Text rather than counts, because the history
+            # page compares a field across runs as a whole.
+            "tier_0_babel_version": summarize_graph_tier(section.get("graph_tiers"), "tier_0"),
+            "tier_1_babel_version": summarize_graph_tier(section.get("graph_tiers"), "tier_1"),
             "nn_eq_records": eq_db.get("count"),
             # Named for Solr, but read from either backend's index. Runs before
             # 2026-11 read only the pre-v1.7 "solr" key, so they recorded null

@@ -25,6 +25,13 @@ import pytest
 import requests
 
 from babel_validation.core.babel_release import babel_release_date, match_babel_version
+from babel_validation.services.retriever import (
+    METADATA_TIMEOUT_SECONDS,
+    KnowledgeGraph,
+    RetrieverMetadataError,
+    metadata_url,
+    parse_tier,
+)
 
 # The longest repr() we will put into an assertion message, and the most keys we
 # will list from an object, so that a service returning something enormous or
@@ -61,8 +68,9 @@ def _fetch_json(url, timeout):
     # lru_cache does not cache an exception, so a failed fetch fails this test and is
     # retried by the next one, rather than being remembered for the rest of the run. That
     # is why the JSON-object check is in here too: in a caller, a gateway's brief 200 with
-    # `null` would be cached and fail every later test without another fetch. Both /status
-    # and an OpenAPI document are JSON objects, so neither caller needs anything else.
+    # `null` would be cached and fail every later test without another fetch. /status, an
+    # OpenAPI document and Retriever's metadata are all JSON objects, so no caller needs
+    # anything else.
     response = requests.get(url, timeout=timeout)
     assert response.ok, f"Could not GET {url}: {response}"
     body = response.json()
@@ -236,6 +244,27 @@ def get_status(target_info, url_key="NodeNormURL"):
     """
     status_url = urllib.parse.urljoin(target_info[url_key], "status")
     return status_url, _fetch_json(status_url, STATUS_TIMEOUT_SECONDS)
+
+
+def get_graphs(target_info, tier) -> list[KnowledgeGraph]:
+    """
+    GET the knowledge graphs a target's Retriever serves in one tier.
+
+    Fails the calling test if the metadata cannot be fetched, or describes no graphs. A graph
+    whose Babel release cannot be read is returned with a babel_release of None, for the caller
+    to fail on. A successful response is cached per URL for the process.
+
+    :param target_info: The target information for this set of tests, which must have a
+        RetrieverURL: not every target has a Retriever, so check for one first.
+    :param tier: One of babel_validation.services.retriever.TIERS.
+    :return: The tier's graphs, at least one.
+    """
+    url = metadata_url(target_info["RetrieverURL"], tier)
+    metadata = _fetch_json(url, METADATA_TIMEOUT_SECONDS)
+    try:
+        return parse_tier(tier, metadata)
+    except RetrieverMetadataError as e:
+        raise AssertionError(f"{url}: {e} (keys: {truncated_keys_repr(metadata)})") from e
 
 
 def nodenorm_version(target_info):

@@ -41,6 +41,10 @@ When writing new tests:
   whichever order the marks are in. Add a single mark at run time whose `raises=` is a tuple of
   every bug that applies on that target, as `expect_known_bugs()` in
   `tests/nameres/test_nameres_taxon_specific.py` does
+- **A test of what Translator's knowledge graphs contain is about the Babel release they were built
+  on, not the one NodeNorm serves**, so `require_babel_release()` is the wrong gate for it. Read
+  the graphs' own releases with `get_graphs()` from `service_checks.py`, and skip a target with no
+  `RetrieverURL`, as `tests/retriever/test_retriever_graphs.py` does
 - Checks that an endpoint's *response shape* matches what NodeNorm's OpenAPI document and its Redis
   implementation promise go in `tests/nodenorm/test_nodenorm_endpoints.py`, which runs against every
   target; per-CURIE data regressions go in `by_issue/`

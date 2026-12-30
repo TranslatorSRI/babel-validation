@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from babel_validation.core.graph_expectations import load_graph_expectations
+
 pytestmark = pytest.mark.unit
 
 config = configparser.ConfigParser()
@@ -31,7 +33,7 @@ def test_backend_and_openapi_path_agree(name):
     )
 
 
-SERVICE_URL_KEYS = ("NodeNormURL", "NameResURL")
+SERVICE_URL_KEYS = ("NodeNormURL", "NameResURL", "RetrieverURL")
 
 
 def test_targets_sharing_a_service_say_which_is_the_side_branch():
@@ -62,3 +64,9 @@ def test_side_branch_of_names_another_target(name):
     assert parent != name and parent in config.sections(), (
         f"[{name}] has SideBranchOf = {parent}, which is not another section."
     )
+
+
+def test_every_retriever_has_expected_graphs_and_no_other_target_does():
+    # A target with an entry but no RetrieverURL is skipped, so its entry would never be checked.
+    expected = load_graph_expectations(Path(__file__).parent.parent / "retriever_graphs.yaml")
+    assert set(expected) == {name for name in config.sections() if config[name].get("RetrieverURL")}

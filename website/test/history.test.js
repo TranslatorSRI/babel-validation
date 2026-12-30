@@ -63,6 +63,20 @@ describe('what changed since the previous run', () => {
     expect(cells.filter((text) => text.includes('NameRes on'))).toHaveLength(1);
   });
 
+  it("reports the knowledge graphs' Babel releases moving", async () => {
+    const line = (date, tier_1_babel_version) =>
+      JSON.stringify({ date, targets: { ci: { tier_0_babel_version: '2026jul22', tier_1_babel_version, counts: {} } } });
+    const wrapper = await mountWith([line('a', '2026jul22 (5), 2025sep1 (23)'), line('b', '2026jul22')]);
+    expect(wrapper.vm.changes).toEqual([
+      {
+        target: 'ci',
+        label: 'Tier 1 graphs Babel version',
+        from: '2026jul22 (5), 2025sep1 (23)',
+        to: '2026jul22',
+      },
+    ]);
+  });
+
   it('does not report a field the previous run did not record yet', async () => {
     const before = JSON.stringify({ date: 'a', targets: { dev: { babel_version: 'x', counts: {} } } });
     const now = JSON.stringify({
