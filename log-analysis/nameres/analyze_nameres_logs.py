@@ -15,11 +15,12 @@ def title(mo):
     build a **benchmark** we can replay against an alternate NameRes implementation
     backed by **ElasticSearch**.
 
-    Autocomplete is the case worth isolating. It is a small slice of NameRes traffic
-    (~3% of lookups in a general export) but it is by far the worst-behaved: in a
-    mixed sample, autocomplete p95 Solr wait was ~2.8 s against ~43 ms for exact
-    lookups, with a p99 of several minutes. It is also the most latency-sensitive
-    mode, since a user is waiting on it between keystrokes.
+    Autocomplete is the case worth isolating. In the mixed export measured for
+    [#139](https://github.com/TranslatorSRI/babel-validation/issues/139) it was ~3% of
+    lookups and by far the worst-behaved: p95 Solr wait was ~2.8 s against ~43 ms for
+    other lookups. It is also the most latency-sensitive mode, since a user is waiting on
+    it between keystrokes. Mixing the two would make every aggregate a weighted average of
+    two populations that behave nothing alike, so this notebook sets other lookups aside.
 
     Each log line reports two latencies: total request time (`took`) and the portion
     spent **waiting for Solr**. A typical line looks like:
@@ -40,9 +41,12 @@ def title(mo):
     are kept, with no Solr wait, so that total latency still counts the callers who
     waited for them.
 
-    Exports are downloaded from CloudWatch Logs Insights with the autocomplete
-    filter applied at query time, so the whole result budget is spent on the mode we
-    care about rather than on the ~97% of traffic we do not:
+    ## Getting the logs
+
+    Export JSON from CloudWatch Logs Insights and put it anywhere under
+    `data/log-analysis/nameres/` at the repository root, under any name. Any query that
+    returns `@timestamp` and `@message` for NameRes's log lines will do, but filtering for
+    autocomplete spends the 10,000 rows CloudWatch allows on the lookups analysed here:
 
     ```
     SOURCE "[application logs]" START=-10w END=now
@@ -52,9 +56,9 @@ def title(mo):
     | limit 10000
     ```
 
-    Non-autocomplete analysis lived here previously and will return in its own
-    notebook; mixing the two made every aggregate a weighted average of two
-    populations that behave nothing alike.
+    With `sort @timestamp desc`, an export that hits the limit is still complete from its
+    first row's time to its last: only earlier rows are missing. To go further back, export
+    an earlier window and put that file there too. Exports may overlap.
     """)
     return
 
@@ -64,9 +68,9 @@ def imports():
     import ast
     import json
     import re
+    from collections import Counter
     from dataclasses import asdict, dataclass
-    from datetime import datetime
-    from itertools import combinations
+    from datetime import datetime, timedelta
 
     import altair as alt
     import marimo as mo
@@ -74,10 +78,10 @@ def imports():
     import pandas as pd
 
     return (
+        Counter,
         alt,
         asdict,
         ast,
-        combinations,
         dataclass,
         datetime,
         json,
@@ -85,6 +89,7 @@ def imports():
         np,
         pd,
         re,
+        timedelta,
     )
 
 
@@ -96,32 +101,10 @@ def log_path(mo):
     # directory — past the `log-analysis/nameres/.gitignore` that exists to catch
     # them — depending on where the notebook was opened from.
     NOTEBOOK_DIR = mo.notebook_dir()
-    REPO_ROOT = NOTEBOOK_DIR.parents[1]
 
-    # Raw NameRes autocomplete-only log exports (CloudWatch Logs Insights JSON
-    # dumps). Every `nameres-autocomplete-only-*.json` file in LOG_DIR is loaded and
-    # concatenated, so widening the window means dropping in another export.
-    #
-    # The glob is deliberately narrow: LOG_DIR also holds general (all-mode) exports,
-    # and loading those here would both dilute the analysis and trip the
-    # overlapping-span check below.
-    #
-    # These exports are large and are intentionally NOT checked into the repository:
-    # `data/` is a symlink to a shared, gitignored data directory.
-    LOG_DIR = REPO_ROOT / "data" / "log-analysis" / "nameres"
-    LOG_PATHS = sorted(LOG_DIR.glob("nameres-autocomplete-only-*.json"))
-
-    if not LOG_PATHS:
-        raise FileNotFoundError(
-            f"No autocomplete-only log exports matched "
-            f"{LOG_DIR}/nameres-autocomplete-only-*.json — is the data/ symlink in place?"
-        )
-
-    mo.md(
-        f"Reading **{len(LOG_PATHS)}** autocomplete-only export(s) from `{LOG_DIR}`:\n\n"
-        + "\n".join(f"- `{_p.name}` ({_p.stat().st_size / 1e6:.1f} MB)" for _p in LOG_PATHS)
-    )
-    return LOG_PATHS, NOTEBOOK_DIR
+    # Exports are large, so they are not checked in: `data/` is gitignored.
+    LOG_DIR = NOTEBOOK_DIR.parents[1] / "data" / "log-analysis" / "nameres"
+    return LOG_DIR, NOTEBOOK_DIR
 
 
 @app.cell(hide_code=True)
@@ -135,12 +118,8 @@ def load_section(mo):
     `only_taxa`) are `|`-delimited in the log and normalized here into lists; an empty
     value or the literal `None` becomes an empty list (i.e. no filter).
 
-    All autocomplete-only exports in `LOG_DIR` are loaded together. Because Logs
-    Insights exports are plain time-window dumps with no record IDs, two exports
-    covering the same window would silently double-count the same lookups — so we
-    compute each file's time span up front and **refuse to load overlapping exports**
-    rather than skew every statistic downstream. (De-duplicating overlapping exports
-    is future work; for now the fix is to re-export non-overlapping windows.)
+    Every `.json` file under `data/log-analysis/nameres/` is read, and the table below says
+    what was in each. A lookup that turns up in more than one export is counted once.
     """)
     return
 
@@ -306,108 +285,198 @@ def parser(ast, dataclass, datetime, json, re):
 
 
 @app.cell
-def span_helpers(combinations, datetime):
-    def log_file_span(records: list[dict]) -> tuple[datetime, datetime]:
-        """Earliest and latest `@timestamp` across every record in one export.
+def load_helpers(Counter, dataclass, datetime, json, timedelta):
+    # The most rows CloudWatch Logs Insights will return for one query.
+    INSIGHTS_ROW_LIMIT = 10_000
 
-        Uses the raw records rather than the parsed lookups, so a file's span
-        reflects the window that was exported even if few lines are lookups.
+    @dataclass
+    class LoadedExports:
+        entries: list  # the QueryLogEntry of every distinct autocomplete lookup
+        files: list  # one dict per file, for the summary table
+        unreadable: list  # {"file", "line"} for each lookup line that could not be read
+        covered: list  # (start, end) of the periods the exports cover, merged
+
+    def record_key(record: dict) -> tuple:
+        """What tells one log event from another, using only fields every export has.
+
+        `@message` holds the container runtime's own timestamp, to the nanosecond.
+        `@timestamp`, to the millisecond, stands in where a message is plain text.
         """
-        times = [datetime.fromisoformat(rec["@timestamp"]) for rec in records]
-        if not times:
-            raise ValueError("Log export contains no records")
-        return min(times), max(times)
+        message = record["@message"]
+        if not isinstance(message, dict):
+            return (None, record["@timestamp"], str(message))
+        k8s = message.get("kubernetes")
+        pod = k8s.get("pod_name") if isinstance(k8s, dict) else None
+        return (str(pod), str(message.get("time") or record["@timestamp"]), str(message.get("log")))
 
-    def assert_no_overlapping_spans(spans: dict[str, tuple[datetime, datetime]]) -> None:
-        """Raise if any two exports cover overlapping time ranges.
+    def merge_spans(spans: list) -> list:
+        """Merge overlapping or touching (start, end) pairs into a sorted, disjoint list."""
+        merged = []
+        for start, end in sorted(spans):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        return merged
 
-        Logs Insights exports carry no per-record ID, so overlapping windows would
-        double-count the same lookups and quietly bias every statistic below. Until
-        we have a way to de-duplicate across files, refuse to load them together.
+    def read_export(path) -> tuple[list, list, str]:
+        """(rows, their times, "") from one file, or ([], [], why it was skipped)."""
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, RecursionError):
+            return [], [], "not valid JSON"
+        if rows == []:
+            return [], [], "no rows"
+        not_an_export = "not a Logs Insights export with @timestamp and @message in every row"
+        if not isinstance(rows, list) or not all(isinstance(row, dict) and "@message" in row for row in rows):
+            return [], [], not_an_export
+        try:
+            times = [datetime.fromisoformat(row["@timestamp"]) for row in rows]
+            min(times)  # raises TypeError if only some have a time zone
+            return rows, times, ""
+        except (KeyError, TypeError, ValueError):
+            return [], [], not_an_export
 
-        Spans are treated as closed intervals: two exports that merely touch at an
-        endpoint are rejected, because that shared instant really can hold the same
-        log line twice.
+    def what_the_limit_cut_off(times: list) -> str:
+        """Which rows an export that reached Logs Insights' limit is missing."""
+        if times == sorted(times, reverse=True):
+            where = f"before {min(times)}"
+        elif times == sorted(times):
+            where = f"after {max(times)}"
+        else:
+            where = "anywhere in this period, because the query did not sort by time"
+        return f"has exactly as many rows as CloudWatch returns, so rows may be missing {where}"
+
+    def load_exports(log_dir, parse_record, row_limit: int = INSIGHTS_ROW_LIMIT) -> LoadedExports:
+        """Read every .json file under `log_dir`, keeping each autocomplete lookup once.
+
+        Raises ValueError if many lookup lines can't be read, since that means NameRes has
+        changed its log format, and leaving them out would make that version's traffic look
+        as if it never happened. A few are only reported: NameRes logs filters exactly as the
+        caller sent them, and long lines may be split in two, so an odd request can produce a
+        line that nothing could read, and one request must not block every export.
         """
-        clashes = [
-            (name_a, span_a, name_b, span_b)
-            for (name_a, span_a), (name_b, span_b) in combinations(sorted(spans.items()), 2)
-            if span_a[0] <= span_b[1] and span_b[0] <= span_a[1]
-        ]
-        if clashes:
-            detail = "\n".join(
-                f"  - {a} ({a_span[0]} .. {a_span[1]})\n    overlaps {b} ({b_span[0]} .. {b_span[1]})"
-                for a, a_span, b, b_span in clashes
+        entries, files, unreadable, spans = [], [], [], []
+        seen = Counter()  # record_key -> the most times any one export so far holds it
+        lookups = 0
+        for path in sorted(p for p in log_dir.rglob("*.json") if p.is_file()):
+            name = path.relative_to(log_dir)
+            if any(part.startswith(".") for part in name.parts):
+                continue
+            rows, times, problem = read_export(path)
+            counts = Counter()
+            in_this_file = Counter()
+            for row in rows:
+                # Logs Insights returns each event once, so a key repeated within an export
+                # is a separate event; only what an earlier export also holds is a duplicate.
+                key = record_key(row)
+                in_this_file[key] += 1
+                if in_this_file[key] <= seen[key]:
+                    counts["duplicates dropped"] += 1
+                    continue
+                try:
+                    entry = parse_record(row, source_file=name.as_posix())
+                except ValueError as e:
+                    counts["unreadable lookups"] += 1
+                    unreadable.append({"file": name.as_posix(), "line": str(e)})
+                    continue
+                if entry is None:
+                    counts["other lines"] += 1
+                elif entry.autocomplete:
+                    counts["autocomplete lookups"] += 1
+                    entries.append(entry)
+                else:
+                    counts["other lookups"] += 1
+            seen |= in_this_file
+            lookups += counts["autocomplete lookups"] + counts["other lookups"] + counts["unreadable lookups"]
+            if times:
+                spans.append((min(times), max(times)))
+            files.append(
+                {
+                    "file": name.as_posix(),
+                    "status": "skipped" if problem else "loaded",
+                    "rows": len(rows),
+                    "autocomplete lookups": counts["autocomplete lookups"],
+                    "other lookups": counts["other lookups"],
+                    "other lines": counts["other lines"],
+                    "duplicates dropped": counts["duplicates dropped"],
+                    "unreadable lookups": counts["unreadable lookups"],
+                    "from": min(times, default=None),
+                    "to": max(times, default=None),
+                    "notes": problem or (what_the_limit_cut_off(times) if len(rows) == row_limit else ""),
+                }
             )
+
+        if len(unreadable) > max(5, lookups / 100):
             raise ValueError(
-                f"{len(clashes)} pair(s) of log exports cover overlapping time "
-                f"spans, which would double-count lookups:\n{detail}\n"
-                f"Remove or re-export one of each pair so the windows are disjoint."
+                f"{len(unreadable):,} of {lookups:,} lookup lines could not be read, so NameRes has "
+                f"probably changed its log format. The first: {unreadable[0]['line']}"
             )
+        return LoadedExports(entries, files, unreadable, merge_spans(spans))
 
-    return assert_no_overlapping_spans, log_file_span
+    def gaps_between(covered: list, at_least: timedelta = timedelta(hours=1)) -> list:
+        """The (start, end) of each stretch between covered periods that no export covers."""
+        return [(a[1], b[0]) for a, b in zip(covered, covered[1:]) if b[0] - a[1] >= at_least]
+
+    return gaps_between, load_exports
 
 
 @app.cell
-def loader(
-    LOG_PATHS,
-    assert_no_overlapping_spans,
-    json,
-    log_file_span,
-    mo,
-    parse_record,
-    pd,
-):
-    # Pass 1: read every export and work out what window it covers, so that an
-    # overlap fails fast rather than after minutes of regex parsing.
-    records_by_file = {path.name: json.loads(path.read_text()) for path in LOG_PATHS}
-    log_file_spans = {name: log_file_span(recs) for name, recs in records_by_file.items()}
-    assert_no_overlapping_spans(log_file_spans)
+def loader(LOG_DIR, gaps_between, load_exports, mo, parse_record, pd):
+    loaded = load_exports(LOG_DIR, parse_record)
+    entries = loaded.entries
+    log_file_summary = pd.DataFrame(loaded.files)
 
-    # Pass 2: parse the lookup lines, oldest export first.
-    raw_records: list[dict] = []
-    # Not annotated: marimo copies the annotation into the signature of every cell that uses
-    # `entries`, as a name those cells do not define, and ruff rejects it (F821).
-    entries = []
-    skipped_records = 0
-    _summary_rows = []
-    for _name in sorted(records_by_file, key=lambda n: log_file_spans[n][0]):
-        _recs = records_by_file[_name]
-        _kept = 0
-        for _rec in _recs:
-            _entry = parse_record(_rec, source_file=_name)
-            if _entry is None:
-                skipped_records += 1
-            else:
-                entries.append(_entry)
-                _kept += 1
-        raw_records.extend(_recs)
-        _start, _end = log_file_spans[_name]
-        _summary_rows.append(
-            {
-                "file": _name,
-                "records": len(_recs),
-                "lookups": _kept,
-                "from": _start,
-                "to": _end,
-                "span": _end - _start,
-            }
+    _warnings = []
+    _skipped = sum(_f["status"] == "skipped" for _f in loaded.files)
+    if _skipped:
+        _warnings.append(mo.md(f"**{_skipped} file(s) were not loaded.** The table gives the reason for each."))
+    if any(_f["status"] == "loaded" and _f["notes"] for _f in loaded.files):
+        _warnings.append(mo.md("**Some exports reached CloudWatch's row limit.** The table says what may be missing."))
+    if loaded.unreadable:
+        _warnings.append(
+            mo.vstack(
+                [
+                    mo.md(
+                        f"**{len(loaded.unreadable)} lookup line(s) could not be read** and are left out. The first few:"
+                    ),
+                    pd.DataFrame(loaded.unreadable[:5]),
+                ]
+            )
         )
+    _gaps = gaps_between(loaded.covered)
+    if _gaps:
+        _warnings.append(
+            mo.vstack(
+                [
+                    mo.md("**No export covers these periods,** so a gap in a chart below may not be a quiet period:"),
+                    pd.DataFrame(_gaps, columns=["from", "to"]),
+                ]
+            )
+        )
+    _report = [
+        *([log_file_summary] if loaded.files else []),
+        *[mo.callout(_warning, kind="warn") for _warning in _warnings],
+    ]
 
-    log_file_summary = pd.DataFrame(_summary_rows)
-
-    mo.vstack(
-        [
-            mo.md(
-                f"Parsed **{len(entries):,}** lookup entries from "
-                f"**{len(raw_records):,}** records across "
-                f"**{len(LOG_PATHS)}** export(s) "
-                f"(skipped {skipped_records:,} non-lookup records)."
-            ),
-            log_file_summary,
-        ]
+    mo.stop(
+        not entries,
+        mo.vstack(
+            [
+                mo.callout(
+                    mo.md(
+                        f"No NameRes autocomplete lookups were found under `{LOG_DIR}`. See *Getting the logs* above."
+                    ),
+                    kind="danger",
+                ),
+                *_report,
+            ]
+        ),
     )
-    return entries, log_file_summary
+    mo.vstack(
+        [mo.md(f"**{len(entries):,}** distinct autocomplete lookups from {len(loaded.files)} file(s)."), *_report]
+    )
+    return entries, loaded, log_file_summary
 
 
 @app.cell
@@ -420,16 +489,6 @@ def dataframe(asdict, entries, np, pd):
     # instances; rebuild from `entries` there rather than adding them back here.
     df = pd.DataFrame([asdict(e) for e in entries]).drop(columns=["pod_name", "image_tag"])
     df["time"] = pd.to_datetime(df["time"])
-
-    # This notebook is autocomplete-only; a stray exact lookup means the export was
-    # built with the wrong Logs Insights filter, which would quietly bias every
-    # aggregate below.
-    if not df["autocomplete"].all():
-        raise ValueError(
-            f"{int((~df['autocomplete']).sum()):,} of {len(df):,} entries are not "
-            f"autocomplete=True — was this export downloaded without the "
-            f"`autocomplete=True` filter?"
-        )
 
     # Some clients send biolink_types=[''] (an empty string rather than no filter);
     # treat that as "no filter" so the filter-usage counts mean what they say.
@@ -461,7 +520,7 @@ def measures_header(mo):
     mo.md(r"""
     # Overall measures
 
-    Headline numbers for the autocomplete traffic in the export, then a latency
+    Headline numbers for the autocomplete traffic in the exports, then a latency
     breakdown by requested result `limit`. NameRes reports two latencies per
     request: **`took_ms`** (total request time) and **`solr_wait_ms`** (time waiting
     for Solr). Their difference is the **app overhead** spent inside the NameRes web
@@ -472,10 +531,12 @@ def measures_header(mo):
 
 
 @app.cell
-def overall_stats(df, mo):
+def overall_stats(df, loaded, mo):
     _n = len(df)
     _span = df["time"].max() - df["time"].min()
-    _reqs_per_day = _n / (_span.total_seconds() / 86400) if _span.total_seconds() else float("nan")
+    # Only the days the exports cover, so that a gap between two exports doesn't lower the rate.
+    _days_covered = sum((_end - _start).total_seconds() for _start, _end in loaded.covered) / 86400
+    _reqs_per_day = _n / _days_covered if _days_covered else float("nan")
 
     mo.md(f"""
     - **Time range:** {df["time"].min()} → {df["time"].max()} &nbsp; ({_span})
@@ -543,9 +604,7 @@ def viz_header(mo):
 
 @app.cell
 def viz_setup(alt, mo):
-    # Altair caps embedded data at 5,000 rows by default. The autocomplete-only
-    # exports are well under that today, but lifting the cap keeps the charts
-    # working as more export windows are added.
+    # Altair caps embedded data at 5,000 rows by default, and a single export can hold 10,000.
     alt.data_transformers.disable_max_rows()
     mo.md("_Altair row limit disabled for this session._")
     return
@@ -692,27 +751,24 @@ def time_caption(mo):
     mo.md(r"""
     ### Temporal coverage
 
-    Unlike the general (all-mode) exports, the autocomplete-only query is selective
-    enough that a 10-week window comes back well under the CloudWatch 10,000-row
-    cap — so this is the *complete* autocomplete population for the window, not a
-    sample of it. The per-day counts below are therefore real traffic volume, though
-    they are still subject to the log retention window.
+    Lookups per day. A day an export covers only partly, or not at all, looks quieter than
+    it was: check it against the periods in the table of files.
     """)
     return
 
 
 @app.cell
 def time_chart(alt, df):
-    _daily = df.set_index("time").resample("D").size().reset_index(name="lines")
+    _daily = df.set_index("time").resample("D").size().reset_index(name="lookups")
     _tc = (
         alt.Chart(_daily)
         .mark_bar()
         .encode(
             alt.X("time:T", title="Day"),
-            alt.Y("lines:Q", title="log lines in export"),
-            tooltip=["time:T", "lines:Q"],
+            alt.Y("lookups:Q", title="autocomplete lookups"),
+            tooltip=["time:T", "lookups:Q"],
         )
-        .properties(height=240, title="Sampled log lines per day")
+        .properties(height=240, title="Autocomplete lookups per day")
     )
     _tc
     return
@@ -1083,7 +1139,7 @@ def bench_export(
 
     benchmark_payload = {
         "mode": "autocomplete",
-        "source_logs": sorted(log_file_summary["file"]),
+        "source_logs": sorted(log_file_summary.loc[log_file_summary["status"] == "loaded", "file"]),
         "log_span": [str(df["time"].min()), str(df["time"].max())],
         "generated_from_rows": int(len(df)),
         "num_cases": len(benchmark_cases),
@@ -1141,18 +1197,10 @@ def next_steps(mo):
        the slowest single keystroke in it — worth promoting to a headline comparison
        between backends.
 
-    5. **Bring back non-autocomplete analysis.** Exact-match lookups were split out
-       of this notebook because mixing the two populations made every aggregate a
-       weighted average of two things that behave nothing alike (p95 Solr wait
-       ~2.8 s vs ~43 ms). They deserve their own notebook over the general
-       `data/log-analysis/nameres/` exports, sharing this one's parser.
+    5. **Analyse the other lookups.** The loader counts them and leaves them out, for the
+       reason given at the top. They deserve their own notebook, sharing this one's parser.
 
-    6. **De-duplicate overlapping exports.** `assert_no_overlapping_spans` currently
-       refuses overlapping windows outright. Logs Insights records carry no ID, so
-       de-duplication would have to key on something like (`@timestamp`,
-       `pod_name`, log line).
-
-    7. **Extra breakdowns.** Latency by `biolink_types` filter set, by prefix/taxa
+    6. **Extra breakdowns.** Latency by `biolink_types` filter set, by prefix/taxa
        filters, and by pod / image tag, to check for per-instance or per-version
        effects. `pod_name` and `image_tag` are parsed onto `entries` but kept off
        `df`, since `df` is rendered in full into the shared HTML export and nothing

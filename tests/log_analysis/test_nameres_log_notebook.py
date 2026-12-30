@@ -5,17 +5,17 @@ an importable module: its directory name contains a hyphen and its cells are
 `@app.cell` functions rather than module-level defs. So we load it by path and
 pull the helpers out with `Cell.run()`, which resolves a cell's ancestors for us.
 
-Only cells with *no* data dependency are run here. `parser`, `span_helpers` and
+Only cells with *no* data dependency are run here. `parser`, `load_helpers` and
 `chain_helpers` exist as separate cells precisely so this is possible: the log
 exports they operate on are large and deliberately not checked in, so any test
-that had to run `log_path` or `loader` could not run in CI.
+that had to run `loader` could not run in CI.
 """
 
 import importlib.util
 import json
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -46,12 +46,6 @@ def notebook():
 @pytest.fixture(scope="module")
 def parser(notebook):
     _output, defs = notebook.parser.run()
-    return defs
-
-
-@pytest.fixture(scope="module")
-def spans(notebook):
-    _output, defs = notebook.span_helpers.run()
     return defs
 
 
@@ -380,78 +374,144 @@ def test_parse_filter_list_normalizes_empty_filters(notebook, raw, expected):
     assert defs["parse_record"](_record(line)).only_prefixes == expected
 
 
-# --- log_file_span ----------------------------------------------------------
+# --- load_exports -------------------------------------------------------------
 
 
-def test_log_file_span_returns_earliest_and_latest(spans):
-    records = [
-        {"@timestamp": "2026-08-10 00:00:00.000"},
-        {"@timestamp": "2026-08-03 14:47:06.540"},
-        {"@timestamp": "2026-09-01 19:03:34.522"},
-    ]
-    start, end = spans["log_file_span"](records)
-    assert start == datetime(2026, 8, 3, 14, 47, 6, 540000)
-    assert end == datetime(2026, 9, 1, 19, 3, 34, 522000)
-
-
-def test_log_file_span_rejects_an_empty_export(spans):
-    with pytest.raises(ValueError, match="no records"):
-        spans["log_file_span"]([])
-
-
-# --- assert_no_overlapping_spans --------------------------------------------
-
-
-def _span(start, end):
-    return (datetime.fromisoformat(start), datetime.fromisoformat(end))
-
-
-def test_disjoint_spans_are_accepted(spans):
-    spans["assert_no_overlapping_spans"](
-        {
-            "a.json": _span("2026-08-03", "2026-08-25"),
-            "b.json": _span("2026-08-27", "2026-09-01"),
-        }
+def _lookup(query="autism", autocomplete=True):
+    return LOOKUP_LINE.replace('"autism"', json.dumps(query)).replace(
+        "autocomplete=True", f"autocomplete={autocomplete}"
     )
 
 
-def test_a_single_export_never_overlaps_itself(spans):
-    spans["assert_no_overlapping_spans"]({"a.json": _span("2026-08-03", "2026-09-01")})
+def _row(second, line=None, pod="pod-a", logged_at=None):
+    """One exported row, `second` seconds into the day."""
+    timestamp = f"2026-09-01 00:{second // 60:02}:{second % 60:02}.000"
+    record = _record(line or _lookup(), timestamp=timestamp)
+    record["@message"]["kubernetes"]["pod_name"] = pod
+    record["@message"]["time"] = logged_at or f"{timestamp.replace(' ', 'T')}000000Z"
+    return record
 
 
-def test_no_exports_is_not_an_error(spans):
-    spans["assert_no_overlapping_spans"]({})
+@pytest.fixture
+def load(notebook, parser, tmp_path):
+    """Write each {file name: rows or raw text} to a directory and load it."""
+    _output, defs = notebook.load_helpers.run()
+
+    def _load(files):
+        for name, content in files.items():
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content if isinstance(content, str) else json.dumps(content))
+        return defs["load_exports"](tmp_path, parser["parse_record"])
+
+    return _load
+
+
+def test_loads_every_json_file_whatever_its_name(load):
+    loaded = load({"log-analytics-results.json": [_row(1)], "older/b.json": [_row(2)], "notes.txt": "hello"})
+    assert [f["file"] for f in loaded.files] == ["log-analytics-results.json", "older/b.json"]
+    assert [f["status"] for f in loaded.files] == ["loaded", "loaded"]
+    assert [e.source_file for e in loaded.entries] == ["log-analytics-results.json", "older/b.json"]
+
+
+def test_keeps_autocomplete_lookups_and_counts_the_rest(load):
+    rows = [_row(1), _row(2, _lookup(autocomplete=False)), _row(3, "INFO:api.server:Starting up")]
+    loaded = load({"mixed.json": rows})
+    assert len(loaded.entries) == 1
+    (summary,) = loaded.files
+    assert (summary["rows"], summary["autocomplete lookups"]) == (3, 1)
+    assert (summary["other lookups"], summary["other lines"]) == (1, 1)
+
+
+def test_a_row_in_two_exports_is_counted_once(load):
+    loaded = load({"a.json": [_row(1), _row(2)], "b.json": [_row(2), _row(3)]})
+    assert [e.time.second for e in loaded.entries] == [1, 2, 3]
+    assert [f["duplicates dropped"] for f in loaded.files] == [0, 1]
+
+
+def test_an_export_repeats_a_row_only_if_nameres_logged_it_twice(load):
+    """Logs Insights returns each log event once, so identical rows in one export are two
+    lookups. A second export holding both has nothing new; one holding three has one."""
+    twin = _row(1)
+    loaded = load({"a.json": [twin, twin], "b.json": [twin, twin, twin]})
+    assert len(loaded.entries) == 3
+    assert [f["duplicates dropped"] for f in loaded.files] == [0, 2]
+
+
+@pytest.mark.parametrize("other", [_row(1, pod="pod-b"), _row(1, logged_at="2026-09-01T00:00:01.000000001Z")])
+def test_the_same_line_from_another_pod_or_moment_is_another_lookup(load, other):
+    assert len(load({"a.json": [_row(1)], "b.json": [other]}).entries) == 2
+
+
+def test_duplicates_are_found_when_the_exports_selected_different_fields(load):
+    with_stream = {**_row(1), "@logStream": "stream-1", "@log": "group"}
+    assert len(load({"a.json": [_row(1)], "b.json": [with_stream]}).entries) == 1
 
 
 @pytest.mark.parametrize(
-    "case, b_span",
+    "content, reason",
     [
-        ("partial", ("2026-08-20", "2026-09-01")),
-        ("contained", ("2026-08-10", "2026-08-12")),
-        ("identical", ("2026-08-03", "2026-08-25")),
-        # Closed intervals: a shared endpoint can hold the same log line twice.
-        ("touching", ("2026-08-25", "2026-09-01")),
+        ("{not json", "not valid JSON"),
+        ("[" * 200_000, "not valid JSON"),
+        ("[]", "no rows"),
+        ('{"a": 1}', "not a Logs Insights export"),
+        ('[{"@message": "x"}]', "not a Logs Insights export"),
+        ('[{"@timestamp": "yesterday", "@message": "x"}]', "not a Logs Insights export"),
     ],
 )
-def test_overlapping_spans_are_rejected(spans, case, b_span):
-    with pytest.raises(ValueError) as excinfo:
-        spans["assert_no_overlapping_spans"]({"a.json": _span("2026-08-03", "2026-08-25"), "b.json": _span(*b_span)})
-    message = str(excinfo.value)
-    assert "double-count" in message
-    # The error has to name both files, or the reader cannot act on it.
-    assert "a.json" in message and "b.json" in message, case
+def test_a_file_that_is_not_an_export_is_listed_and_the_rest_load(load, content, reason):
+    loaded = load({"a.json": content, "b.json": [_row(1)]})
+    assert [f["status"] for f in loaded.files] == ["skipped", "loaded"]
+    assert reason in loaded.files[0]["notes"]
+    assert len(loaded.entries) == 1
 
 
-def test_every_overlapping_pair_is_reported(spans):
-    with pytest.raises(ValueError) as excinfo:
-        spans["assert_no_overlapping_spans"](
-            {
-                "a.json": _span("2026-08-01", "2026-08-31"),
-                "b.json": _span("2026-08-10", "2026-08-20"),
-                "c.json": _span("2026-08-15", "2026-08-25"),
-            }
-        )
-    assert str(excinfo.value).startswith("3 pair(s)")
+@pytest.mark.parametrize(
+    "seconds, cut_off",
+    [
+        (range(3, 0, -1), "before 2026-09-01 00:00:01"),
+        (range(1, 4), "after 2026-09-01 00:00:03"),
+        ([2, 1, 3], "anywhere"),
+    ],
+)
+def test_an_export_at_the_row_limit_says_what_it_may_be_missing(notebook, parser, tmp_path, seconds, cut_off):
+    _output, defs = notebook.load_helpers.run()
+    (tmp_path / "a.json").write_text(json.dumps([_row(n) for n in seconds]))
+    load_exports, parse = defs["load_exports"], parser["parse_record"]
+    assert cut_off in load_exports(tmp_path, parse, row_limit=3).files[0]["notes"]
+    assert load_exports(tmp_path, parse, row_limit=4).files[0]["notes"] == ""
+
+
+def test_reports_what_the_exports_cover_together(load):
+    loaded = load(
+        {
+            "a.json": [_row(0), _row(60)],
+            "b.json": [_row(30), _row(90)],
+            "c.json": [_row(600), _row(660)],
+            "d.json": "[]",
+        }
+    )
+    midnight = datetime(2026, 9, 1)
+    assert loaded.covered == [
+        (midnight, midnight + timedelta(seconds=90)),
+        (midnight + timedelta(seconds=600), midnight + timedelta(seconds=660)),
+    ]
+
+
+def test_a_few_unreadable_lines_are_reported_not_fatal(load):
+    broken = _lookup().replace("offset=0", "offset=zero")
+    loaded = load({"a.json": [_row(1), _row(2, broken)]})
+    assert len(loaded.entries) == 1
+    assert loaded.files[0]["unreadable lookups"] == 1
+    assert "offset=zero" in loaded.unreadable[0]["line"]
+
+
+def test_many_unreadable_lines_stop_the_load(load):
+    """That many means NameRes has changed its log format, and leaving them out would make
+    the new version's traffic look as if it never happened."""
+    broken = _lookup().replace("offset=0", "offset=zero")
+    with pytest.raises(ValueError, match="6 of 106 lookup lines"):
+        load({"a.json": [_row(n) for n in range(100)] + [_row(n, broken) for n in range(100, 106)]})
 
 
 # --- assign_chains ----------------------------------------------------------
