@@ -204,6 +204,21 @@ def test_correcting_a_curies_spelling_is_a_respelling_not_a_new_claim():
     assert (entry["added"], entry["removed"]) == ([_resolves("CHEBI:4")], [_resolves("CHEBI:3")])
 
 
+def test_correcting_the_case_of_a_biolink_type_is_a_change():
+    # The test could never pass before it, so it must not look like a change of form only.
+    before, after = "ResolvesWithType|biolink:smallmolecule|CHEBI:1", "ResolvesWithType|biolink:SmallMolecule|CHEBI:1"
+    entry = _history(f"{{{{BabelTest|{before}}}}}", f"{{{{BabelTest|{after}}}}}")["assertion_history"][1]
+    defaults = "|conflations=DrugChemical+GeneProtein"
+    assert (entry["added"], entry["removed"], entry["respelled"]) == ([after + defaults], [before + defaults], [])
+
+
+def test_adding_a_synonym_adds_one_claim():
+    item = _history(
+        "{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|a|b}}", "{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|b|a|c}}"
+    )
+    assert _changes(item)[-1] == (True, ["ShouldNotHaveSynonym|CHEBI:1|c"], [])
+
+
 def test_replaying_the_changes_gives_the_final_claims_even_if_one_was_removed_and_put_back():
     item = _history(
         _yaml("CHEBI:1", "CHEBI:2"),
@@ -245,6 +260,11 @@ def test_a_version_github_lost_is_counted_and_skipped():
         # Only a search query is put in lower case: here the first param is the CURIE.
         ("{{BabelTest|HasLabel|CHEBI:1|Aspirin|conflations=none}}", "HasLabel|CHEBI:1|Aspirin|conflations=none"),
         ("{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|Aspirin}}", "ShouldNotHaveSynonym|CHEBI:1|Aspirin"),
+        # NodeNorm's types are compared exactly, so a type in the wrong case is another test.
+        (
+            "{{BabelTest|ResolvesWithType|biolink:smallmolecule|CHEBI:1|conflations=none}}",
+            "ResolvesWithType|biolink:smallmolecule|CHEBI:1|conflations=none",
+        ),
         ("{{BabelTest|Needed}}", "Needed"),
     ],
 )

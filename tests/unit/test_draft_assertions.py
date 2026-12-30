@@ -68,7 +68,7 @@ def test_resolves_splits_into_one_claim_per_curie():
 def test_conflations_are_part_of_a_claim_and_not_a_claim():
     assert claims(_parsed("{{BabelTest|Resolves|CHEBI:1|conflations=none}}")) == {("resolves", frozenset(), "CHEBI:1")}
     assert claims(_parsed("{{BabelTest|ResolvesWithType|conflations=none|biolink:Drug|CHEBI:1}}")) == {
-        ("resolveswithtype", frozenset(), "biolink:drug", "CHEBI:1")
+        ("resolveswithtype", frozenset(), "biolink:Drug", "CHEBI:1")
     }
 
 
@@ -169,6 +169,21 @@ def test_a_label_in_another_case_is_another_claim():
     # HasLabel compares the label exactly, so only the CURIE's case may differ.
     item = _item(assertions=["{{BabelTest|HasLabel|CHEBI:1|Aspirin}}"])
     assert compare(item, {"text": "{{BabelTest|HasLabel|CHEBI:1|aspirin}}"})["shared_claims"] == 0
+
+
+def test_a_biolink_type_in_another_case_is_another_claim():
+    # ResolvesWithType looks for the type exactly as written, so this draft could never pass.
+    item = _item(assertions=["{{BabelTest|ResolvesWithType|biolink:SmallMolecule|CHEBI:1}}"])
+    assert compare(item, {"text": "{{BabelTest|ResolvesWithType|biolink:smallmolecule|CHEBI:1}}"})["shared_claims"] == 0
+
+
+def test_synonyms_tested_one_by_one_match_the_same_ones_tested_together():
+    item = _item(assertions=["{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|a|b}}"])
+    drafted = "{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|b}}\n{{BabelTest|ShouldNotHaveSynonym|CHEBI:1|a}}"
+    result = compare(item, {"text": drafted})
+    assert result["shared_claims"] == result["reference_claims"] == result["draft_claims"] == 2
+
+
 
 
 def test_a_percent_encoded_curie_in_the_report_is_in_the_report():

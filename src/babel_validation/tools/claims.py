@@ -9,8 +9,9 @@
 # Claims keep each CURIE as it was written, but compare_claims() matches two that differ only in how
 # their CURIEs are spelled, and lists them. CURIEs are case-sensitive by definition, but Translator
 # mostly treats them as case-insensitive, so `mesh:d1` for `MESH:D1` is a test to correct, not a
-# different test. So is a percent-encoded one (`MESH%3AD1`), usually pasted from a URL. A label or a
-# synonym is never matched loosely: the assertions compare those exactly.
+# different test. So is a percent-encoded one (`MESH%3AD1`), usually pasted from a URL. A label, a
+# synonym or a Biolink type is never matched loosely: the assertions compare those exactly, so a
+# ResolvesWithType with its type in the wrong case can never pass.
 #
 # The text is untrusted (see AGENTS.md, "Untrusted Input"): it is only parsed here, never run.
 #
@@ -59,8 +60,10 @@ def claims(assertions) -> set[tuple]:
                 out.update((*key, p) for p in params)
             elif name in ("resolveswith", "doesnotresolvewith"):
                 out.add((*key, frozenset(params)))
-            elif name == "resolveswithtype" and params:
-                out.update((*key, params[0].lower(), p) for p in params[1:])
+            elif name in ("resolveswithtype", "shouldnothavesynonym") and len(params) > 1:
+                # A type and the CURIEs that should have it, or a CURIE and the synonyms it should
+                # not: the handlers check each of the later params on its own.
+                out.update((*key, params[0], p) for p in params[1:])
             elif name == "searchbyname" and params:
                 # The query. In HasLabel and ShouldNotHaveSynonym the first param is a CURIE.
                 out.add((*key, params[0].lower(), *params[1:]))
@@ -124,7 +127,7 @@ def claim_text(claim: tuple) -> str:
 
     It reads like the wiki syntax with the conflations always named, as in
     ``ResolvesWith|CHEBI:1|CHEBI:2|conflations=DrugChemical+GeneProtein``, but it is for reading and
-    counting, not for running: claims() has put a search query and a Biolink type in lower case.
+    counting, not for running: claims() has put a search query in lower case.
     """
     name, conflations, *params = claim
     handler = ASSERTION_HANDLERS.get(name)

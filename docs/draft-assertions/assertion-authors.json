@@ -391,15 +391,15 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|CHEBI:18145|CHEBI:33229|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:chemicalentity|MESH:D005938|conflations=none",
-      "ResolvesWithType|biolink:chemicalentity|MESH:D015415|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|CHEBI:33229|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|CHEBI:35469|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|CHEBI:35475|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|CHEBI:35482|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|CHEBI:59163|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D000928|conflations=none",
-      "ResolvesWithType|biolink:smallmolecule|CHEBI:18145|conflations=none",
+      "ResolvesWithType|biolink:ChemicalEntity|MESH:D005938|conflations=none",
+      "ResolvesWithType|biolink:ChemicalEntity|MESH:D015415|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|CHEBI:33229|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|CHEBI:35469|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|CHEBI:35475|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|CHEBI:35482|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|CHEBI:59163|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D000928|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|CHEBI:18145|conflations=none",
       "ResolvesWith|CHEBI:35469|MESH:D000928|conflations=none",
       "ResolvesWith|CHEBI:35475|MESH:D000894|conflations=none",
       "ResolvesWith|CHEBI:35482|MESH:D000701|UMLS:C0002772|conflations=none",
@@ -699,7 +699,7 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|EFO:0009458|MONDO:0007079|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:clinicalfinding|EFO:0009458|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:ClinicalFinding|EFO:0009458|conflations=DrugChemical+GeneProtein",
       "Resolves|MONDO:0007079|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
@@ -774,9 +774,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:gene|ENSEMBL:YAL068C|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:gene|ENSEMBL:YEL032W|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:gene|ENSEMBL:YOR125C|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:Gene|ENSEMBL:YAL068C|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|ENSEMBL:YEL032W|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|ENSEMBL:YOR125C|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -1144,13 +1144,13 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|DRUGBANK:DB00513|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|MESH:D000111|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|MESH:D015119|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0000578|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0000608|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0001047|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|DRUGBANK:DB00513|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|MESH:D000111|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|MESH:D015119|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0000578|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0000608|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0001047|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|DRUGBANK:DB00513|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|MESH:D015119|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|NCIT:C47391|conflations=DrugChemical+GeneProtein",
@@ -1172,10 +1172,10 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:protein|MESH:D015803|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|MESH:D022621|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|UMLS:C0019772|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|UMLS:C0074447|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:Protein|MESH:D015803|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|MESH:D022621|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0019772|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0074447|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -1202,7 +1202,7 @@
      "runs": true,
      "added": [],
      "removed": [
-      "ResolvesWithType|biolink:smallmolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|NCIT:C47391|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17780|NCIT:C52181|conflations=DrugChemical+GeneProtein"
      ],
@@ -1216,8 +1216,8 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|MESH:D014443|conflations=none",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0041485|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|MESH:D014443|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0041485|conflations=none",
       "ResolvesWith|CHEBI:17295|MESH:D010649|UMLS:C0031453|conflations=none",
       "ResolvesWith|CHEBI:17895|DRUGBANK:DB00135|conflations=none",
       "ResolvesWith|CHEBI:17895|MESH:D014443|conflations=none",
@@ -1933,7 +1933,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|PUBCHEM.COMPOUND:962|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:SmallMolecule|PUBCHEM.COMPOUND:962|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -2109,10 +2109,10 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:molecularactivity|EC:3.1.1.7|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:molecularactivity|GO:0003990|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:molecularactivity|RHEA:17561|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:molecularactivity|UMLS:C1149827|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:MolecularActivity|EC:3.1.1.7|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:MolecularActivity|GO:0003990|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:MolecularActivity|RHEA:17561|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:MolecularActivity|UMLS:C1149827|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|EC:3.1.1.7|GO:0003990|RHEA:17561|UMLS:C1149827|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
@@ -2187,7 +2187,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:polypeptide|GTOPDB:836|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:Polypeptide|GTOPDB:836|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -2261,9 +2261,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|MESH:D014443|conflations=none",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0031453|conflations=none",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0041485|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|MESH:D014443|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0031453|conflations=none",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0041485|conflations=none",
       "ResolvesWith|CHEBI:17295|MESH:D010649|UMLS:C0031453|conflations=none",
       "ResolvesWith|CHEBI:17895|DRUGBANK:DB00135|conflations=none",
       "ResolvesWith|CHEBI:17895|MESH:D014443|conflations=none",
@@ -2526,7 +2526,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:phenomenon|UMLS:C4715636|conflations=none"
+      "ResolvesWithType|biolink:Phenomenon|UMLS:C4715636|conflations=none"
      ],
      "removed": [],
      "respelled": []
@@ -2888,7 +2888,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|CHEMBL.COMPOUND:CHEMBL339829|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:SmallMolecule|CHEMBL.COMPOUND:CHEMBL339829|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -2925,7 +2925,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:nucleicacidentity|UMLS:C0000657|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:NucleicAcidEntity|UMLS:C0000657|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -3936,8 +3936,8 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:chemicalentity|MESH:C000598555|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:drug|MESH:C100843|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:ChemicalEntity|MESH:C000598555|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Drug|MESH:C100843|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -4555,7 +4555,8 @@
       "SearchByName|upslanted palpebral fissure|HP:0000582",
       "ShouldNotHaveSynonym|HP:0000582|mongoloid slant",
       "ShouldNotHaveSynonym|MONDO:0008098|mesomelic dwarfism, Nievergelt type",
-      "ShouldNotHaveSynonym|MONDO:0008608|mongoloidism|MONGOLOIDISM"
+      "ShouldNotHaveSynonym|MONDO:0008608|MONGOLOIDISM",
+      "ShouldNotHaveSynonym|MONDO:0008608|mongoloidism"
      ],
      "removed": [],
      "respelled": []
@@ -5751,12 +5752,12 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:anatomicalentity|MESH:D018515|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|MESH:D018517|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|MESH:D056771|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|UMLS:C0242724|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|UMLS:C0242726|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|UMLS:C2718098|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|MESH:D018515|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|MESH:D018517|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|MESH:D056771|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|UMLS:C0242724|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|UMLS:C0242726|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|UMLS:C2718098|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000626781|UMLS:C0318965|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000719044|UMLS:C5565511|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D018515|UMLS:C0242724|conflations=DrugChemical+GeneProtein",
@@ -5820,8 +5821,8 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|CHEBI:165617|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|CHEBI:80509|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|CHEBI:165617|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|CHEBI:80509|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:165612|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:165616|conflations=DrugChemical+GeneProtein",
       "Resolves|CHEBI:165617|conflations=DrugChemical+GeneProtein",
@@ -5893,9 +5894,9 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|MONDO:0008608|OMIM:190685|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:anatomicalentity|NCIT:C128585|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:gene|OMIM:190685|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|NCIT:C13247|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:AnatomicalEntity|NCIT:C128585|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|OMIM:190685|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|NCIT:C13247|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCBIGene:1637|OMIM:190685|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCIT:C128585|UMLS:C4287900|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCIT:C13247|UMLS:C0021032|conflations=DrugChemical+GeneProtein"
@@ -6119,9 +6120,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:disease|MONDO:0005594|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|HP:0100699|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|MESH:D002921|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:Disease|MONDO:0005594|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|HP:0100699|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|MESH:D002921|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -7544,30 +7545,30 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000622876|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626688|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626689|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626778|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626779|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626781|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000626782|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|MESH:C000719044|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:12138|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:157802|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:307164|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:35252|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:37206|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:545932|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:561576|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|NCBITaxon:85454|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C0318965|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C0319238|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C1000278|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C1037431|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C1082087|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C2646395|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C2654348|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:organismtaxon|UMLS:C5565511|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000622876|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626688|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626689|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626778|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626779|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626781|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000626782|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|MESH:C000719044|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:12138|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:157802|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:307164|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:35252|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:37206|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:545932|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:561576|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|NCBITaxon:85454|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C0318965|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C0319238|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C1000278|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C1037431|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C1082087|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C2646395|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C2654348|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:OrganismTaxon|UMLS:C5565511|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000622876|NCBITaxon:35252|UMLS:C0319238|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000626688|NCBITaxon:37206|UMLS:C1082087|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:C000626689|NCBITaxon:561576|UMLS:C2654348|conflations=DrugChemical+GeneProtein",
@@ -7612,8 +7613,8 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:gene|HGNC:10314|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:gene|UMLS:C1419638|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|HGNC:10314|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|UMLS:C1419638|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HGNC:10314|UMLS:C1419638|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
@@ -7853,10 +7854,10 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:pathway|GO:0000165|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:pathway|GO:0007165|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:pathway|GO:0007603|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:pathway|GO:0019722|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Pathway|GO:0000165|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Pathway|GO:0007165|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Pathway|GO:0007603|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Pathway|GO:0019722|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GO:0000165|UMLS:C0752319|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GO:0007165|UMLS:C0037083|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|GO:0007603|UMLS:C0597663|conflations=DrugChemical+GeneProtein",
@@ -8027,7 +8028,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:procedure|MAXO:0000601|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Procedure|MAXO:0000601|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MAXO:0000601|MESH:D006435|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MAXO:0001184|MESH:D003113|conflations=DrugChemical+GeneProtein",
       "Resolves|MAXO:0000601|conflations=DrugChemical+GeneProtein",
@@ -8351,9 +8352,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0017817|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0019878|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|UMLS:C0023570|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0017817|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0019878|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|UMLS:C0023570|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:15765|UMLS:C0023570|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16856|UMLS:C0017817|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17230|UMLS:C0019878|conflations=DrugChemical+GeneProtein"
@@ -8611,10 +8612,10 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:phenotypicfeature|UMLS:C0012860|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|UMLS:C0919532|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:sequencevariant|UMLS:C3274243|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:sequencevariant|UMLS:C4687531|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:PhenotypicFeature|UMLS:C0012860|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|UMLS:C0919532|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SequenceVariant|UMLS:C3274243|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SequenceVariant|UMLS:C4687531|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -8652,8 +8653,8 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|HP:0003307|MONDO:0003280|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0003280|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|HP:0003307|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0003280|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|HP:0003307|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:5112|MESH:D013540|MONDO:0003280|UMLS:C0038981|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0003307|MESH:D008141|NCIT:C34787|SNOMEDCT:61960001|UMLS:C0024003|conflations=DrugChemical+GeneProtein"
      ],
@@ -8737,8 +8738,8 @@
       "DoesNotResolveWith|MEDDRA:10031077|MONDO:0045057|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MONDO:0045057|NCIT:C34868|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MONDO:0045057|UMLS:C0029221|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0045057|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|UMLS:C0029221|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0045057|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|UMLS:C0029221|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0031258|MESH:D003693|MONDO:0045057|NCIT:C2981|SNOMEDCT:2776000|UMLS:C0011206|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MEDDRA:10031077|NCIT:C34868|UMLS:C0029221|conflations=DrugChemical+GeneProtein"
      ],
@@ -8799,7 +8800,7 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|DOID:5112|MONDO:0003280|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|DOID:5112|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|DOID:5112|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D013540|MONDO:0003280|UMLS:C0038981|conflations=DrugChemical+GeneProtein",
       "Resolves|DOID:5112|conflations=DrugChemical+GeneProtein"
      ],
@@ -9097,7 +9098,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:gene|ENSEMBL:YOR125C|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Gene|ENSEMBL:YOR125C|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|ENSEMBL:ENSG00000232810|NCBIGene:7124|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|ENSEMBL:ENSMUSG00000027168|NCBIGene:18508|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|ENSEMBL:ENSP00000365290|UniProtKB:P01375|conflations=DrugChemical+GeneProtein",
@@ -9167,13 +9168,14 @@
       "DoesNotResolveWith|MONDO:0100470|UMLS:C0004096|conflations=DrugChemical+GeneProtein",
       "HasLabel|MONDO:0004979|asthma|conflations=DrugChemical+GeneProtein",
       "HasLabel|MONDO:0100470|reactive airway disease|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0004979|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0100470|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|HP:0012652|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0004979|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0100470|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|HP:0012652|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:2841|HP:0002099|MESH:D001249|MONDO:0004979|NCIT:C28397|SNOMEDCT:195967001|UMLS:C0004096|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0012652|MESH:D001250|SNOMEDCT:31387002|UMLS:C0004099|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MONDO:0100470|NCIT:C113673|SNOMEDCT:991000119106|UMLS:C3714497|conflations=DrugChemical+GeneProtein",
-      "ShouldNotHaveSynonym|MONDO:0100470|asthma|Asthma"
+      "ShouldNotHaveSynonym|MONDO:0100470|Asthma",
+      "ShouldNotHaveSynonym|MONDO:0100470|asthma"
      ],
      "removed": [],
      "respelled": []
@@ -9683,9 +9685,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:clinicalfinding|EFO:0004305|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:clinicalfinding|EFO:0004340|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:clinicalfinding|EFO:0004612|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:ClinicalFinding|EFO:0004305|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:ClinicalFinding|EFO:0004340|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:ClinicalFinding|EFO:0004612|conflations=DrugChemical+GeneProtein",
       "Resolves|EFO:0000246|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
@@ -10113,9 +10115,9 @@
       "DoesNotResolveWith|HP:0001250|MONDO:0001386|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|HP:0001250|MONDO:0005027|conflations=DrugChemical+GeneProtein",
       "DoesNotResolveWith|MESH:D012640|MONDO:0001386|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0001386|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0005027|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:phenotypicfeature|HP:0001250|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0001386|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0005027|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:PhenotypicFeature|HP:0001250|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:11832|MONDO:0001386|UMLS:C0270824|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|DOID:1826|MESH:D004827|MONDO:0005027|UMLS:C0014544|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|HP:0001250|MESH:D012640|UMLS:C0036572|conflations=DrugChemical+GeneProtein"
@@ -10427,8 +10429,8 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|EFO:0803536|MONDO:0005301|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:clinicalfinding|EFO:0803536|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:disease|MONDO:0005301|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:ClinicalFinding|EFO:0803536|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Disease|MONDO:0005301|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -10560,8 +10562,8 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:smallmolecule|NCIT:C47391|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:smallmolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|NCIT:C47391|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:SmallMolecule|NCIT:C52181|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:16586|NCIT:C47391|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|CHEBI:17780|NCIT:C52181|conflations=DrugChemical+GeneProtein"
      ],
@@ -10600,9 +10602,9 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:protein|UMLS:C0018664|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|UMLS:C0020063|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|UMLS:C0072523|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0018664|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0020063|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0072523|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UMLS:C0018664|UniProtKB:P01215|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UMLS:C0020063|UniProtKB:P01270|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|UMLS:C0072523|UniProtKB:P04155|conflations=DrugChemical+GeneProtein"
@@ -11207,17 +11209,17 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:chemicalrole|MESH:D000088802|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D000991|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D010937|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D011663|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D014361|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D015842|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D047428|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D051056|conflations=none",
-      "ResolvesWithType|biolink:chemicalrole|MESH:D056572|conflations=none",
-      "ResolvesWithType|biolink:protein|UMLS:C0018909|conflations=none",
-      "ResolvesWithType|biolink:protein|UMLS:C1562292|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D000088802|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D000991|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D010937|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D011663|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D014361|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D015842|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D047428|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D051056|conflations=none",
+      "ResolvesWithType|biolink:ChemicalRole|MESH:D056572|conflations=none",
+      "ResolvesWithType|biolink:Protein|UMLS:C0018909|conflations=none",
+      "ResolvesWithType|biolink:Protein|UMLS:C1562292|conflations=none",
       "ResolvesWith|CHEBI:26155|MESH:D010937|UMLS:C0032082|conflations=none",
       "ResolvesWith|CHEBI:37699|MESH:D047428|UMLS:C1449702|conflations=none",
       "ResolvesWith|CHEBI:48353|MESH:D015842|UMLS:C0036733|conflations=none",
@@ -11423,7 +11425,7 @@
      ],
      "runs": true,
      "added": [
-      "ResolvesWithType|biolink:phenomenon|UMLS:C3843997|conflations=DrugChemical+GeneProtein"
+      "ResolvesWithType|biolink:Phenomenon|UMLS:C3843997|conflations=DrugChemical+GeneProtein"
      ],
      "removed": [],
      "respelled": []
@@ -11560,8 +11562,8 @@
      "runs": true,
      "added": [
       "DoesNotResolveWith|NCIT:C79671|UMLS:C0074529|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:grossanatomicalstructure|NCIT:C79671|conflations=DrugChemical+GeneProtein",
-      "ResolvesWithType|biolink:protein|UMLS:C0074529|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:GrossAnatomicalStructure|NCIT:C79671|conflations=DrugChemical+GeneProtein",
+      "ResolvesWithType|biolink:Protein|UMLS:C0074529|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|MESH:D047011|UMLS:C0074529|conflations=DrugChemical+GeneProtein",
       "ResolvesWith|NCIT:C79671|PO:0006488|conflations=DrugChemical+GeneProtein"
      ],
