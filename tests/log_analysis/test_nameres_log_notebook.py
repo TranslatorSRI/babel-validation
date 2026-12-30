@@ -343,13 +343,13 @@ def test_parse_record_rejects_a_half_failed_line(parser, line):
 
 
 def _entries_frame(notebook, parser, lines):
-    """The notebook's own `df`, built from (log line, second it was logged)."""
+    """The notebook's own frame of every lookup, built from (log line, second it was logged)."""
     entries = [
         parser["parse_record"](_record(line, timestamp=str(pd.Timestamp("2026-09-01 12:00") + pd.Timedelta(seconds=s))))
         for line, s in lines
     ]
     _output, defs = notebook.dataframe.run(entries=entries)
-    return defs["df"]
+    return defs["all_lookups"]
 
 
 def test_lookups_are_ordered_by_when_they_started(notebook, parser, chain_helpers):
@@ -590,7 +590,8 @@ def test_many_unreadable_lines_stop_the_load(load):
         load({"a.json": [_row(n) for n in range(100)] + [_row(n, broken) for n in range(100, 106)]})
 
 
-# --- assign_chains ----------------------------------------------------------
+# --- find_automated -----------------------------------------------------------
+
 
 SHAPE = {
     "limit": 100,
@@ -599,6 +600,105 @@ SHAPE = {
     "exclude_prefixes": [],
     "only_taxa": [],
 }
+
+
+@pytest.fixture(scope="module")
+def find_automated(notebook):
+    _output, defs = notebook.automated_helpers.run()
+    return defs["find_automated"]
+
+
+def _requests(times, query="probe", **overrides):
+    fields = {"highlighting": False, "offset": 0, "exact": None, "took_ms": 10.0, "slow_query": False}
+    t0 = pd.Timestamp("2026-09-01")
+    return [{"query": query, "started_at": t0 + pd.Timedelta(seconds=t), **SHAPE, **fields, **overrides} for t in times]
+
+
+def _lookups(*groups):
+    return pd.DataFrame([row for group in groups for row in group]).sort_values("started_at", ignore_index=True)
+
+
+# Gaps of 5 to 1,150 seconds with no pattern to them, as when many people search for one term.
+_IRREGULAR = [
+    0,
+    40,
+    700,
+    705,
+    1500,
+    2650,
+    2700,
+    3400,
+    3410,
+    4200,
+    5000,
+    5080,
+    6100,
+    6800,
+    6815,
+    7900,
+    8300,
+    9000,
+    9600,
+    9640,
+]
+_IRREGULAR += [10600, 10700, 11300, 12100, 12130, 13000]
+
+
+def test_a_request_repeated_at_a_fixed_interval_is_automated(find_automated):
+    df = _lookups(_requests([i * 305 + i % 3 for i in range(40)]), _requests(_IRREGULAR, query="autism"))
+    is_automated, checks = find_automated(df)
+    assert set(df.loc[is_automated, "query"]) == {"probe"}
+    assert is_automated.sum() == 40
+    (check,) = checks.to_dict("records")
+    assert (check["query"], check["lookups"]) == ("probe", 40)
+    assert check["seconds between"] == pytest.approx(305, abs=2)
+
+
+def test_a_check_is_found_through_a_gap_in_the_logs_and_a_person_sending_the_same(find_automated):
+    times = [i * 305 for i in range(60) if not 20 <= i < 30] + [1000, 9000]
+    is_automated, _checks = find_automated(_lookups(_requests(times)))
+    assert is_automated.all()
+
+
+def test_two_checks_sending_the_same_request_are_found(find_automated):
+    times = [i * 300 for i in range(30)] + [i * 300 + 70 for i in range(30)]
+    is_automated, checks = find_automated(_lookups(_requests(times)))
+    assert is_automated.all()
+    assert round(checks["seconds between"][0]) == 300
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param(_requests(_IRREGULAR), id="a popular term"),
+        pytest.param(_requests([i * 305 for i in range(10)]), id="too few to tell"),
+        pytest.param(_requests([0] * 30), id="all at once"),
+        pytest.param(_requests([i * 2 for i in range(30)]), id="seconds apart"),
+    ],
+)
+def test_other_repeated_requests_are_kept(find_automated, rows):
+    is_automated, checks = find_automated(_lookups(rows))
+    assert not is_automated.any()
+    assert checks.empty
+
+
+def test_the_same_query_with_other_settings_is_judged_separately(find_automated):
+    df = _lookups(_requests([i * 305 for i in range(30)]), _requests([500, 900], limit=20))
+    is_automated, _checks = find_automated(df)
+    assert set(df.loc[~is_automated, "limit"]) == {20}
+
+
+def test_automated_lookups_are_left_out_unless_asked_for(notebook, find_automated):
+    all_lookups = _lookups(_requests([i * 305 for i in range(30)]), _requests([500], query="autism"))
+    for leave_out, expected in [(True, 1), (False, 31)]:
+        _output, defs = notebook.automated.run(
+            all_lookups=all_lookups, leave_out_automated=types.SimpleNamespace(value=leave_out)
+        )
+        assert len(defs["df"]) == expected
+        assert defs["automated_left_out"] == 31 - expected
+
+
+# --- assign_chains ----------------------------------------------------------
 
 
 def _frame(rows):

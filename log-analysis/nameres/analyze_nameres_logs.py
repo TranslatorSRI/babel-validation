@@ -496,29 +496,132 @@ def dataframe(QUERY_LENGTH_BINS, QUERY_LENGTH_LABELS, asdict, entries, pd):
     # export (every other displayed table names its columns explicitly). They remain
     # on `entries` for a future notebook comparing NameRes versions or Solr
     # instances; rebuild from `entries` there rather than adding them back here.
-    df = pd.DataFrame([asdict(e) for e in entries]).drop(columns=["pod_name", "image_tag"])
-    df["time"] = pd.to_datetime(df["time"])
+    _df = pd.DataFrame([asdict(e) for e in entries]).drop(columns=["pod_name", "image_tag"])
+    _df["time"] = pd.to_datetime(_df["time"])
     # NameRes logs a lookup when it finishes, so a slow one is logged after faster ones that
     # were typed later. Everything that depends on order needs when it started instead.
-    df["started_at"] = df["time"] - pd.to_timedelta(df["took_ms"], unit="ms")
+    _df["started_at"] = _df["time"] - pd.to_timedelta(_df["took_ms"], unit="ms")
 
     # Some clients send biolink_types=[''] (an empty string rather than no filter);
     # treat that as "no filter" so the filter-usage counts mean what they say.
-    df["biolink_types"] = df["biolink_types"].apply(lambda ts: [t for t in ts if t])
+    _df["biolink_types"] = _df["biolink_types"].apply(lambda ts: [t for t in ts if t])
 
     # Derived columns to make slicing the data easier.
-    df["num_biolink_types"] = df["biolink_types"].apply(len)
-    df["has_biolink_filter"] = df["num_biolink_types"] > 0
-    df["has_only_prefixes"] = df["only_prefixes"].apply(len) > 0
-    df["has_exclude_prefixes"] = df["exclude_prefixes"].apply(len) > 0
-    df["has_taxa_filter"] = df["only_taxa"].apply(len) > 0
+    _df["num_biolink_types"] = _df["biolink_types"].apply(len)
+    _df["has_biolink_filter"] = _df["num_biolink_types"] > 0
+    _df["has_only_prefixes"] = _df["only_prefixes"].apply(len) > 0
+    _df["has_exclude_prefixes"] = _df["exclude_prefixes"].apply(len) > 0
+    _df["has_taxa_filter"] = _df["only_taxa"].apply(len) > 0
     # Total request time minus the Solr wait = time spent in the NameRes app itself.
-    df["app_overhead_ms"] = df["took_ms"] - df["solr_wait_ms"]
-    df["query_length_bucket"] = pd.cut(df["query_length"], bins=QUERY_LENGTH_BINS, labels=QUERY_LENGTH_LABELS)
+    _df["app_overhead_ms"] = _df["took_ms"] - _df["solr_wait_ms"]
+    _df["query_length_bucket"] = pd.cut(_df["query_length"], bins=QUERY_LENGTH_BINS, labels=QUERY_LENGTH_LABELS)
 
-    df = df.sort_values("started_at", kind="stable", ignore_index=True)
-    df
-    return (df,)
+    all_lookups = _df.sort_values("started_at", kind="stable", ignore_index=True)
+    return (all_lookups,)
+
+
+@app.cell(hide_code=True)
+def automated_header(mo):
+    mo.md(r"""
+    ## Automated checks
+
+    Monitoring sends NameRes the same request over and over, and it can easily outnumber the
+    people. It is always the same, usually fast, query, so it makes NameRes look faster and
+    more reliable than it is for anyone typing, and it would fill the benchmark's
+    observations. So a request is taken for an automated check, and left out of everything
+    below, if:
+
+    - exactly the same query was sent with the same settings at least 20 times, and
+    - at least 80% of the repeats came at the same interval, give or take 5%, and no closer
+      together than 10 seconds. Up to five senders on the same schedule are allowed for.
+
+    That misses automation that keeps no fixed interval, such as a test suite that runs once a
+    day at varying times. If a check fills most of an export's 10,000 rows, exclude it in the
+    Logs Insights query with another `| filter @message not like /.../` line to make room for
+    earlier lookups.
+    """)
+    return
+
+
+@app.cell
+def automated_helpers(pd):
+    def find_automated(
+        frame: pd.DataFrame, min_lookups=20, tolerance=0.05, min_share=0.8, min_seconds=10, max_senders=5
+    ) -> tuple[pd.Series, pd.DataFrame]:
+        """Find requests repeated at a fixed interval.
+
+        Returns a mask over `frame` of the lookups that belong to one, and a table with a row
+        per such request. The rule is described in the section header.
+        """
+        settings = [
+            *["query", "limit", "offset", "highlighting", "exact"],
+            *["biolink_types", "only_prefixes", "exclude_prefixes", "only_taxa"],
+        ]
+        requests = pd.Series(
+            [repr(values) for values in frame[settings].itertuples(index=False, name=None)],
+            index=frame.index,
+            dtype=str,
+        )
+        is_automated = pd.Series(False, index=frame.index)
+        checks = []
+        for _, group in frame.groupby(requests, sort=False):
+            if len(group) < min_lookups:
+                continue
+            times = group["started_at"].sort_values()
+            # Several senders (one per pod, say) on the same schedule interleave. The gaps
+            # between neighbours then vary, but with n senders every nth lookup is regular.
+            for senders in range(1, max_senders + 1):
+                seconds = times.diff(senders).dt.total_seconds().dropna()
+                interval = seconds.median()
+                regular = (seconds - interval).abs() <= tolerance * interval
+                # Per sender, or every fifth lookup of a quick burst would count as spaced out.
+                if interval / senders >= min_seconds and regular.mean() >= min_share:
+                    is_automated[group.index] = True
+                    checks.append(
+                        {
+                            "query": group["query"].iloc[0],
+                            "limit": group["limit"].iloc[0],
+                            "lookups": len(group),
+                            "seconds between": round(interval, 1),
+                            "median took_ms": group["took_ms"].median(),
+                            "slow": int(group["slow_query"].sum()),
+                            "first": times.iloc[0],
+                            "last": times.iloc[-1],
+                        }
+                    )
+                    break
+        columns = ["query", "limit", "lookups", "seconds between", "median took_ms", "slow", "first", "last"]
+        table = pd.DataFrame(checks, columns=columns).sort_values("lookups", ascending=False, ignore_index=True)
+        return is_automated, table
+
+    return (find_automated,)
+
+
+@app.cell
+def automated_control(mo):
+    leave_out_automated = mo.ui.checkbox(value=True, label="Leave automated checks out of everything below")
+    leave_out_automated
+    return (leave_out_automated,)
+
+
+@app.cell
+def automated(all_lookups, find_automated, leave_out_automated, mo):
+    _is_automated, automated_checks = find_automated(all_lookups)
+    df = all_lookups[~_is_automated].reset_index(drop=True) if leave_out_automated.value else all_lookups
+    automated_left_out = len(all_lookups) - len(df)
+
+    _found = mo.md(
+        f"**{int(_is_automated.sum()):,}** of {len(all_lookups):,} lookups ({_is_automated.mean():.0%}) came from "
+        f"**{len(automated_checks)}** automated check(s), and are "
+        f"{'left out of' if leave_out_automated.value else '**included in**'} everything below."
+    )
+    _report = [_found, *([automated_checks] if len(automated_checks) else [])]
+    mo.stop(
+        df.empty,
+        mo.vstack([*_report, mo.callout(mo.md("That leaves no lookups to analyse."), kind="warn")]),
+    )
+    mo.vstack([*_report, mo.md("The lookups analysed below:"), df])
+    return automated_left_out, df
 
 
 @app.cell(hide_code=True)
@@ -537,7 +640,7 @@ def measures_header(mo):
 
 
 @app.cell
-def overall_stats(SLOW_QUERY_MS, df, loaded, mo):
+def overall_stats(SLOW_QUERY_MS, automated_left_out, df, loaded, mo):
     _n = len(df)
     _span = df["time"].max() - df["time"].min()
     # Only the days the exports cover, so that a gap between two exports doesn't lower the rate.
@@ -546,7 +649,7 @@ def overall_stats(SLOW_QUERY_MS, df, loaded, mo):
 
     mo.md(f"""
     - **Time range:** {df["time"].min()} → {df["time"].max()} &nbsp; ({_span})
-    - **Autocomplete lookups:** {_n:,} &nbsp; (~{_reqs_per_day:,.0f} / day)
+    - **Autocomplete lookups:** {_n:,} &nbsp; (~{_reqs_per_day:,.0f} / day), leaving out {automated_left_out:,} from automated checks
     - **Unique query strings:** {df["query"].nunique():,}
     - **Slow queries (over {SLOW_QUERY_MS:.0f} ms):** {int(df["slow_query"].sum()):,} ({df["slow_query"].mean() * 100:.2f}%)
     - **Failed lookups:** {int((df["outcome"] != "ok").sum()):,} ({(df["outcome"] != "ok").mean() * 100:.2f}%), of which {int((df["outcome"] == "timeout").sum()):,} timed out. Counted in total latency below, but not in Solr wait or app overhead.
@@ -1158,6 +1261,7 @@ def bench_build(df, mo, pd):
 @app.cell
 def bench_export(
     NOTEBOOK_DIR,
+    automated_left_out,
     benchmark_cases,
     df,
     json,
@@ -1177,6 +1281,7 @@ def bench_export(
         "source_logs": sorted(log_file_summary.loc[log_file_summary["status"] == "loaded", "file"]),
         "log_span": [str(df["time"].min()), str(df["time"].max())],
         "generated_from_rows": int(len(df)),
+        "automated_lookups_left_out": automated_left_out,
         "num_cases": len(benchmark_cases),
         "cases": benchmark_cases,
     }
