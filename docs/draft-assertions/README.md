@@ -1,7 +1,7 @@
 # Can a model draft a report's assertions? A run of 2026-12-22
 
 This is a record of one run of [`draft_assertions`](../../src/babel_validation/tools/draft_assertions.py)
-(README, "Can a model draft the assertion from the report?"), with each pair read by hand. The three JSON
+(README, "Can a model draft the assertion from the report?"), with a coding agent's reading of each pair. The three JSON
 files beside this page are its inputs and outputs, so the counts below can be checked against them, except
 that they were written again a day later ([below](#the-later-files)).
 
@@ -63,7 +63,58 @@ $ uv run python -m babel_validation.tools.draft_assertions \
 The `assertion-authors.json` that the run used is in this repository's history, at commit 9852f66;
 `SHEET-LINK-REMOVED` in it stands for a link to a Google Sheet.
 
+## Judging each assertion
+
+Agreeing with the maintainer does not make a draft right, so [`review.csv`](./review.csv) lists every separate
+statement that the maintainer, Opus or Sonnet made about these reports, one row each (288 rows), for a person to
+answer one question about: **does it follow from the report?** Two measures of a model come from the answers:
+how many of the statements it wrote follow (*usable*), and how many of all those that follow it made
+(*complete*).
+
+To review:
+
+1. Open `review.csv` in a spreadsheet application, with [`reports.md`](./reports.md), which has each report as the
+   models were given it, beside it.
+2. In `follows_from_report`, put `yes`, `no` or `unsure`. Blank means not reviewed yet. Judge from the report
+   alone, before looking at who wrote the statement or whether it passes. `conflations=none` asks a stricter
+   question than the same assertion without it, so it has a row of its own.
+3. If the report supports a statement that has no row, add one, with the `issue` and the `assertion`
+   (`Resolves|CHEBI:15377`). It counts against every model's completeness.
+4. Save it as CSV and print the scores:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
+```
+
+Only a person fills in `follows_from_report`: a coding agent's verdicts would be a model marking its own kind of
+work. The other columns are:
+
+| Column | Meaning |
+|---|---|
+| `labels` | What NodeNorm calls each CURIE |
+| `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
+| `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can) or `n/a` (NameRes serves only one release) |
+| `issue_state` | Whether the issue is open, and what closed it |
+| `fix_in_build` | The first of those releases that contains the pull request that closed it. `none yet` means that nothing has been built since, so neither result shows the fix |
+
+A `fail` does not count against an assertion: one that describes a problem nobody has fixed should fail. Babel is
+built for each release, not for each pull request, so there is no result from just before and just after a fix.
+
+To score another model on the same reports, run `draft_assertions` with it and then this, with one more `--draft`.
+Verdicts are kept, so only statements that nobody has judged are blank. Run it after a new Babel release too,
+for a column of results on it.
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts build \
+    --draft opus=docs/draft-assertions/draft-assertions-opus.json \
+    --draft sonnet=docs/draft-assertions/draft-assertions-sonnet.json \
+    --review docs/draft-assertions/review.csv --reports docs/draft-assertions/reports.md
+```
+
 ## What it showed
+
+This is a first reading of each pair as a whole, made by a coding agent. The scores from `review.csv` replace it
+once the rows are judged.
 
 | | Opus | Sonnet | What it means |
 |---|---:|---:|---|
@@ -81,7 +132,7 @@ reports, and Sonnet's on 29.
 **What this does not show.** Most of the maintainer's assertions were themselves drafted with a coding
 agent, so agreement is not accuracy. Each model was run once. The classification is one reading: it was
 made by a coding agent (Claude Opus 5.6), and the maintainer skimmed it on 2026-12-22 but has not checked it
-pair by pair.
+pair by pair. Checking it is what `review.csv` is for.
 
 ## Each pair
 
