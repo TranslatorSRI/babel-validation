@@ -398,14 +398,12 @@ def test_the_slowest_lookups_include_the_ones_that_timed_out(notebook, parser):
 
 @pytest.mark.parametrize("start", ["=", "+", "-", "@", "\t", "\r"])
 def test_the_csv_does_not_hold_a_query_a_spreadsheet_would_run(notebook, start):
-    _output, defs = notebook.csv_helpers.run()
-    assert defs["spreadsheet_safe"](f"{start}1+1") == f"'{start}1+1"
+    assert notebook.spreadsheet_safe(f"{start}1+1") == f"'{start}1+1"
 
 
 @pytest.mark.parametrize("query", ["", "aspirin", "β-catenin", "'quoted'", "a=b"])
 def test_the_csv_leaves_other_queries_alone(notebook, query):
-    _output, defs = notebook.csv_helpers.run()
-    assert defs["spreadsheet_safe"](query) == query
+    assert notebook.spreadsheet_safe(query) == query
 
 
 def test_benchmark_export_handles_failed_and_exact_lookups(notebook, parser):

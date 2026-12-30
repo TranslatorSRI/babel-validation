@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.13"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium")
 
 
@@ -60,7 +60,6 @@ def title(mo):
     first row's time to its last: only earlier rows are missing. To go further back, export
     an earlier window and put that file there too. Exports may overlap.
     """)
-    return
 
 
 @app.cell
@@ -121,7 +120,6 @@ def load_section(mo):
     Every `.json` file under `data/log-analysis/nameres/` is read, and the table below says
     what was in each. A lookup that turns up in more than one export is counted once.
     """)
-    return
 
 
 @app.cell
@@ -281,7 +279,7 @@ def parser(ast, dataclass, datetime, json, re):
             source_file=source_file,
         )
 
-    return QueryLogEntry, SLOW_QUERY_MS, parse_record
+    return SLOW_QUERY_MS, parse_record
 
 
 @app.cell
@@ -540,7 +538,6 @@ def automated_header(mo):
     Logs Insights query with another `| filter @message not like /.../` line to make room for
     earlier lookups.
     """)
-    return
 
 
 @app.cell
@@ -636,7 +633,6 @@ def measures_header(mo):
     layer — and for autocomplete it is negligible next to the Solr wait, which is
     the whole point: the fix has to come from the search backend.
     """)
-    return
 
 
 @app.cell
@@ -660,7 +656,6 @@ def overall_stats(SLOW_QUERY_MS, automated_left_out, df, loaded, mo):
     - **Result limits requested:** {", ".join(f"{_k}×{_v:,}" for _k, _v in df["limit"].value_counts().items())}
     - **Filters used:** biolink_types {df["has_biolink_filter"].mean() * 100:.0f}%, only_prefixes {df["has_only_prefixes"].mean() * 100:.0f}%, exclude_prefixes {df["has_exclude_prefixes"].mean() * 100:.0f}%, only_taxa {df["has_taxa_filter"].mean() * 100:.0f}%
     """)
-    return
 
 
 @app.cell
@@ -695,7 +690,6 @@ def latency_table(df, pd):
 
     latency_table = pd.DataFrame(_rows)
     latency_table
-    return
 
 
 @app.cell(hide_code=True)
@@ -708,7 +702,6 @@ def viz_header(mo):
     tens of milliseconds), several charts default to a log scale. Use the controls
     to switch metric and scale.
     """)
-    return
 
 
 @app.cell
@@ -716,7 +709,6 @@ def viz_setup(alt, mo):
     # Altair caps embedded data at 5,000 rows by default, and a single export can hold 10,000.
     alt.data_transformers.disable_max_rows()
     mo.md("_Altair row limit disabled for this session._")
-    return
 
 
 @app.cell
@@ -766,7 +758,6 @@ def latency_hist(alt, df, max_ms, metric_choice, mo, np, use_log):
         .properties(height=280, title=f"Distribution of {_metric} (autocomplete only)")
     )
     mo.ui.altair_chart(_hist)
-    return
 
 
 @app.cell
@@ -784,7 +775,6 @@ def box_by_qlen(QUERY_LENGTH_LABELS, alt, df):
         .properties(height=320, title="Solr wait by query length")
     )
     _bq
-    return
 
 
 @app.cell
@@ -802,7 +792,6 @@ def solr_by_limit(alt, df):
         .properties(height=320, title="Solr wait time by result limit")
     )
     _bl
-    return
 
 
 @app.cell
@@ -836,7 +825,6 @@ def latency_vs_qlen(alt, df, mo):
         .properties(height=300, title="Solr wait vs query length (queries ≤ 40 chars)")
     )
     mo.ui.altair_chart(_qlen_line)
-    return
 
 
 @app.cell
@@ -852,7 +840,6 @@ def qlen_dist(alt, df):
         .properties(height=280, title="Autocomplete query length distribution")
     )
     _qd
-    return
 
 
 @app.cell(hide_code=True)
@@ -863,7 +850,6 @@ def time_caption(mo):
     Lookups per day. A day an export covers only partly, or not at all, looks quieter than
     it was: check it against the periods in the table of files.
     """)
-    return
 
 
 @app.cell
@@ -880,7 +866,6 @@ def time_chart(alt, df):
         .properties(height=240, title="Autocomplete lookups per day")
     )
     _tc
-    return
 
 
 @app.cell(hide_code=True)
@@ -895,7 +880,6 @@ def slow_header(SLOW_QUERY_MS, mo):
     on, and in autocomplete they land directly in a user's typing loop. Below: how the
     slow-query rate varies by result limit and query length, and the slowest lookups.
     """)
-    return
 
 
 @app.cell
@@ -920,7 +904,6 @@ def slow_rate(QUERY_LENGTH_LABELS, alt, df):
         .properties(height=300, title="Slow-query rate by result limit and query length")
     )
     _sr
-    return
 
 
 @app.cell
@@ -940,7 +923,6 @@ def slowest_queries(df):
         ]
     ].reset_index(drop=True)
     slowest_queries
-    return
 
 
 @app.cell
@@ -976,7 +958,6 @@ def chain_header(mo):
       they ever typed. When a user backspaces at the end (`salisylic` → … → `salic`),
       this is the one you want.
     """)
-    return
 
 
 @app.cell
@@ -1097,7 +1078,6 @@ def chain_examples(chains):
         .reset_index(drop=True)
     )
     chain_examples
-    return
 
 
 @app.cell
@@ -1114,20 +1094,16 @@ def chain_csv_header(mo):
     that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
     Otherwise a spreadsheet would run it as a formula.
     """)
-    return
+
+
+@app.function
+def spreadsheet_safe(text: str) -> str:
+    """`text`, with a leading apostrophe if a spreadsheet would run it as a formula."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 @app.cell
-def csv_helpers():
-    def spreadsheet_safe(text: str) -> str:
-        """`text`, with a leading apostrophe if a spreadsheet would run it as a formula."""
-        return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
-
-    return (spreadsheet_safe,)
-
-
-@app.cell
-def chain_csv_export(NOTEBOOK_DIR, chains, df, mo, spreadsheet_safe):
+def chain_csv_export(NOTEBOOK_DIR, chains, df, mo):
     OUTPUT_DIR = NOTEBOOK_DIR / "output"
     OUTPUT_DIR.mkdir(exist_ok=True)
 
@@ -1174,7 +1150,6 @@ def chain_csv_export(NOTEBOOK_DIR, chains, df, mo, spreadsheet_safe):
             autocomplete_csv.head(25),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1192,7 +1167,6 @@ def bench_header(mo):
     Every case here has `autocomplete=True`; a replay harness must not drop that
     flag, since it is the whole difference between this workload and a plain lookup.
     """)
-    return
 
 
 @app.cell
@@ -1302,7 +1276,6 @@ def bench_export(
             ),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -1348,7 +1321,6 @@ def next_steps(mo):
        v1.5.2 against v1.7.0) is the case that would make `image_tag` earn its
        place.
     """)
-    return
 
 
 if __name__ == "__main__":
