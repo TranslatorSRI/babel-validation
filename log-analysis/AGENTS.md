@@ -82,10 +82,11 @@ spec.loader.exec_module(module)
 _output, defs = module.parser.run()  # -> {"parse_record": ..., ...}
 ```
 
-This only works for cells that touch no data, since the log exports are not
-checked in. So **keep pure helpers in their own cells**, separate from the cell
-that loads or transforms the data — `span_helpers` and `chain_helpers` in
-`nameres/analyze_nameres_logs.py` exist for exactly this reason. Tests live in
+The log exports are not checked in, so a test can't run the cell that loads them. So
+**keep pure helpers in their own cells**, separate from the cell that loads or
+transforms the data — `load_helpers` and `chain_helpers` in
+`nameres/analyze_nameres_logs.py` exist for exactly this reason. A cell that does need
+data can be handed some, as in `module.chain_build.run(df=frame, chain_gap=...)`. Tests live in
 `tests/log_analysis/`.
 
 ## Sharing a notebook (exports)
@@ -129,9 +130,9 @@ one notebook to export.
 - **Raw log exports live in the repo-root `data/log-analysis/<service>/`**:
   `data/log-analysis/nodenorm/` and `data/log-analysis/nameres/`. A notebook reads
   only its own service's directory, so one that loads everything it finds there
-  never trips over another service's exports. Within that directory a notebook
-  may still narrow further (the NameRes one globs `nameres-autocomplete-only-*`,
-  because general exports sit beside them). Don't add a per-notebook `logs/`
+  never trips over another service's exports. Both notebooks read every export there,
+  whatever it is called: choose what to analyse by what a line says, not by the file's
+  name, and count what was left out. Don't add a per-notebook `logs/`
   directory in the source tree: that is where they used to live, and `data/`
   keeps them out of it entirely.
 - **Raw log exports and generated artifacts are not committed.** gitignore the
