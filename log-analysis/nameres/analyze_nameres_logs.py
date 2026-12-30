@@ -480,7 +480,16 @@ def loader(LOG_DIR, gaps_between, load_exports, mo, parse_record, pd):
 
 
 @app.cell
-def dataframe(asdict, entries, np, pd):
+def query_length_buckets(np):
+    # Short prefixes are the interesting case for autocomplete, so bucket finely at
+    # the low end and coarsely at the top.
+    QUERY_LENGTH_BINS = [0, 3, 5, 8, 12, 20, np.inf]
+    QUERY_LENGTH_LABELS = ["1-3", "4-5", "6-8", "9-12", "13-20", "21+"]
+    return QUERY_LENGTH_BINS, QUERY_LENGTH_LABELS
+
+
+@app.cell
+def dataframe(QUERY_LENGTH_BINS, QUERY_LENGTH_LABELS, asdict, entries, pd):
     # `pod_name` and `image_tag` are parsed onto every QueryLogEntry but deliberately
     # kept out of `df`. Nothing in this notebook analyses them, and `df` is the one
     # frame rendered in full — so it is the only place they reach the shared HTML
@@ -505,16 +514,11 @@ def dataframe(asdict, entries, np, pd):
     df["has_taxa_filter"] = df["only_taxa"].apply(len) > 0
     # Total request time minus the Solr wait = time spent in the NameRes app itself.
     df["app_overhead_ms"] = df["took_ms"] - df["solr_wait_ms"]
-    # Short prefixes are the interesting case for autocomplete, so bucket finely at
-    # the low end and coarsely at the top.
-    QUERY_LENGTH_LABELS = ["1-3", "4-5", "6-8", "9-12", "13-20", "21+"]
-    df["query_length_bucket"] = pd.cut(
-        df["query_length"], bins=[0, 3, 5, 8, 12, 20, np.inf], labels=QUERY_LENGTH_LABELS
-    )
+    df["query_length_bucket"] = pd.cut(df["query_length"], bins=QUERY_LENGTH_BINS, labels=QUERY_LENGTH_LABELS)
 
     df = df.sort_values("started_at", kind="stable", ignore_index=True)
     df
-    return QUERY_LENGTH_LABELS, df
+    return (df,)
 
 
 @app.cell(hide_code=True)

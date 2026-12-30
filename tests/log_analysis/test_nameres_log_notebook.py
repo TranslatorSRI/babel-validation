@@ -13,6 +13,7 @@ that had to run `loader` could not run in CI.
 
 import importlib.util
 import json
+import shutil
 import sys
 import time
 import types
@@ -29,8 +30,8 @@ pytestmark = pytest.mark.unit
 NOTEBOOK = Path(__file__).parents[2] / "log-analysis" / "nameres" / "analyze_nameres_logs.py"
 
 
-def _load_notebook():
-    spec = importlib.util.spec_from_file_location("analyze_nameres_logs_under_test", NOTEBOOK)
+def _load_notebook(path):
+    spec = importlib.util.spec_from_file_location("analyze_nameres_logs_under_test", path)
     module = importlib.util.module_from_spec(spec)
     # marimo's dataclass machinery resolves annotations against sys.modules.
     sys.modules[spec.name] = module
@@ -39,9 +40,17 @@ def _load_notebook():
 
 
 @pytest.fixture(scope="module")
-def notebook():
-    assert NOTEBOOK.is_file(), f"notebook not found at {NOTEBOOK}"
-    return _load_notebook()
+def notebook(tmp_path_factory):
+    """The notebook, copied to where it has no logs to find.
+
+    marimo works out anything a test doesn't pass to a cell by running the cells before it,
+    the loader included. From its real place the notebook would then read whatever exports
+    the developer has, so a test could pass there and fail in CI, which has none.
+    """
+    copy = tmp_path_factory.mktemp("repo") / "log-analysis" / "nameres" / NOTEBOOK.name
+    copy.parent.mkdir(parents=True)
+    shutil.copy(NOTEBOOK, copy)
+    return _load_notebook(copy)
 
 
 @pytest.fixture(scope="module")

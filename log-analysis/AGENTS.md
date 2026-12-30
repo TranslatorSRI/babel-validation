@@ -89,6 +89,11 @@ transforms the data — `load_helpers` and `chain_helpers` in
 data can be handed some, as in `module.chain_build.run(df=frame, chain_gap=...)`. Tests live in
 `tests/log_analysis/`.
 
+**Load a copy of the notebook from a temporary directory**, as those tests do. marimo works
+out anything a test doesn't pass by running the cells before it, the loader included, so a
+notebook loaded from its real place reads whatever logs the developer has. The test then
+passes on that computer and fails in CI.
+
 ## Sharing a notebook (exports)
 
 The notebook `.py` is the **only** editable source. Everything below is a
