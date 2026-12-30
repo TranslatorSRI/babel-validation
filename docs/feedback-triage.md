@@ -133,11 +133,8 @@ the reporter saw it), `not-babel` (say whose it is and why), `not-reproducible`,
 
 Search first, open and closed, by CURIE and by name (every search needs `is:issue`). Then:
 
-- **An issue for exactly this exists**: link it. If it lacks a BabelTest for this example, add one.
-  On someone else's issue, append it as Babel's
-  [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue)
-  describes, and say so in the entry. The block is public, so it carries **none of the report's own
-  text**, as for an issue you file (below).
+- **An issue for exactly this exists**: link it. If it lacks a BabelTest for this example, see
+  "Adding a BabelTest to an existing issue" below.
 - **It is one more example of a broad issue**: file a narrow issue for this example as a
   sub-issue of the broad one (`--parent`). It can then close on its own, and the reporter has
   one precise issue to watch.
@@ -194,6 +191,41 @@ Follow the repository's issue form for the title and label. Leave the milestone 
 fields alone: that triage is the maintainer's. Say what was *not* checked. Then confirm the
 harness sees it: `uv run pytest tests/github_issues/test_github_issues.py --target ci --issue N`
 should report an expected failure.
+
+### Adding a BabelTest to an existing issue
+
+This is for an issue in a repository under `Repositories` in `tests/targets.ini`, the only ones whose
+BabelTests run. If the issue is anywhere else, such as `biothings/NodeNormalizationAPI`, the test
+belongs in a Babel issue that links to it. It never goes in the report.
+
+**Run the test first**, with `T check draft.md`, which runs it on `ci`. What to do depends on the
+result and on whether the issue is open:
+
+| On `ci` | Open issue | Closed issue |
+|---|---|---|
+| fails | propose it | don't: it would be reported as a regression. Say in the entry that the problem is still there, for the maintainer to decide between reopening the issue, filing another and waiting for a release |
+| passes | don't: if the issue has no other failing test, it would be reported as ready to close. Say in the entry that this example looks fixed, after checking whether the test needs `conflations=none` (part 3 above) | propose it: it guards the fix |
+| `rejected`, `error` or an unknown assertion | correct the test and run it again | the same |
+
+**On the maintainer's own issue**, add the tests that the table says to propose, and nothing else: no
+sentence around them, because nothing checks an edit for the report's text as `file-issue` checks a
+draft. Log the edit under `actions`.
+
+**On someone else's issue, write the block but leave adding it to the maintainer.** Put it under
+`check` in the entry, with the issue's link, exactly as it should appear on the issue. Follow Babel's
+[Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue)
+for its form, and for when a test that is already there may be corrected, which is proposed in the
+same way. That rule lets a developer edit the issue directly. Triage is stricter for two reasons:
+
+- The report is private and the issue is public, and GitHub keeps every version of an edited
+  description. So the block carries **none of the report's own text**, as for an issue you file, and
+  a person reads it before it is published.
+- The block opens with "BabelTests added by" and the maintainer's login, so the issue's author will
+  take the tests as the maintainer's own word on what the fix should do. That has to be true.
+
+Having read the block, the maintainer may tell the session to add it. The session then appends
+exactly that text below the author's, changes nothing else about the issue, and logs the edit under
+`actions`.
 
 ### Writing the entry
 
@@ -262,7 +294,8 @@ on the term.
 ### Reviewing, as the maintainer
 
 Open the triage repository's `README.md`. For each entry: follow the Explorer link, read the
-issues marked "filed by an agent" and delete their notice once checked, read `check`, then edit
+issues marked "filed by an agent" and delete their notice once checked, read `check` and add any
+BabelTests it proposes for an existing issue (or tell the session to), then edit
 `queue/<N>.reply.md` if needed and paste it on the report. An entry marked **stale** means the
 report changed after the entry was written: read the report again first. Nothing else is
 needed; the next `survey` moves entries whose reply is up to `queue/waiting/`.
