@@ -345,9 +345,11 @@ traceback prints `test_row = TestRow(...)` for every failure (#197).
 **A tool that saves issue text can save a sheet link with it**: issues and their old versions
 link to sheets. Pass the output of any tool that may be committed through
 `without_google_links()` in `tools/links.py`, which replaces every Google link (a sheet's ID also
-works in Drive, redirect and percent-encoded links) and the configured sheet IDs with
+works in Drive, API, redirect and percent-encoded links) and the configured sheet IDs with
 `GOOGLE-LINK-REMOVED`, then print its `link_warnings()`: one line for each other domain linked
-to, to be checked before committing. A warning about a link names only its domain, because the
+to, and for links to GitHub that may hold a password or token, to be checked before committing.
+Pass it the whole output rather than only the parts that came from an issue: a model's answer can
+repeat a link. A warning about a link names only its domain, because the
 link itself can hold a secret and the warning ends up in logs and transcripts. Do this before the
 first commit, because removing a link in a later one leaves it in the history.
 
