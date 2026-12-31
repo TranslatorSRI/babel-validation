@@ -189,19 +189,21 @@ def draft(item: dict, model: str, syntax: str) -> dict:
             )
     except subprocess.TimeoutExpired:
         return {"text": None, "error": f"claude did not answer within {CLAUDE_TIMEOUT_SECONDS} seconds"}
-    if completed.returncode != 0:
-        return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
+    # Read before the exit code is checked: for an API error Claude Code exits 1 with the reason and the
+    # cost in the result, and nothing useful on stderr.
     result = _result_in(completed.stdout)
     if result is None:
+        if completed.returncode != 0:
+            return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
         return {
             "text": None,
             "error": f"claude printed no result, or something other than JSON: {completed.stdout[:500]!r}",
         }
     text, cost = result.get("result"), result.get("total_cost_usd")
-    if result.get("is_error") or text is None:
+    if completed.returncode != 0 or result.get("is_error") or text is None:
         # The result is then Claude Code's own message ("API Error: ..."), which must not be scored as
         # a draft; the subtype can say "success" even so.
-        message = f"claude reported {result.get('subtype')}: {text}"
+        message = f"claude exited {completed.returncode} and reported {result.get('subtype')}: {text}"
         return {"text": None, "error": repr(message[:500]), "cost_usd": cost}
     return {"text": text, "error": None, "cost_usd": cost}
 

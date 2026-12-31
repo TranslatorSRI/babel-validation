@@ -411,6 +411,31 @@ def test_json_that_holds_no_result_is_a_failed_call(monkeypatch, output):
     assert "no result" in result["error"]
 
 
+def test_a_nonzero_exit_keeps_the_reason_and_the_cost_that_claude_printed(monkeypatch):
+    # As for a model that does not exist: the reason is on stdout, and stderr has only a log line.
+    answer = {"is_error": True, "subtype": "success", "result": "There's an issue with the selected model"}
+    _claude_prints(monkeypatch, answer | {"total_cost_usd": 0.01}, returncode=1, stderr="[a log line]")
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "issue with the selected model" in result["error"]
+    assert "exited 1" in result["error"]
+    assert result["cost_usd"] == 0.01
+
+
+def test_a_nonzero_exit_is_a_failed_call_even_with_an_answer(monkeypatch):
+    _claude_prints(monkeypatch, {"result": REFERENCE}, returncode=1)
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "exited 1" in result["error"]
+
+
+def test_a_nonzero_exit_without_a_result_reports_stderr(monkeypatch):
+    _claude_prints(monkeypatch, None, returncode=1, stderr="unknown option")
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "unknown option" in result["error"]
+
+
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:
