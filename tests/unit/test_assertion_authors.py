@@ -560,6 +560,20 @@ def test_every_search_names_issues_or_pull_requests(monkeypatch):
     ]
 
 
+def test_main_refuses_a_malformed_sheet_id_before_asking_github(tmp_path, monkeypatch):
+    def no_search(github, repositories):
+        raise AssertionError("GitHub was asked")
+
+    ini = tmp_path / "targets.ini"
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
+    monkeypatch.setenv("BABEL_VALIDATION_SHEET_ID", "")
+    monkeypatch.setenv("BABEL_VALIDATION_BLOCKLIST_SHEET_ID", "https://example.org/not-an-id")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", no_search)
+    with pytest.raises(RuntimeError, match="BABEL_VALIDATION_BLOCKLIST_SHEET_ID does not look like"):
+        assertion_authors.main(["--targets-ini", str(ini), "--out", str(tmp_path / "authors.json")])
+
+
 def test_main_refuses_to_write_an_empty_report_when_search_finds_nothing(tmp_path, monkeypatch):
     ini = tmp_path / "targets.ini"
     ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")

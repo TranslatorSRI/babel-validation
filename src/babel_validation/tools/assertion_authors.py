@@ -470,6 +470,9 @@ def main(argv=None):
     parser.add_argument("--maintainer", help="login to count as the maintainer (default: whoever wrote the most)")
     args = parser.parse_args(argv)
 
+    # Raises if a sheet ID in .env is malformed. Called on the report only once GitHub has answered
+    # hundreds of requests, it would lose them all.
+    without_google_links("")
     github = GitHub(get_token())
     repositories = read_repositories(args.targets_ini)
     candidates = find_candidates(github, repositories)
