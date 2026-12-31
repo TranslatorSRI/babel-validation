@@ -6,7 +6,7 @@ assertions from 44 bug reports, seeing only the original report, and one row of 
 statement that the maintainer or a model made. The counts come from the command below, or from filtering `review.csv`.
 
 ```shell
-$ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
+$ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/2026dec22/review.csv
 ```
 
 ## In short

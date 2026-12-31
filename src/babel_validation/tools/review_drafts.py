@@ -55,10 +55,10 @@
 #
 # Needs GITHUB_TOKEN, as assertion_authors.py does. Run as:
 #   uv run python -m babel_validation.tools.review_drafts build \
-#       --draft opus=docs/draft-assertions/draft-assertions-opus.json \
-#       --draft sonnet=docs/draft-assertions/draft-assertions-sonnet.json \
-#       --review docs/draft-assertions/review.csv --reports docs/draft-assertions/reports.md
-#   uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
+#       --draft opus=docs/draft-assertions/2026dec22/draft-assertions-opus.json \
+#       --draft sonnet=docs/draft-assertions/2026dec22/draft-assertions-sonnet.json \
+#       --review docs/draft-assertions/2026dec22/review.csv --reports docs/draft-assertions/2026dec22/reports.md
+#   uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/2026dec22/review.csv
 
 import argparse
 import collections

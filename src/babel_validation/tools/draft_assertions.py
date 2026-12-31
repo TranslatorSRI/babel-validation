@@ -68,6 +68,7 @@ from pathlib import Path
 
 from babel_validation.assertions import ASSERTION_HANDLERS
 from babel_validation.services.service_checks import truncated_repr
+from babel_validation.tools.assertion_authors import check_can_write
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
 from babel_validation.tools.claims import claims, compare_claims, curie_key, parse, percent_decoded
 from babel_validation.tools.links import link_warnings, without_google_links
@@ -129,6 +130,23 @@ def pairs_from(authors: dict, maintainer: str | None) -> list[dict]:
     return [item for item in authors["items"] if item["url"] in urls]
 
 
+def _result_in(stdout: str) -> dict | None:
+    """
+    The result that `claude -p --output-format json` printed, or None if there is none.
+
+    It is the whole output, unless the user's global config has "verbose": true, which
+    `--setting-sources ""` does not turn off: then it is one entry in a list of every message.
+    """
+    try:
+        output = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(output, list):
+        results = [entry for entry in output if isinstance(entry, dict) and entry.get("type") == "result"]
+        output = results[-1] if results else None
+    return output if isinstance(output, dict) else None
+
+
 def draft(item: dict, model: str, syntax: str) -> dict:
     """
     Ask the model for assertions from one report. Returns its text and what the call cost.
@@ -172,17 +190,21 @@ def draft(item: dict, model: str, syntax: str) -> dict:
             )
     except subprocess.TimeoutExpired:
         return {"text": None, "error": f"claude did not answer within {CLAUDE_TIMEOUT_SECONDS} seconds"}
-    if completed.returncode != 0:
-        return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
-    try:
-        result = json.loads(completed.stdout)
-    except json.JSONDecodeError:
-        return {"text": None, "error": f"claude printed something other than JSON: {completed.stdout[:500]!r}"}
+    # Read before the exit code is checked: for an API error Claude Code exits 1 with the reason and the
+    # cost in the result, and nothing useful on stderr.
+    result = _result_in(completed.stdout)
+    if result is None:
+        if completed.returncode != 0:
+            return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
+        return {
+            "text": None,
+            "error": f"claude printed no result, or something other than JSON: {completed.stdout[:500]!r}",
+        }
     text, cost = result.get("result"), result.get("total_cost_usd")
-    if result.get("is_error") or text is None:
+    if completed.returncode != 0 or result.get("is_error") or text is None:
         # The result is then Claude Code's own message ("API Error: ..."), which must not be scored as
         # a draft; the subtype can say "success" even so.
-        message = f"claude reported {result.get('subtype')}: {text}"
+        message = f"claude exited {completed.returncode} and reported {result.get('subtype')}: {text}"
         return {"text": None, "error": repr(message[:500]), "cost_usd": cost}
     return {"text": text, "error": None, "cost_usd": cost}
 
@@ -384,6 +406,8 @@ def main(argv=None):
     syntax = SYNTAX_DOC.read_text()
     earlier = json.loads(args.rescore.read_text()) if args.rescore else None
     drafts = earlier_drafts(earlier, pairs) if earlier else {}
+    # Now, because finding out at the end would lose every draft after paying for it.
+    check_can_write(args.out)
 
     def one(item):
         drafted = drafts[item["url"]] if earlier else draft(item, args.model, syntax)
@@ -418,7 +442,6 @@ def main(argv=None):
     # A draft, or the error in place of one, is a model's text and can hold a link too, and one from
     # --rescore may be older than the rules in links.py. What is printed below comes from this copy.
     output = without_google_links(output)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(output, indent=1, ensure_ascii=True))
     for warning in spelling_warnings(output["items"]):
         print(f"Warning: {warning}", file=sys.stderr)

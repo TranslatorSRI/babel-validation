@@ -383,6 +383,73 @@ def test_an_error_that_claude_reports_is_a_failed_call_not_a_draft(monkeypatch):
     assert result["cost_usd"] == 0.01
 
 
+def _claude_prints(monkeypatch, output, returncode=0, stderr=""):
+    monkeypatch.setattr(
+        draft_assertions.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, returncode, json.dumps(output), stderr),
+    )
+
+
+def test_the_result_is_found_in_verbose_output(monkeypatch):
+    # With "verbose": true in the user's global config, which --setting-sources "" does not turn off,
+    # Claude Code prints every message in a list.
+    messages = [
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {}},
+        {"type": "result", "subtype": "success", "result": REFERENCE, "total_cost_usd": 0.01},
+    ]
+    _claude_prints(monkeypatch, messages)
+    assert draft_assertions.draft(_item(), "a-model", "SYNTAX") == {"text": REFERENCE, "error": None, "cost_usd": 0.01}
+
+
+@pytest.mark.parametrize("output", [[], [{"type": "system"}], ["result"], "text", 1, None])
+def test_json_that_holds_no_result_is_a_failed_call(monkeypatch, output):
+    _claude_prints(monkeypatch, output)
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "no result" in result["error"]
+
+
+def test_a_nonzero_exit_keeps_the_reason_and_the_cost_that_claude_printed(monkeypatch):
+    # As for a model that does not exist: the reason is on stdout, and stderr has only a log line.
+    answer = {"is_error": True, "subtype": "success", "result": "There's an issue with the selected model"}
+    _claude_prints(monkeypatch, answer | {"total_cost_usd": 0.01}, returncode=1, stderr="[a log line]")
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "issue with the selected model" in result["error"]
+    assert "exited 1" in result["error"]
+    assert result["cost_usd"] == 0.01
+
+
+def test_a_nonzero_exit_is_a_failed_call_even_with_an_answer(monkeypatch):
+    _claude_prints(monkeypatch, {"result": REFERENCE}, returncode=1)
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "exited 1" in result["error"]
+
+
+def test_a_nonzero_exit_without_a_result_reports_stderr(monkeypatch):
+    _claude_prints(monkeypatch, None, returncode=1, stderr="unknown option")
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "unknown option" in result["error"]
+
+
+@pytest.mark.parametrize("out", ["a-directory", "a-file/out.json"])
+def test_an_unusable_out_path_is_refused_before_the_model_is_asked(monkeypatch, tmp_path, out):
+    def no_model(*args):
+        raise AssertionError("the model was asked")
+
+    monkeypatch.setattr(draft_assertions, "draft", no_model)
+    (tmp_path / "a-directory").mkdir()
+    (tmp_path / "a-file").write_text("")
+    authors = tmp_path / "authors.json"
+    authors.write_text(json.dumps({"items": [_item()]}))
+    with pytest.raises(SystemExit, match="Cannot write"):
+        draft_assertions.main(["--authors", str(authors), "--out", str(tmp_path / out)])
+
+
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:

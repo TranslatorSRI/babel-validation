@@ -472,6 +472,18 @@ def all_edits(github: GitHub, node: dict) -> tuple[list[dict], bool]:
         after = page["pageInfo"]["endCursor"]
 
 
+def check_can_write(path: Path) -> None:
+    """Exit unless a file can be written at this path. Creates its directory, and leaves any file there as it is."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existed = path.exists()
+        path.open("a").close()
+        if not existed:
+            path.unlink()
+    except OSError as error:
+        sys.exit(f"Cannot write --out: {error}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Record who wrote each BabelTest assertion, from issue edit histories."
@@ -481,6 +493,11 @@ def main(argv=None):
     parser.add_argument("--maintainer", help="login to count as the maintainer (default: whoever wrote the most)")
     args = parser.parse_args(argv)
 
+    out = Path(args.out)
+    # Both now, because finding out only once GitHub has answered hundreds of requests would lose them
+    # all. The first raises if a sheet ID in .env is malformed.
+    without_google_links("")
+    check_can_write(out)
     github = GitHub(get_token())
     repositories = read_repositories(args.targets_ini)
     candidates = find_candidates(github, repositories)
@@ -499,8 +516,6 @@ def main(argv=None):
     items.sort(key=lambda item: (item["repository"], item["number"]))
     summary = summarise(items, args.maintainer)
 
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
     report = without_google_links(
         {
             "generated_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
