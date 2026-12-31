@@ -64,6 +64,23 @@ is left out.
   Averaged by issue, it is 82%, and Opus's is 84%.
 - The maintainer's low *usable* is no fault in those assertions. They came from investigating.
 
+### Statements that only a model wrote
+
+97 of the 288 statements were written by a model and not by the maintainer: Opus wrote 76 of them and Sonnet 55, 34 of
+those in common. The maintainer has read 40 of the 97, on 9 issues, and **30 of those 40 follow from the original report**:
+
+| Answer | Rows |
+|---|---:|
+| `yes` | 30 |
+| `yes, from comment` | 3 |
+| `yes for full text, but not the original report` | 1 |
+| `no` | 2 |
+| `unsure` | 4 |
+| Not reviewed yet | 57 |
+
+These are the rows of `review.csv` where `maintainer` is not `yes` and `opus` or `sonnet` is. Not all of them are new: 12 of the 30
+are marked `implied` for the maintainer, because they must hold if what the maintainer did write holds.
+
 ## What the maintainer noticed
 
 - **Models fill gaps from their own knowledge.** Babel#101 names no identifiers, so both models supplied ChEBI roles. For
