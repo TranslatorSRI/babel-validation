@@ -383,6 +383,34 @@ def test_an_error_that_claude_reports_is_a_failed_call_not_a_draft(monkeypatch):
     assert result["cost_usd"] == 0.01
 
 
+def _claude_prints(monkeypatch, output, returncode=0, stderr=""):
+    monkeypatch.setattr(
+        draft_assertions.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, returncode, json.dumps(output), stderr),
+    )
+
+
+def test_the_result_is_found_in_verbose_output(monkeypatch):
+    # With "verbose": true in the user's global config, which --setting-sources "" does not turn off,
+    # Claude Code prints every message in a list.
+    messages = [
+        {"type": "system", "subtype": "init"},
+        {"type": "assistant", "message": {}},
+        {"type": "result", "subtype": "success", "result": REFERENCE, "total_cost_usd": 0.01},
+    ]
+    _claude_prints(monkeypatch, messages)
+    assert draft_assertions.draft(_item(), "a-model", "SYNTAX") == {"text": REFERENCE, "error": None, "cost_usd": 0.01}
+
+
+@pytest.mark.parametrize("output", [[], [{"type": "system"}], ["result"], "text", 1, None])
+def test_json_that_holds_no_result_is_a_failed_call(monkeypatch, output):
+    _claude_prints(monkeypatch, output)
+    result = draft_assertions.draft(_item(), "a-model", "SYNTAX")
+    assert result["text"] is None
+    assert "no result" in result["error"]
+
+
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:

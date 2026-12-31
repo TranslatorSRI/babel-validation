@@ -129,6 +129,23 @@ def pairs_from(authors: dict, maintainer: str | None) -> list[dict]:
     return [item for item in authors["items"] if item["url"] in urls]
 
 
+def _result_in(stdout: str) -> dict | None:
+    """
+    The result that `claude -p --output-format json` printed, or None if there is none.
+
+    It is the whole output, unless the user's global config has "verbose": true, which
+    `--setting-sources ""` does not turn off: then it is one entry in a list of every message.
+    """
+    try:
+        output = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(output, list):
+        results = [entry for entry in output if isinstance(entry, dict) and entry.get("type") == "result"]
+        output = results[-1] if results else None
+    return output if isinstance(output, dict) else None
+
+
 def draft(item: dict, model: str, syntax: str) -> dict:
     """
     Ask the model for assertions from one report. Returns its text and what the call cost.
@@ -174,10 +191,12 @@ def draft(item: dict, model: str, syntax: str) -> dict:
         return {"text": None, "error": f"claude did not answer within {CLAUDE_TIMEOUT_SECONDS} seconds"}
     if completed.returncode != 0:
         return {"text": None, "error": f"claude exited {completed.returncode}: {completed.stderr[-500:]!r}"}
-    try:
-        result = json.loads(completed.stdout)
-    except json.JSONDecodeError:
-        return {"text": None, "error": f"claude printed something other than JSON: {completed.stdout[:500]!r}"}
+    result = _result_in(completed.stdout)
+    if result is None:
+        return {
+            "text": None,
+            "error": f"claude printed no result, or something other than JSON: {completed.stdout[:500]!r}",
+        }
     text, cost = result.get("result"), result.get("total_cost_usd")
     if result.get("is_error") or text is None:
         # The result is then Claude Code's own message ("API Error: ..."), which must not be scored as
