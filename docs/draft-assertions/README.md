@@ -27,6 +27,9 @@ $ uv run python -m babel_validation.tools.draft_assertions \
     --out data/draft-assertions/draft-assertions-opus.json --model claude-opus-5-5
 ```
 
+Each of the 44 reports is its reporter's text alone. The first command above lists any that someone else edited
+before the assertions were added (`pairs_edited_by_others`). Run on 2026-12-31, it found the same 44 pairs and listed none.
+
 Every draft from both models parsed, and none used an assertion type the harness does not know. The
 tool's own counts are exact matches only: every one of the maintainer's claims was matched on
 15 pairs by Opus and 12 by Sonnet, and on a further 4 and 5 the only difference was the draft's
@@ -106,7 +109,7 @@ The other columns are:
 
 | Column | Meaning |
 |---|---|
-| `not_in_report` | The identifiers in the statement that the report does not mention, with or without their prefix. It compares text and is not a verdict: a report can support a statement by naming the thing and not its identifier |
+| `not_in_original_report` | The identifiers in the statement that the original report does not mention, with or without their prefix. The original report is the issue as it stood before any assertion was added, which is what `reports.md` has and the models were given; `url` opens the issue as it is today, with whatever the maintainer has added since. It compares text and is not a verdict: a report can support a statement by naming the thing and not its identifier |
 | `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
 | `result_2022dec2`, `result_2025mar31`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
 | `issue_state` | Whether the issue is open, and what closed it |

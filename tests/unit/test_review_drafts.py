@@ -223,7 +223,7 @@ def test_a_review_from_before_it_had_statements_can_be_read(tmp_path):
     [row] = _build(*_drafts(opus=[]), read_review(path))
     assert (row["follows_from_report"], row["notes"]) == ("yes", "as reported")
     assert list(row) == [
-        *("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_report", "maintainer", "opus"),
+        *("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_original_report", "maintainer", "opus"),
         *("result_2025sep1", "result_2026jul22", "issue_state", "fix_in_build", "assertion"),
     ]
 
@@ -260,7 +260,7 @@ def test_a_statement_can_be_read(assertion, expected):
 def test_a_row_lists_the_identifiers_that_the_report_does_not_mention(report, missing):
     items, drafts = _drafts([_item(reference="ResolvesWith|UMLS:C0650607|CHEBI:77", report=report)])
     [row] = _build(items, drafts)
-    assert row["not_in_report"] == missing
+    assert row["not_in_original_report"] == missing
 
 
 @pytest.mark.parametrize(
@@ -270,7 +270,7 @@ def test_a_row_lists_the_identifiers_that_the_report_does_not_mention(report, mi
 def test_a_number_is_an_identifier_only_when_it_stands_alone(report, mentioned):
     items, drafts = _drafts([_item(reference="Resolves|NCBIGene:110357", report=report)])
     [row] = _build(items, drafts)
-    assert (row["not_in_report"] == "") is mentioned
+    assert (row["not_in_original_report"] == "") is mentioned
 
 
 def test_a_report_section_lists_the_identifiers_that_no_statement_uses():
@@ -415,7 +415,7 @@ def test_reviewing_changes_nothing_that_it_should_not():
 
 
 @pytest.mark.parametrize(
-    "column", ["url", STATEMENT, "opus", "result_2026jul22", "assertion", "issue", "not_in_report"]
+    "column", ["url", STATEMENT, "opus", "result_2026jul22", "assertion", "issue", "not_in_original_report"]
 )
 def test_a_change_to_any_other_column_is_a_problem(column):
     found = _reviewed(lambda rows: rows[2].update({column: "x\x1b"}))
@@ -441,6 +441,21 @@ def test_a_row_that_is_gone_added_or_repeated_is_reported():
 def test_a_column_that_is_gone_is_one_problem():
     found = _reviewed(lambda rows: [{c: v for c, v in row.items() if c != "opus"} for row in rows])
     assert len(found["problems"]) == 1 and "'opus'" in found["problems"][0]
+
+
+def test_a_copy_that_was_open_when_a_column_was_renamed_can_still_be_used(tmp_path):
+    path = tmp_path / "review.csv"
+    rows = _build(*_drafts(opus=["Resolves|A:9"]))
+    assert any(row["not_in_original_report"] for row in rows)
+    write_review(path, rows)
+    old = path.read_bytes().replace(b"not_in_original_report", b"not_in_report")
+    assert old != path.read_bytes()
+    for committed, exported in ((path.read_bytes(), old), (old, path.read_bytes())):
+        found = edits(review_drafts._review_in(committed, "x"), review_drafts._review_in(exported, "x"))
+        assert found == {"new": 0, "answers": [], "added": [], "problems": []}
+    path.write_bytes(old)
+    assert list(score(read_review(path))["writers"]) == ["maintainer", "opus"]
+    assert _build(*_drafts(opus=["Resolves|A:9"]), read_review(path)) == rows
 
 
 def test_an_answer_that_was_already_there_and_changed_is_listed():
@@ -735,7 +750,7 @@ def test_names_are_saved_and_shown_in_both_files(monkeypatch, tmp_path, capsys):
     assert row[STATEMENT] == (
         'ResolvesWith A:1 "own", DOID:1 "egg allergy", UMLS:C0000001 (no name), UMLS:C0000002 "Fall"'
     )
-    assert row["not_in_report"] == "A:1, UMLS:C0000001"
+    assert row["not_in_original_report"] == "A:1, UMLS:C0000001"
     assert row[STATEMENT] in reports.read_text()
 
 

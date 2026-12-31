@@ -18,7 +18,9 @@
 #
 # A row is read by its `statement`, which has the names of its identifiers, and known by its `assertion`,
 # the exact text that is run and that verdicts are matched on: names change from one release to the next.
-# `not_in_report` and the reports page's list of unused identifiers compare text and are not verdicts.
+# `not_in_original_report` and the reports page's list of unused identifiers compare text and are not verdicts.
+# Both use the report as the models were given it, from before any assertion was added to it, and not the
+# issue as it is today, which `url` opens.
 #
 # `names` saves what Babel's downloads call the review's CURIEs, for `build --names` to use where no
 # Babel release names one (babel_names.py).
@@ -97,7 +99,9 @@ VERDICTS = ("yes", "no", "unsure", "")
 MAINTAINER = "maintainer"
 STATEMENT = "statement (both conflations unless noted)"
 # In the file, the writers come after these, then the results, ISSUE_COLUMNS and `assertion`.
-REVIEW_COLUMNS = ("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_report")
+REVIEW_COLUMNS = ("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_original_report")
+# Earlier names of columns: a copy that was open in a spreadsheet when one changed is saved with the old name.
+RENAMED_COLUMNS = {"not_in_report": "not_in_original_report"}
 ISSUE_COLUMNS = ("issue_state", "fix_in_build")
 # The columns that the reviewer fills in.
 ANSWER_COLUMNS = ("follows_from_report", "notes")
@@ -401,7 +405,7 @@ def build_rows(items, drafts, earlier, releases, run, describe, states) -> list[
             row = {"issue": name, "url": item["url"], STATEMENT: _cell(statement(claim, describe)) if claim else typed}
             row["follows_from_report"], row["notes"] = verdict, notes
             absent = [curie for curie in _curies(claim) if not _mentions(report, curie)] if claim else []
-            row["not_in_report"] = _cell(", ".join(sorted(absent)))
+            row["not_in_original_report"] = _cell(", ".join(sorted(absent)))
             for writer, found in written.items():
                 same = claim and claim_key(claim) in set(map(claim_key, found))
                 row[writer] = "yes" if same else "implied" if claim and implied(claim, found) else ""
@@ -453,7 +457,7 @@ def _review_in(saved: bytes, source: str) -> list[dict]:
         sys.exit(f"{source} is not a review: it has no column {sorted(missing)!r}")
     rows = []
     for row in reader:
-        row = {column: value or "" for column, value in row.items() if column}
+        row = {RENAMED_COLUMNS.get(column, column): value or "" for column, value in row.items() if column}
         if not any(value.strip() for value in row.values()):
             continue
         row["follows_from_report"] = row["follows_from_report"].strip().lower()
