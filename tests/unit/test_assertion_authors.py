@@ -574,6 +574,30 @@ def test_main_refuses_a_malformed_sheet_id_before_asking_github(tmp_path, monkey
         assertion_authors.main(["--targets-ini", str(ini), "--out", str(tmp_path / "authors.json")])
 
 
+@pytest.mark.parametrize("out", ["a-directory", "a-file/authors.json"])
+def test_main_refuses_an_unusable_out_path_before_asking_github(tmp_path, monkeypatch, out):
+    def no_search(github, repositories):
+        raise AssertionError("GitHub was asked")
+
+    ini = tmp_path / "targets.ini"
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
+    (tmp_path / "a-directory").mkdir()
+    (tmp_path / "a-file").write_text("")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", no_search)
+    with pytest.raises(SystemExit, match="Cannot write"):
+        assertion_authors.main(["--targets-ini", str(ini), "--out", str(tmp_path / out)])
+
+
+def test_checking_the_out_path_leaves_what_is_there_alone(tmp_path):
+    existing, missing = tmp_path / "existing.json", tmp_path / "new" / "missing.json"
+    existing.write_text("an earlier run")
+    assertion_authors.check_can_write(existing)
+    assertion_authors.check_can_write(missing)
+    assert existing.read_text() == "an earlier run"
+    assert not missing.exists()
+
+
 def test_main_refuses_to_write_an_empty_report_when_search_finds_nothing(tmp_path, monkeypatch):
     ini = tmp_path / "targets.ini"
     ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")

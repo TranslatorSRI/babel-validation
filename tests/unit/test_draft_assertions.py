@@ -450,15 +450,6 @@ def test_an_unusable_out_path_is_refused_before_the_model_is_asked(monkeypatch, 
         draft_assertions.main(["--authors", str(authors), "--out", str(tmp_path / out)])
 
 
-def test_checking_the_out_path_leaves_what_is_there_alone(tmp_path):
-    existing, missing = tmp_path / "existing.json", tmp_path / "new" / "missing.json"
-    existing.write_text("an earlier run")
-    draft_assertions.check_can_write(existing)
-    draft_assertions.check_can_write(missing)
-    assert existing.read_text() == "an earlier run"
-    assert not missing.exists()
-
-
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:

@@ -68,6 +68,7 @@ from pathlib import Path
 
 from babel_validation.assertions import ASSERTION_HANDLERS
 from babel_validation.services.service_checks import truncated_repr
+from babel_validation.tools.assertion_authors import check_can_write
 from babel_validation.tools.assertion_authors import summarise as summarise_authors
 from babel_validation.tools.claims import claims, compare_claims, curie_key, parse, percent_decoded
 from babel_validation.tools.links import link_warnings, without_google_links
@@ -380,18 +381,6 @@ def summarise(records: list[dict]) -> dict:
         "pairs_with_percent_encoded_curies": sum(1 for c in results if any(c["percent_encoded_curies"].values())),
         "cost_usd": round(sum(r["draft"].get("cost_usd") or 0 for r in records), 2),
     }
-
-
-def check_can_write(path: Path) -> None:
-    """Exit unless a file can be written at this path. Creates its directory, and leaves any file there as it is."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        existed = path.exists()
-        path.open("a").close()
-        if not existed:
-            path.unlink()
-    except OSError as error:
-        sys.exit(f"Cannot write --out: {error}")
 
 
 def main(argv=None):
