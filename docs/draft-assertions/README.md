@@ -79,7 +79,7 @@ To review:
 1. Open `review.csv` in a spreadsheet application, with [`reports.md`](./reports.md), which has each report as the
    models were given it, beside it.
 2. Read each `statement`, which gives the assertion with the names of its identifiers. In
-   `follows_from_report`, put `yes`, `no` or `unsure`. Blank means not reviewed yet. Judge from the report
+   `follows_from_report`, put one of the answers below. Blank means not reviewed yet. Judge from the report
    alone, before looking at who wrote the statement or whether it passes. "(no conflation)" asks a stricter
    question than the same assertion without it, so it has a row of its own.
 3. If the report supports a statement that has no row, add one, with the `issue` and, in either the `statement` or the
@@ -92,6 +92,20 @@ To review:
 $ uv run python -m babel_validation.tools.review_drafts check docs/draft-assertions/review.csv
 $ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
 ```
+
+The answers, in capitals or not, are:
+
+| Answer | When |
+|---|---|
+| `yes` | It follows from the original report. Only this counts as *usable* |
+| `yes, from comment` | It does not, but a comment on the issue supports it |
+| `yes for full text, but not the original report` | It does not, but text added to the issue later supports it |
+| `opposite, might be right` | The reporter asked for the opposite, and may be the one who is wrong |
+| `no` | Neither the report nor the rest of the issue supports it |
+| `unsure` | Left out of every score |
+
+`score` also prints *supported*, which counts the first three, and both measures without the rows that a rule marked
+(below).
 
 `check` compares the file with the last commit, so run it before committing. It lists every change except new verdicts and
 notes, and fails if a column that is not the reviewer's changed or a row is gone. To put right anything but an `issue`
@@ -204,8 +218,10 @@ and release notes, which disagree, and not by results.
 
 ## What it showed
 
-This is a first reading of each pair as a whole, made by a coding agent. The scores from `review.csv` replace it
-once the rows are judged.
+[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 160 of the 288 statements, and what to change
+in the next run. Where the two differ, go by that.
+
+What follows is a first reading of each pair as a whole, made by a coding agent.
 
 | | Opus | Sonnet | What it means |
 |---|---:|---:|---|
@@ -223,7 +239,7 @@ reports, and Sonnet's on 29.
 **What this does not show.** Most of the maintainer's assertions were themselves drafted with a coding
 agent, so agreement is not accuracy. Each model was run once. The classification is one reading: it was
 made by a coding agent (Claude Opus 5.6), and the maintainer skimmed it on 2026-12-22 but has not checked it
-pair by pair. Checking it is what `review.csv` is for.
+pair by pair. `review.csv` judges the statements and not these labels, so finishing it would not check them either.
 
 ## Each pair
 
