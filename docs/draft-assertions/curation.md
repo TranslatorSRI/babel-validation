@@ -70,8 +70,8 @@ is left out.
   "type 1 diabetes" (NameResolution#140) both supplied the right MONDO identifier, which the report does not give.
 - **Some good tests belong to no report.** Three statements were `no` with the note that they would be good
   assertions anyway.
-- **The review also checks the maintainer.** Two of the maintainer's assertions on Babel#101 have the wrong type (they
-  should be `biolink:ChemicalRole`), and one on NameResolution#95 was an extrapolation.
+- **The review also checks the maintainer.** Two of the maintainer's assertions on Babel#101 had the wrong type (they
+  should have been `biolink:ChemicalRole`), and are no longer on the issue. One on NameResolution#95 was an extrapolation.
 - **Some questions have two defensible answers.** "Rats" could be the genus *Rattus* or the species *Rattus norvegicus*.
 - **Much of the reading was repetition.** 13 of the 84 rows were noted as redundant with a broader one.
 
