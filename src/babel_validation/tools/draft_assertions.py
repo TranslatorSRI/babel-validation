@@ -382,6 +382,18 @@ def summarise(records: list[dict]) -> dict:
     }
 
 
+def check_can_write(path: Path) -> None:
+    """Exit unless a file can be written at this path. Creates its directory, and leaves any file there as it is."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existed = path.exists()
+        path.open("a").close()
+        if not existed:
+            path.unlink()
+    except OSError as error:
+        sys.exit(f"Cannot write --out: {error}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Draft BabelTest assertions from users' reports with a language model, and compare "
@@ -405,6 +417,8 @@ def main(argv=None):
     syntax = SYNTAX_DOC.read_text()
     earlier = json.loads(args.rescore.read_text()) if args.rescore else None
     drafts = earlier_drafts(earlier, pairs) if earlier else {}
+    # Now, because finding out at the end would lose every draft after paying for it.
+    check_can_write(args.out)
 
     def one(item):
         drafted = drafts[item["url"]] if earlier else draft(item, args.model, syntax)
@@ -439,7 +453,6 @@ def main(argv=None):
     # A draft, or the error in place of one, is a model's text and can hold a link too, and one from
     # --rescore may be older than the rules in links.py. What is printed below comes from this copy.
     output = without_google_links(output)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(output, indent=1, ensure_ascii=True))
     for warning in spelling_warnings(output["items"]):
         print(f"Warning: {warning}", file=sys.stderr)

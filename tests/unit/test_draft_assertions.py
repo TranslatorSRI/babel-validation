@@ -436,6 +436,29 @@ def test_a_nonzero_exit_without_a_result_reports_stderr(monkeypatch):
     assert "unknown option" in result["error"]
 
 
+@pytest.mark.parametrize("out", ["a-directory", "a-file/out.json"])
+def test_an_unusable_out_path_is_refused_before_the_model_is_asked(monkeypatch, tmp_path, out):
+    def no_model(*args):
+        raise AssertionError("the model was asked")
+
+    monkeypatch.setattr(draft_assertions, "draft", no_model)
+    (tmp_path / "a-directory").mkdir()
+    (tmp_path / "a-file").write_text("")
+    authors = tmp_path / "authors.json"
+    authors.write_text(json.dumps({"items": [_item()]}))
+    with pytest.raises(SystemExit, match="Cannot write"):
+        draft_assertions.main(["--authors", str(authors), "--out", str(tmp_path / out)])
+
+
+def test_checking_the_out_path_leaves_what_is_there_alone(tmp_path):
+    existing, missing = tmp_path / "existing.json", tmp_path / "new" / "missing.json"
+    existing.write_text("an earlier run")
+    draft_assertions.check_can_write(existing)
+    draft_assertions.check_can_write(missing)
+    assert existing.read_text() == "an earlier run"
+    assert not missing.exists()
+
+
 def test_one_timeout_does_not_lose_the_other_drafts(monkeypatch, tmp_path):
     def fake_run(command, **kwargs):
         if "slow" in kwargs["input"]:
