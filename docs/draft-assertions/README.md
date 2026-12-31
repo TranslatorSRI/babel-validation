@@ -75,11 +75,14 @@ To review:
 
 1. Open `review.csv` in a spreadsheet application, with [`reports.md`](./reports.md), which has each report as the
    models were given it, beside it.
-2. In `follows_from_report`, put `yes`, `no` or `unsure`. Blank means not reviewed yet. Judge from the report
-   alone, before looking at who wrote the statement or whether it passes. `conflations=none` asks a stricter
+2. Read each `statement`, which gives the assertion with the names of its identifiers. In
+   `follows_from_report`, put `yes`, `no` or `unsure`. Blank means not reviewed yet. Judge from the report
+   alone, before looking at who wrote the statement or whether it passes. "(no conflation)" asks a stricter
    question than the same assertion without it, so it has a row of its own.
-3. If the report supports a statement that has no row, add one, with the `issue` and the `assertion`
-   (`Resolves|CHEBI:15377`). It counts against every model's completeness.
+3. If the report supports a statement that has no row, add one, with the `issue` and, in either the `statement` or the
+   `assertion` column, the assertion as `Resolves|CHEBI:15377`. It counts against every model's completeness. Plain
+   English counts too, but has no results. `reports.md` lists the identifiers in each report that no statement uses,
+   which may be worth a row.
 4. Save it as CSV and print the scores:
 
 ```shell
@@ -97,11 +100,15 @@ The other columns are:
 
 | Column | Meaning |
 |---|---|
-| `labels` | What the newest of these releases that has the CURIE calls it, so a CURIE with a name here may be gone today |
+| `not_in_report` | The identifiers in the statement that the report does not mention, with or without their prefix. It compares text and is not a verdict: a report can support a statement by naming the thing and not its identifier |
 | `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
 | `result_2022dec2`, `result_2025mar31`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
 | `issue_state` | Whether the issue is open, and what closed it |
 | `fix_in_build` | The first of those releases that contains the pull request that closed it. `none yet` means that nothing has been built since, so neither result shows the fix |
+| `assertion` | The exact assertion, which `build` runs and matches verdicts on. Put `{{BabelTest\|` before it and `}}` after it to use it in an issue |
+
+A name in a statement can be of something that Babel does not have, or no longer has: it is there to say what the
+identifier is ([below](#names)).
 
 A `fail` does not count against an assertion: one that describes a problem nobody has fixed should fail. Babel is
 built for each release, not for each pull request, so there is no result from just before and just after a fix.
@@ -121,8 +128,30 @@ $ uv run python -m babel_validation.tools.review_drafts build \
     --draft sonnet=docs/draft-assertions/draft-assertions-sonnet.json \
     --extract docs/draft-assertions/babel-2022dec2.json \
     --extract docs/draft-assertions/babel-2025mar31.json \
+    --names docs/draft-assertions/names.json \
     --review docs/draft-assertions/review.csv --reports docs/draft-assertions/reports.md
 ```
+
+### Names
+
+The name after each identifier is its own, from the newest of these Babel releases that gives it one. Babel leaves some
+identifiers out and lists others without a name, so for those the name is from [`names.json`](./names.json), which has
+what Babel read rather than what it wrote: its label files for each vocabulary, Ubergraph's labels and the names in UMLS.
+"(no name; in the "Abacavir" clique)" is an identifier with no name in any of them, such as a CHEBI ID that has been merged
+into another, and which clique the newest release that has it puts it in.
+
+`names.json` was made from the `babel_downloads/` directory of a Babel checkout, which running Babel fills, by this command.
+Run it again if `review.csv` gains a CURIE:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts names \
+    --downloads path/to/Babel/babel_downloads \
+    --review docs/draft-assertions/review.csv \
+    --draft docs/draft-assertions/draft-assertions-opus.json --out docs/draft-assertions/names.json
+```
+
+Some names in UMLS are under a licence (MedDRA's and SNOMED CT's, for example). Those are used only where the report itself
+gives that name for that identifier, so some MedDRA identifiers have no name here.
 
 ### Results on an older release
 

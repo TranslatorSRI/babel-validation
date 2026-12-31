@@ -27,28 +27,17 @@ For two, the IDs are also the labels (rather than the actual human-readable labe
 Statements to judge:
 
 ```text
-DoesNotResolve|UMLS:C0650607|conflations=DrugChemical+GeneProtein
-    UMLS:C0650607 = (in a clique called UMLS:C0650607)
-DoesNotResolve|UMLS:C1268823|conflations=DrugChemical+GeneProtein
-    UMLS:C1268823 = (not found)
-DoesNotResolve|UMLS:C1277075|conflations=DrugChemical+GeneProtein
-    UMLS:C1277075 = (in a clique called UMLS:C1277075)
-HasLabel|UMLS:C0021641|Insulin|conflations=none
-    UMLS:C0021641 = Insulin
-HasLabel|UMLS:C0650607|Basal insulin|conflations=none
-    UMLS:C0650607 = (in a clique called UMLS:C0650607)
-HasLabel|UMLS:C1268823|Prophylactic substance|conflations=none
-    UMLS:C1268823 = (not found)
-HasLabel|UMLS:C1277075|Recombinant human insulin analog-containing product|conflations=none
-    UMLS:C1277075 = (in a clique called UMLS:C1277075)
-Resolves|UMLS:C0021641|conflations=DrugChemical+GeneProtein
-    UMLS:C0021641 = Insulin
-Resolves|UMLS:C0650607|conflations=DrugChemical+GeneProtein
-    UMLS:C0650607 = (in a clique called UMLS:C0650607)
-Resolves|UMLS:C1268823|conflations=DrugChemical+GeneProtein
-    UMLS:C1268823 = (not found)
-Resolves|UMLS:C1277075|conflations=DrugChemical+GeneProtein
-    UMLS:C1277075 = (in a clique called UMLS:C1277075)
+DoesNotResolve UMLS:C0650607 "Basal insulin"
+DoesNotResolve UMLS:C1268823 "Prophylactic substance"
+DoesNotResolve UMLS:C1277075 "Recombinant human insulin analog-containing product"
+HasLabel (no conflation) UMLS:C0021641 is labelled "Insulin"
+HasLabel (no conflation) UMLS:C0650607 is labelled "Basal insulin"
+HasLabel (no conflation) UMLS:C1268823 is labelled "Prophylactic substance"
+HasLabel (no conflation) UMLS:C1277075 is labelled "Recombinant human insulin analog-containing product"
+Resolves UMLS:C0021641 "Insulin"
+Resolves UMLS:C0650607 "Basal insulin"
+Resolves UMLS:C1268823 "Prophylactic substance"
+Resolves UMLS:C1277075 "Recombinant human insulin analog-containing product"
 ```
 
 ## Babel#71
@@ -68,26 +57,16 @@ MONDO IDs where labels and equivalent IDs aren't being retrieved (null)
 Statements to judge:
 
 ```text
-HasLabel|MESH:D000375|Aging|conflations=DrugChemical+GeneProtein
-    MESH:D000375 = (not found)
-HasLabel|MONDO:0004955|metabolic syndrome|conflations=DrugChemical+GeneProtein
-    MONDO:0004955 = (not found)
-HasLabel|MONDO:0005569|cartilage disease|conflations=DrugChemical+GeneProtein
-    MONDO:0005569 = (not found)
-HasLabel|MONDO:0008345|idiopathic pulmonary fibrosis|conflations=DrugChemical+GeneProtein
-    MONDO:0008345 = (not found)
-HasLabel|MONDO:0021668|disorder involving pain|conflations=DrugChemical+GeneProtein
-    MONDO:0021668 = (not found)
-Resolves|MESH:D000375|conflations=DrugChemical+GeneProtein
-    MESH:D000375 = (not found)
-Resolves|MONDO:0004955|conflations=DrugChemical+GeneProtein
-    MONDO:0004955 = (not found)
-Resolves|MONDO:0005569|conflations=DrugChemical+GeneProtein
-    MONDO:0005569 = (not found)
-Resolves|MONDO:0008345|conflations=DrugChemical+GeneProtein
-    MONDO:0008345 = (not found)
-Resolves|MONDO:0021668|conflations=DrugChemical+GeneProtein
-    MONDO:0021668 = (not found)
+HasLabel MESH:D000375 is labelled "Aging"
+HasLabel MONDO:0004955 is labelled "metabolic syndrome"
+HasLabel MONDO:0005569 is labelled "cartilage disease"
+HasLabel MONDO:0008345 is labelled "idiopathic pulmonary fibrosis"
+HasLabel MONDO:0021668 is labelled "disorder involving pain"
+Resolves MESH:D000375 "Aging"
+Resolves MONDO:0004955 "obsolete metabolic syndrome"
+Resolves MONDO:0005569 "obsolete cartilage disease"
+Resolves MONDO:0008345 "obsolete idiopathic pulmonary fibrosis"
+Resolves MONDO:0021668 "obsolete disorder involving pain"
 ```
 
 ## Babel#86
@@ -131,52 +110,29 @@ There seem to be about 20000 of them.  Spot checking a handful, these seem to be
 Statements to judge:
 
 ````text
-Resolves|CHEBI:1037|conflations=DrugChemical+GeneProtein
-    CHEBI:1037 = (in a clique called 2-formylbenzoic acid)
-Resolves|CHEBI:10968|conflations=DrugChemical+GeneProtein
-    CHEBI:10968 = (in a clique called (R)-acetoin)
-Resolves|CHEBI:12146|conflations=DrugChemical+GeneProtein
-    CHEBI:12146 = (in a clique called 5-methyltetrahydrofolate)
-Resolves|CHEBI:1216|conflations=DrugChemical+GeneProtein
-    CHEBI:1216 = (not found)
-Resolves|CHEBI:12457|conflations=DrugChemical+GeneProtein
-    CHEBI:12457 = (in a clique called N-acetyl-beta-D-glucosaminyl-(1->3)-beta-D-galactosyl-(1->4)-beta-D-glucosylceramide(d18:1(4E)))
-Resolves|CHEBI:12894|conflations=DrugChemical+GeneProtein
-    CHEBI:12894 = (in a clique called Ins(1,4,5)P3)
-Resolves|CHEBI:1614|conflations=DrugChemical+GeneProtein
-    CHEBI:1614 = (in a clique called 1D-3-O-methyl-myo-inositol)
-Resolves|CHEBI:19659|conflations=DrugChemical+GeneProtein
-    CHEBI:19659 = (in a clique called 2-hydroxyoctadecanoate)
-Resolves|CHEBI:20232|conflations=DrugChemical+GeneProtein
-    CHEBI:20232 = (in a clique called 3alpha,7alpha-dihydroxy-5beta-cholestan-26-oic acid)
-Resolves|CHEBI:22051|conflations=DrugChemical+GeneProtein
-    CHEBI:22051 = (in a clique called S-Hexylglutathione)
-Resolves|CHEBI:22421|conflations=DrugChemical+GeneProtein
-    CHEBI:22421 = (not found)
-Resolves|CHEBI:23649|conflations=DrugChemical+GeneProtein
-    CHEBI:23649 = (in a clique called dethiobiotin)
-Resolves|CHEBI:23770|conflations=DrugChemical+GeneProtein
-    CHEBI:23770 = (in a clique called dihydrostreptomycin 3'alpha-phosphate)
-Resolves|CHEBI:24774|conflations=DrugChemical+GeneProtein
-    CHEBI:24774 = (in a clique called 3-(imidazol-5-yl)lactic acid)
-Resolves|CHEBI:26504|conflations=DrugChemical+GeneProtein
-    CHEBI:26504 = (in a clique called quinoline-4,6-diol)
-Resolves|CHEBI:27172|conflations=DrugChemical+GeneProtein
-    CHEBI:27172 = (in a clique called Tylosin)
-Resolves|CHEBI:3298|conflations=DrugChemical+GeneProtein
-    CHEBI:3298 = (in a clique called cajanol)
-Resolves|CHEBI:572|conflations=DrugChemical+GeneProtein
-    CHEBI:572 = (in a clique called SAICAR)
-Resolves|CHEBI:714|conflations=DrugChemical+GeneProtein
-    CHEBI:714 = (in a clique called 11-deoxycortisol)
-Resolves|CHEBI:74908|conflations=DrugChemical+GeneProtein
-    CHEBI:74908 = (in a clique called PE(16:0/16:1(9Z)))
-Resolves|CHEBI:76940|conflations=DrugChemical+GeneProtein
-    CHEBI:76940 = (not found)
-Resolves|CHEBI:86461|conflations=DrugChemical+GeneProtein
-    CHEBI:86461 = (in a clique called LysoPC(6:0/0:0))
-Resolves|CHEBI:9253|conflations=DrugChemical+GeneProtein
-    CHEBI:9253 = (in a clique called Stavudine)
+Resolves CHEBI:1037 (no name; in the "2-formylbenzoic acid" clique)
+Resolves CHEBI:10968 (no name; in the "(R)-acetoin" clique)
+Resolves CHEBI:12146 (no name; in the "5-methyltetrahydrofolate" clique)
+Resolves CHEBI:1216 (no name)
+Resolves CHEBI:12457 (no name; in the "N-acetyl-beta-D-glucosaminyl-(1->3)-beta-D-galactosyl-(1->4)-beta-D-glucosylceramide(d18:…" clique)
+Resolves CHEBI:12894 (no name; in the "Ins(1,4,5)P3" clique)
+Resolves CHEBI:1614 (no name; in the "1D-3-O-methyl-myo-inositol" clique)
+Resolves CHEBI:19659 (no name; in the "2-hydroxyoctadecanoate" clique)
+Resolves CHEBI:20232 (no name; in the "3alpha,7alpha-dihydroxy-5beta-cholestan-26-oic acid" clique)
+Resolves CHEBI:22051 (no name; in the "S-Hexylglutathione" clique)
+Resolves CHEBI:22421 (no name)
+Resolves CHEBI:23649 (no name; in the "dethiobiotin" clique)
+Resolves CHEBI:23770 (no name; in the "dihydrostreptomycin 3'alpha-phosphate" clique)
+Resolves CHEBI:24774 (no name; in the "3-(imidazol-5-yl)lactic acid" clique)
+Resolves CHEBI:26504 (no name; in the "quinoline-4,6-diol" clique)
+Resolves CHEBI:27172 (no name; in the "Tylosin" clique)
+Resolves CHEBI:3298 (no name; in the "cajanol" clique)
+Resolves CHEBI:572 (no name; in the "SAICAR" clique)
+Resolves CHEBI:714 (no name; in the "11-deoxycortisol" clique)
+Resolves CHEBI:74908 (no name; in the "PE(16:0/16:1(9Z))" clique)
+Resolves CHEBI:76940 "EC 3.4.21.4 (trypsin) inhibitor"
+Resolves CHEBI:86461 (no name; in the "LysoPC(6:0/0:0)" clique)
+Resolves CHEBI:9253 (no name; in the "Stavudine" clique)
 ````
 
 ## Babel#101
@@ -192,70 +148,38 @@ biolink is leaning towards chemical roles as nodes.  So we want to normalize the
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CHEBI:18145|CHEBI:33229|conflations=DrugChemical+GeneProtein
-    CHEBI:18145 = (R,R,R)-alpha-tocopherol; CHEBI:33229 = vitamin (role)
-ResolvesWithType|biolink:ChemicalEntity|MESH:D005938|conflations=none
-    MESH:D005938 = Glucocorticoids
-ResolvesWithType|biolink:ChemicalEntity|MESH:D015415|conflations=none
-    MESH:D015415 = Biomarkers
-ResolvesWithType|biolink:ChemicalRole|CHEBI:23888|conflations=none
-    CHEBI:23888 = (not found)
-ResolvesWithType|biolink:ChemicalRole|CHEBI:24432|conflations=none
-    CHEBI:24432 = (not found)
-ResolvesWithType|biolink:ChemicalRole|CHEBI:33229|conflations=none
-    CHEBI:33229 = vitamin (role)
-ResolvesWithType|biolink:ChemicalRole|CHEBI:35469|conflations=none
-    CHEBI:35469 = antidepressant
-ResolvesWithType|biolink:ChemicalRole|CHEBI:35475|conflations=none
-    CHEBI:35475 = non-steroidal anti-inflammatory drug
-ResolvesWithType|biolink:ChemicalRole|CHEBI:35482|conflations=none
-    CHEBI:35482 = opioid analgesic
-ResolvesWithType|biolink:ChemicalRole|CHEBI:50906|conflations=none
-    CHEBI:50906 = (not found)
-ResolvesWithType|biolink:ChemicalRole|CHEBI:59163|conflations=none
-    CHEBI:59163 = biomarker
-ResolvesWithType|biolink:ChemicalRole|MESH:D000928|conflations=none
-    MESH:D000928 = Antidepressive Agents
-ResolvesWithType|biolink:SmallMolecule|CHEBI:18145|conflations=none
-    CHEBI:18145 = (R,R,R)-alpha-tocopherol
-ResolvesWith|CHEBI:35469|MESH:D000928|conflations=none
-    CHEBI:35469 = antidepressant; MESH:D000928 = Antidepressive Agents
-ResolvesWith|CHEBI:35475|MESH:D000894|conflations=none
-    CHEBI:35475 = non-steroidal anti-inflammatory drug; MESH:D000894 = Anti-Inflammatory Agents, Non-Steroidal
-ResolvesWith|CHEBI:35482|MESH:D000701|UMLS:C0002772|conflations=none
-    CHEBI:35482 = opioid analgesic; MESH:D000701 = Analgesics, Opioid; UMLS:C0002772 = Analgesics, Opioid
-Resolves|CHEBI:18145|conflations=DrugChemical+GeneProtein
-    CHEBI:18145 = (R,R,R)-alpha-tocopherol
-Resolves|CHEBI:23888|conflations=DrugChemical+GeneProtein
-    CHEBI:23888 = (not found)
-Resolves|CHEBI:24432|conflations=DrugChemical+GeneProtein
-    CHEBI:24432 = (not found)
-Resolves|CHEBI:33229|conflations=DrugChemical+GeneProtein
-    CHEBI:33229 = vitamin (role)
-Resolves|CHEBI:35469|conflations=DrugChemical+GeneProtein
-    CHEBI:35469 = antidepressant
-Resolves|CHEBI:35475|conflations=DrugChemical+GeneProtein
-    CHEBI:35475 = non-steroidal anti-inflammatory drug
-Resolves|CHEBI:35482|conflations=DrugChemical+GeneProtein
-    CHEBI:35482 = opioid analgesic
-Resolves|CHEBI:50906|conflations=DrugChemical+GeneProtein
-    CHEBI:50906 = (not found)
-Resolves|CHEBI:51086|conflations=DrugChemical+GeneProtein
-    CHEBI:51086 = (not found)
-Resolves|CHEBI:59163|conflations=DrugChemical+GeneProtein
-    CHEBI:59163 = biomarker
-Resolves|MESH:D000701|conflations=DrugChemical+GeneProtein
-    MESH:D000701 = Analgesics, Opioid
-Resolves|MESH:D000894|conflations=DrugChemical+GeneProtein
-    MESH:D000894 = Anti-Inflammatory Agents, Non-Steroidal
-Resolves|MESH:D000928|conflations=DrugChemical+GeneProtein
-    MESH:D000928 = Antidepressive Agents
-Resolves|MESH:D005938|conflations=DrugChemical+GeneProtein
-    MESH:D005938 = Glucocorticoids
-Resolves|MESH:D015415|conflations=DrugChemical+GeneProtein
-    MESH:D015415 = Biomarkers
-Resolves|UMLS:C0002772|conflations=DrugChemical+GeneProtein
-    UMLS:C0002772 = Analgesics, Opioid
+DoesNotResolveWith CHEBI:18145 "(R,R,R)-alpha-tocopherol", CHEBI:33229 "vitamin (role)"
+ResolvesWithType (no conflation) MESH:D005938 "Glucocorticoids" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) MESH:D015415 "Biomarkers" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) CHEBI:23888 "drug" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:24432 "biological role" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:33229 "vitamin (role)" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:35469 "antidepressant" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:35475 "non-steroidal anti-inflammatory drug" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:35482 "opioid analgesic" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:50906 "role" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:59163 "biomarker" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) MESH:D000928 "Antidepressive Agents" is a biolink:ChemicalRole
+ResolvesWithType (no conflation) CHEBI:18145 "(R,R,R)-alpha-tocopherol" is a biolink:SmallMolecule
+ResolvesWith (no conflation) CHEBI:35469 "antidepressant", MESH:D000928 "Antidepressive Agents"
+ResolvesWith (no conflation) CHEBI:35475 "non-steroidal anti-inflammatory drug", MESH:D000894 "Anti-Inflammatory Agents, Non-Steroidal"
+ResolvesWith (no conflation) CHEBI:35482 "opioid analgesic", MESH:D000701 "Analgesics, Opioid", UMLS:C0002772 "Analgesics, Opioid"
+Resolves CHEBI:18145 "(R,R,R)-alpha-tocopherol"
+Resolves CHEBI:23888 "drug"
+Resolves CHEBI:24432 "biological role"
+Resolves CHEBI:33229 "vitamin (role)"
+Resolves CHEBI:35469 "antidepressant"
+Resolves CHEBI:35475 "non-steroidal anti-inflammatory drug"
+Resolves CHEBI:35482 "opioid analgesic"
+Resolves CHEBI:50906 "role"
+Resolves CHEBI:51086 "chemical role"
+Resolves CHEBI:59163 "biomarker"
+Resolves MESH:D000701 "Analgesics, Opioid"
+Resolves MESH:D000894 "Anti-Inflammatory Agents, Non-Steroidal"
+Resolves MESH:D000928 "Antidepressive Agents"
+Resolves MESH:D005938 "Glucocorticoids"
+Resolves MESH:D015415 "Biomarkers"
+Resolves UMLS:C0002772 "Analgesics, Opioid"
 ```
 
 ## Babel#259
@@ -271,9 +195,10 @@ How can we handle normalization of obsolete GO Terms? For example [GO:0055072](h
 Statements to judge:
 
 ```text
-ResolvesWith|GO:0006879|GO:0055072|conflations=DrugChemical+GeneProtein
-    GO:0006879 = intracellular iron ion homeostasis; GO:0055072 = iron ion homeostasis
+ResolvesWith GO:0006879 "intracellular iron ion homeostasis", GO:0055072 "iron ion homeostasis"
 ```
+
+In the report, but no statement uses them: `GO:0060586`
 
 ## Babel#280
 
@@ -288,8 +213,7 @@ UMLS:C0006938 (Captopril) should I think be merging with RXCUI:308962 (A particu
 Statements to judge:
 
 ```text
-ResolvesWith|RXCUI:308962|UMLS:C0006938|conflations=DrugChemical+GeneProtein
-    RXCUI:308962 = (in a clique called Captopril); UMLS:C0006938 = captopril
+ResolvesWith RXCUI:308962 "captopril 100 MG Oral Tablet", UMLS:C0006938 "captopril"
 ```
 
 ## Babel#367
@@ -307,8 +231,7 @@ Even with drug/chemical conflation turned on, these do not resolve into a single
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:156577|CHEBI:91775|PUBCHEM.COMPOUND:33572|conflations=DrugChemical+GeneProtein
-    CHEBI:156577 = (1S,2R)-ritodrine; CHEBI:91775 = 4-[2-[[1-hydroxy-1-(4-hydroxyphenyl)propan-2-yl]amino]ethyl]phenol; PUBCHEM.COMPOUND:33572 = Ritodrine
+ResolvesWith CHEBI:156577 "(1S,2R)-ritodrine", CHEBI:91775 "4-[2-[[1-hydroxy-1-(4-hydroxyphenyl)propan-2-yl]amino]ethyl]phenol", PUBCHEM.COMPOUND:33572 "Ritodrine"
 ```
 
 ## Babel#382
@@ -324,8 +247,7 @@ I was looking up an [ID for neomycin](https://nodenorm.ci.transltr.io/1.5/get_no
 Statements to judge:
 
 ```text
-HasLabel|UMLS:C0027603|Neomycin|conflations=DrugChemical+GeneProtein
-    UMLS:C0027603 = neomycin
+HasLabel UMLS:C0027603 is labelled "Neomycin"
 ```
 
 ## Babel#387
@@ -388,8 +310,7 @@ I'm a little surprised that these aren't already merged?
 Statements to judge:
 
 ````text
-ResolvesWith|NCIT:C13187|UMLS:C0002518|conflations=DrugChemical+GeneProtein
-    NCIT:C13187 = Amino Acid Sequence; UMLS:C0002518 = Amino Acid Sequence
+ResolvesWith NCIT:C13187 "Amino Acid Sequence", UMLS:C0002518 "Amino Acid Sequence"
 ````
 
 ## Babel#389
@@ -409,8 +330,7 @@ Should we be including these?
 Statements to judge:
 
 ```text
-ResolvesWith|GO:0032259|UMLS:C0025723|conflations=DrugChemical+GeneProtein
-    GO:0032259 = methylation; UMLS:C0025723 = Methylation
+ResolvesWith GO:0032259 "methylation", UMLS:C0025723 "Methylation"
 ```
 
 ## Babel#390
@@ -426,12 +346,9 @@ We have two cliques for biomarker. One that uses CHEBI and MESH (CHEBI:59163) an
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:35475|UMLS:C3536840|conflations=DrugChemical+GeneProtein
-    CHEBI:35475 = non-steroidal anti-inflammatory drug; UMLS:C3536840 = Nonsteroidal Anti-inflammatory Drug [EPC]
-ResolvesWith|CHEBI:59163|UMLS:C0005516|conflations=DrugChemical+GeneProtein
-    CHEBI:59163 = biomarker; UMLS:C0005516 = Biological Markers
-ResolvesWith|CHEBI:59163|UMLS:C0005516|conflations=none
-    CHEBI:59163 = biomarker; UMLS:C0005516 = Biological Markers
+ResolvesWith CHEBI:35475 "non-steroidal anti-inflammatory drug", UMLS:C3536840 "Nonsteroidal Anti-inflammatory Drug [EPC]"
+ResolvesWith CHEBI:59163 "biomarker", UMLS:C0005516 "Biological Markers"
+ResolvesWith (no conflation) CHEBI:59163 "biomarker", UMLS:C0005516 "Biological Markers"
 ```
 
 ## Babel#393
@@ -508,20 +425,13 @@ We usually do OK going between CL and UMLS/MESH, not sure what's the problem her
 Statements to judge:
 
 ````text
-ResolvesWith|CL:0000000|UMLS:C0007634|conflations=DrugChemical+GeneProtein
-    CL:0000000 = cell; UMLS:C0007634 = Cells
-ResolvesWith|CL:0000775|MESH:D009504|NCIT:C12533|UMLS:C0027950|conflations=DrugChemical+GeneProtein
-    CL:0000775 = neutrophil; MESH:D009504 = Neutrophils; NCIT:C12533 = Neutrophil; UMLS:C0027950 = neutrophil
-ResolvesWith|CL:0000775|MESH:D009504|conflations=DrugChemical+GeneProtein
-    CL:0000775 = neutrophil; MESH:D009504 = Neutrophils
-ResolvesWith|CL:0000775|MESH:D009504|conflations=none
-    CL:0000775 = neutrophil; MESH:D009504 = Neutrophils
-ResolvesWith|CL:0000775|NCIT:C12533|conflations=none
-    CL:0000775 = neutrophil; NCIT:C12533 = Neutrophil
-ResolvesWith|CL:0000775|UMLS:C0027950|conflations=DrugChemical+GeneProtein
-    CL:0000775 = neutrophil; UMLS:C0027950 = neutrophil
-ResolvesWith|CL:0000775|UMLS:C0027950|conflations=none
-    CL:0000775 = neutrophil; UMLS:C0027950 = neutrophil
+ResolvesWith CL:0000000 "cell", UMLS:C0007634 "Cells"
+ResolvesWith CL:0000775 "neutrophil", MESH:D009504 "Neutrophils", NCIT:C12533 "Neutrophil", UMLS:C0027950 "neutrophil"
+ResolvesWith CL:0000775 "neutrophil", MESH:D009504 "Neutrophils"
+ResolvesWith (no conflation) CL:0000775 "neutrophil", MESH:D009504 "Neutrophils"
+ResolvesWith (no conflation) CL:0000775 "neutrophil", NCIT:C12533 "Neutrophil"
+ResolvesWith CL:0000775 "neutrophil", UMLS:C0027950 "neutrophil"
+ResolvesWith (no conflation) CL:0000775 "neutrophil", UMLS:C0027950 "neutrophil"
 ````
 
 ## Babel#406
@@ -542,28 +452,17 @@ If we pass these into nodenormalization, we don't get back CHEBI:421707, but we 
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:193608|CHEBI:2360|CHEBI:421707|CHEBI:441792|CHEBI:520984|CHEBI:525912|conflations=DrugChemical+GeneProtein
-    CHEBI:193608 = (in a clique called Abacavir); CHEBI:2360 = (in a clique called Abacavir); CHEBI:421707 = abacavir; CHEBI:441792 = (in a clique called Abacavir); CHEBI:520984 = (in a clique called Abacavir); CHEBI:525912 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:193608|CHEBI:421707|conflations=DrugChemical+GeneProtein
-    CHEBI:193608 = (in a clique called Abacavir); CHEBI:421707 = abacavir
-ResolvesWith|CHEBI:193608|CHEBI:421707|conflations=none
-    CHEBI:193608 = (in a clique called Abacavir); CHEBI:421707 = abacavir
-ResolvesWith|CHEBI:2360|CHEBI:421707|conflations=DrugChemical+GeneProtein
-    CHEBI:2360 = (in a clique called Abacavir); CHEBI:421707 = abacavir
-ResolvesWith|CHEBI:2360|CHEBI:421707|conflations=none
-    CHEBI:2360 = (in a clique called Abacavir); CHEBI:421707 = abacavir
-ResolvesWith|CHEBI:421707|CHEBI:441792|conflations=DrugChemical+GeneProtein
-    CHEBI:421707 = abacavir; CHEBI:441792 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:421707|CHEBI:441792|conflations=none
-    CHEBI:421707 = abacavir; CHEBI:441792 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:421707|CHEBI:520984|conflations=DrugChemical+GeneProtein
-    CHEBI:421707 = abacavir; CHEBI:520984 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:421707|CHEBI:520984|conflations=none
-    CHEBI:421707 = abacavir; CHEBI:520984 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:421707|CHEBI:525912|conflations=DrugChemical+GeneProtein
-    CHEBI:421707 = abacavir; CHEBI:525912 = (in a clique called Abacavir)
-ResolvesWith|CHEBI:421707|CHEBI:525912|conflations=none
-    CHEBI:421707 = abacavir; CHEBI:525912 = (in a clique called Abacavir)
+ResolvesWith CHEBI:193608 (no name; in the "Abacavir" clique), CHEBI:2360 (no name; in the "Abacavir" clique), CHEBI:421707 "abacavir", CHEBI:441792 (no name; in the "Abacavir" clique), CHEBI:520984 (no name; in the "Abacavir" clique), CHEBI:525912 (no name; in the "Abacavir" clique)
+ResolvesWith CHEBI:193608 (no name; in the "Abacavir" clique), CHEBI:421707 "abacavir"
+ResolvesWith (no conflation) CHEBI:193608 (no name; in the "Abacavir" clique), CHEBI:421707 "abacavir"
+ResolvesWith CHEBI:2360 (no name; in the "Abacavir" clique), CHEBI:421707 "abacavir"
+ResolvesWith (no conflation) CHEBI:2360 (no name; in the "Abacavir" clique), CHEBI:421707 "abacavir"
+ResolvesWith CHEBI:421707 "abacavir", CHEBI:441792 (no name; in the "Abacavir" clique)
+ResolvesWith (no conflation) CHEBI:421707 "abacavir", CHEBI:441792 (no name; in the "Abacavir" clique)
+ResolvesWith CHEBI:421707 "abacavir", CHEBI:520984 (no name; in the "Abacavir" clique)
+ResolvesWith (no conflation) CHEBI:421707 "abacavir", CHEBI:520984 (no name; in the "Abacavir" clique)
+ResolvesWith CHEBI:421707 "abacavir", CHEBI:525912 (no name; in the "Abacavir" clique)
+ResolvesWith (no conflation) CHEBI:421707 "abacavir", CHEBI:525912 (no name; in the "Abacavir" clique)
 ```
 
 ## Babel#407
@@ -582,14 +481,10 @@ https://nodenormalization-sri.renci.org/1.4/get_normalized_nodes?curie=CHEBI%3A2
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:2386|CHEBI:46195|conflations=DrugChemical+GeneProtein
-    CHEBI:2386 = (in a clique called Acetaminophen); CHEBI:46195 = paracetamol
-ResolvesWith|CHEBI:2386|CHEBI:46195|conflations=none
-    CHEBI:2386 = (in a clique called Acetaminophen); CHEBI:46195 = paracetamol
-Resolves|CHEBI:2386|conflations=DrugChemical+GeneProtein
-    CHEBI:2386 = (in a clique called Acetaminophen)
-Resolves|CHEBI:2386|conflations=GeneProtein
-    CHEBI:2386 = (in a clique called Acetaminophen)
+ResolvesWith CHEBI:2386 (no name; in the "Acetaminophen" clique), CHEBI:46195 "paracetamol"
+ResolvesWith (no conflation) CHEBI:2386 (no name; in the "Acetaminophen" clique), CHEBI:46195 "paracetamol"
+Resolves CHEBI:2386 (no name; in the "Acetaminophen" clique)
+Resolves (GeneProtein only) CHEBI:2386 (no name; in the "Acetaminophen" clique)
 ```
 
 ## Babel#520
@@ -607,10 +502,8 @@ I don't think we're getting this in our chemical sweep right now.  I suspect tha
 Statements to judge:
 
 ```text
-ResolvesWith|MESH:C038967|NCIT:C9661|UMLS:C0078398|conflations=DrugChemical+GeneProtein
-    MESH:C038967 = (not found); NCIT:C9661 = (not found); UMLS:C0078398 = VMCP protocol
-Resolves|MESH:C038967|conflations=DrugChemical+GeneProtein
-    MESH:C038967 = (not found)
+ResolvesWith MESH:C038967 "VMCP protocol", NCIT:C9661 "VMCP Regimen", UMLS:C0078398 "VMCP protocol"
+Resolves MESH:C038967 "VMCP protocol"
 ```
 
 ## Babel#523
@@ -626,18 +519,12 @@ UMLS:C1149827 is acetylcholinesterase activity, and so is GO:0003990, but we don
 Statements to judge:
 
 ```text
-ResolvesWithType|biolink:MolecularActivity|EC:3.1.1.7|conflations=DrugChemical+GeneProtein
-    EC:3.1.1.7 = acetylcholinesterase
-ResolvesWithType|biolink:MolecularActivity|GO:0003990|conflations=DrugChemical+GeneProtein
-    GO:0003990 = acetylcholinesterase activity
-ResolvesWithType|biolink:MolecularActivity|RHEA:17561|conflations=DrugChemical+GeneProtein
-    RHEA:17561 = acetylcholine + H2O = choline + acetate + H(+)
-ResolvesWithType|biolink:MolecularActivity|UMLS:C1149827|conflations=DrugChemical+GeneProtein
-    UMLS:C1149827 = acetylcholinesterase activity
-ResolvesWith|EC:3.1.1.7|GO:0003990|RHEA:17561|UMLS:C1149827|conflations=DrugChemical+GeneProtein
-    EC:3.1.1.7 = acetylcholinesterase; GO:0003990 = acetylcholinesterase activity; RHEA:17561 = acetylcholine + H2O = choline + acetate + H(+); UMLS:C1149827 = acetylcholinesterase activity
-ResolvesWith|GO:0003990|UMLS:C1149827|conflations=DrugChemical+GeneProtein
-    GO:0003990 = acetylcholinesterase activity; UMLS:C1149827 = acetylcholinesterase activity
+ResolvesWithType EC:3.1.1.7 "acetylcholinesterase" is a biolink:MolecularActivity
+ResolvesWithType GO:0003990 "acetylcholinesterase activity" is a biolink:MolecularActivity
+ResolvesWithType RHEA:17561 "acetylcholine + H2O = choline + acetate + H(+)" is a biolink:MolecularActivity
+ResolvesWithType UMLS:C1149827 "acetylcholinesterase activity" is a biolink:MolecularActivity
+ResolvesWith EC:3.1.1.7 "acetylcholinesterase", GO:0003990 "acetylcholinesterase activity", RHEA:17561 "acetylcholine + H2O = choline + acetate + H(+)", UMLS:C1149827 "acetylcholinesterase activity"
+ResolvesWith GO:0003990 "acetylcholinesterase activity", UMLS:C1149827 "acetylcholinesterase activity"
 ```
 
 ## Babel#526
@@ -655,10 +542,8 @@ There's no NCBIGene:110357 in the normalizer, but there should be...
 Statements to judge:
 
 ```text
-ResolvesWithType|biolink:Gene|NCBIGene:110357|conflations=DrugChemical+GeneProtein
-    NCBIGene:110357 = (not found)
-Resolves|NCBIGene:110357|conflations=DrugChemical+GeneProtein
-    NCBIGene:110357 = (not found)
+ResolvesWithType NCBIGene:110357 (no name) is a biolink:Gene
+Resolves NCBIGene:110357 (no name)
 ```
 
 ## Babel#527
@@ -676,10 +561,8 @@ It looks like we're calling most gtopdb ligands smallmolecules, with a few being
 Statements to judge:
 
 ```text
-ResolvesWithType|biolink:Polypeptide|GTOPDB:836|conflations=DrugChemical+GeneProtein
-    GTOPDB:836 = CXCL11
-ResolvesWithType|biolink:Polypeptide|GTOPDB:836|conflations=none
-    GTOPDB:836 = CXCL11
+ResolvesWithType GTOPDB:836 "CXCL11" is a biolink:Polypeptide
+ResolvesWithType (no conflation) GTOPDB:836 "CXCL11" is a biolink:Polypeptide
 ```
 
 ## Babel#528
@@ -707,15 +590,13 @@ I suppose that the thing to do is strip these PS when building the concordances 
 Statements to judge:
 
 ````text
-DoesNotResolveWith|DOID:14330|OMIM:PS168600|conflations=DrugChemical+GeneProtein
-    DOID:14330 = Parkinson's disease; OMIM:PS168600 = (in a clique called Parkinson disease)
-DoesNotResolve|OMIM:PS168600|conflations=DrugChemical+GeneProtein
-    OMIM:PS168600 = (in a clique called Parkinson disease)
-ResolvesWith|DOID:14330|OMIM:168600|conflations=DrugChemical+GeneProtein
-    DOID:14330 = Parkinson's disease; OMIM:168600 = (in a clique called late-onset Parkinson disease)
-ResolvesWith|DOID:14330|OMIM:168600|conflations=none
-    DOID:14330 = Parkinson's disease; OMIM:168600 = (in a clique called late-onset Parkinson disease)
+DoesNotResolveWith DOID:14330 "Parkinson's disease", OMIM:PS168600 (no name; in the "Parkinson disease" clique)
+DoesNotResolve OMIM:PS168600 (no name; in the "Parkinson disease" clique)
+ResolvesWith DOID:14330 "Parkinson's disease", OMIM:168600 "PARKINSON DISEASE, LATE-ONSET"
+ResolvesWith (no conflation) DOID:14330 "Parkinson's disease", OMIM:168600 "PARKINSON DISEASE, LATE-ONSET"
 ````
+
+In the report, but no statement uses them: `OMIM:300049`, `OMIM:PS607432`
 
 ## Babel#530
 
@@ -734,24 +615,15 @@ We've noticed a mismatch between the semantic type that the Node Normalizer give
 Statements to judge:
 
 ```text
-ResolvesWithType|biolink:ChemicalEntity|UMLS:C0031453|conflations=none
-    UMLS:C0031453 = phenylalanine
-ResolvesWithType|biolink:ChemicalEntity|UMLS:C0041485|conflations=none
-    UMLS:C0041485 = tyrosine
-ResolvesWithType|biolink:SmallMolecule|MESH:D014443|conflations=none
-    MESH:D014443 = Tyrosine
-ResolvesWithType|biolink:SmallMolecule|UMLS:C0031453|conflations=none
-    UMLS:C0031453 = phenylalanine
-ResolvesWithType|biolink:SmallMolecule|UMLS:C0041485|conflations=none
-    UMLS:C0041485 = tyrosine
-ResolvesWith|CHEBI:17295|MESH:D010649|UMLS:C0031453|conflations=none
-    CHEBI:17295 = L-phenylalanine; MESH:D010649 = Phenylalanine; UMLS:C0031453 = phenylalanine
-ResolvesWith|CHEBI:17895|DRUGBANK:DB00135|conflations=none
-    CHEBI:17895 = L-tyrosine; DRUGBANK:DB00135 = (in a clique called tyrosine)
-ResolvesWith|CHEBI:17895|MESH:D014443|conflations=none
-    CHEBI:17895 = L-tyrosine; MESH:D014443 = Tyrosine
-ResolvesWith|CHEBI:17895|UMLS:C0041485|conflations=none
-    CHEBI:17895 = L-tyrosine; UMLS:C0041485 = tyrosine
+ResolvesWithType (no conflation) UMLS:C0031453 "phenylalanine" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) UMLS:C0041485 "tyrosine" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) MESH:D014443 "Tyrosine" is a biolink:SmallMolecule
+ResolvesWithType (no conflation) UMLS:C0031453 "phenylalanine" is a biolink:SmallMolecule
+ResolvesWithType (no conflation) UMLS:C0041485 "tyrosine" is a biolink:SmallMolecule
+ResolvesWith (no conflation) CHEBI:17295 "L-phenylalanine", MESH:D010649 "Phenylalanine", UMLS:C0031453 "phenylalanine"
+ResolvesWith (no conflation) CHEBI:17895 "L-tyrosine", DRUGBANK:DB00135 "Tyrosine"
+ResolvesWith (no conflation) CHEBI:17895 "L-tyrosine", MESH:D014443 "Tyrosine"
+ResolvesWith (no conflation) CHEBI:17895 "L-tyrosine", UMLS:C0041485 "tyrosine"
 ```
 
 ## Babel#532
@@ -772,20 +644,13 @@ Links:
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:176889|PUBCHEM.COMPOUND:222284|conflations=DrugChemical+GeneProtein
-    CHEBI:176889 = B-sitosterol; PUBCHEM.COMPOUND:222284 = (-)-beta-Sitosterol
-ResolvesWith|CHEBI:27693|CHEMBL.COMPOUND:CHEMBL221542|UMLS:C0106127|conflations=DrugChemical+GeneProtein
-    CHEBI:27693 = sitosterol; CHEMBL.COMPOUND:CHEMBL221542 = BETA-SITOSTEROL; UMLS:C0106127 = beta sitosterol
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL221542|PUBCHEM.COMPOUND:222284|UMLS:C0106127|conflations=none
-    CHEMBL.COMPOUND:CHEMBL221542 = BETA-SITOSTEROL; PUBCHEM.COMPOUND:222284 = (-)-beta-Sitosterol; UMLS:C0106127 = beta sitosterol
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL221542|UMLS:C0106127|conflations=DrugChemical+GeneProtein
-    CHEMBL.COMPOUND:CHEMBL221542 = BETA-SITOSTEROL; UMLS:C0106127 = beta sitosterol
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL221542|UMLS:C0106127|conflations=none
-    CHEMBL.COMPOUND:CHEMBL221542 = BETA-SITOSTEROL; UMLS:C0106127 = beta sitosterol
-ResolvesWith|PUBCHEM.COMPOUND:222284|UMLS:C0106127|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:222284 = (-)-beta-Sitosterol; UMLS:C0106127 = beta sitosterol
-ResolvesWith|PUBCHEM.COMPOUND:222284|UMLS:C0106127|conflations=none
-    PUBCHEM.COMPOUND:222284 = (-)-beta-Sitosterol; UMLS:C0106127 = beta sitosterol
+ResolvesWith CHEBI:176889 "B-sitosterol", PUBCHEM.COMPOUND:222284 "(-)-beta-Sitosterol"
+ResolvesWith CHEBI:27693 "sitosterol", CHEMBL.COMPOUND:CHEMBL221542 "BETA-SITOSTEROL", UMLS:C0106127 "beta sitosterol"
+ResolvesWith (no conflation) CHEMBL.COMPOUND:CHEMBL221542 "BETA-SITOSTEROL", PUBCHEM.COMPOUND:222284 "(-)-beta-Sitosterol", UMLS:C0106127 "beta sitosterol"
+ResolvesWith CHEMBL.COMPOUND:CHEMBL221542 "BETA-SITOSTEROL", UMLS:C0106127 "beta sitosterol"
+ResolvesWith (no conflation) CHEMBL.COMPOUND:CHEMBL221542 "BETA-SITOSTEROL", UMLS:C0106127 "beta sitosterol"
+ResolvesWith PUBCHEM.COMPOUND:222284 "(-)-beta-Sitosterol", UMLS:C0106127 "beta sitosterol"
+ResolvesWith (no conflation) PUBCHEM.COMPOUND:222284 "(-)-beta-Sitosterol", UMLS:C0106127 "beta sitosterol"
 ```
 
 ## Babel#538
@@ -801,10 +666,8 @@ In the BTE results linked here, (https://arax.ncats.io/?r=5f949fee-e4aa-4200-97e
 Statements to judge:
 
 ```text
-ResolvesWith|MESH:D065095|UMLS:C1562036|conflations=DrugChemical+GeneProtein
-    MESH:D065095 = (not found); UMLS:C1562036 = Calcineurin inhibitor
-Resolves|UMLS:C1562036|conflations=DrugChemical+GeneProtein
-    UMLS:C1562036 = Calcineurin inhibitor
+ResolvesWith MESH:D065095 "Calcineurin Inhibitors", UMLS:C1562036 "Calcineurin inhibitor"
+Resolves UMLS:C1562036 "Calcineurin inhibitor"
 ```
 
 ## Babel#541
@@ -828,12 +691,9 @@ and levodopa
 Statements to judge:
 
 ```text
-ResolvesWith|MESH:D007980|UMLS:C0023570|conflations=DrugChemical+GeneProtein
-    MESH:D007980 = Levodopa; UMLS:C0023570 = levodopa
-ResolvesWith|MESH:D012254|UMLS:C0035525|conflations=DrugChemical+GeneProtein
-    MESH:D012254 = Ribavirin; UMLS:C0035525 = ribavirin
-ResolvesWith|MESH:D013629|UMLS:C0039286|conflations=DrugChemical+GeneProtein
-    MESH:D013629 = Tamoxifen; UMLS:C0039286 = tamoxifen
+ResolvesWith MESH:D007980 "Levodopa", UMLS:C0023570 "levodopa"
+ResolvesWith MESH:D012254 "Ribavirin", UMLS:C0035525 "ribavirin"
+ResolvesWith MESH:D013629 "Tamoxifen", UMLS:C0039286 "tamoxifen"
 ```
 
 ## Babel#547
@@ -854,10 +714,8 @@ should these be merged to one clique?
 Statements to judge:
 
 ```text
-DoesNotResolveWith|PUBCHEM.COMPOUND:6816|PUBCHEM.COMPOUND:87642|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:6816 = C21H36N7O16P3S; PUBCHEM.COMPOUND:87642 = Coenzyme A
-ResolvesWith|PUBCHEM.COMPOUND:6816|PUBCHEM.COMPOUND:87642|conflations=none
-    PUBCHEM.COMPOUND:6816 = C21H36N7O16P3S; PUBCHEM.COMPOUND:87642 = Coenzyme A
+DoesNotResolveWith PUBCHEM.COMPOUND:6816 "C21H36N7O16P3S", PUBCHEM.COMPOUND:87642 "Coenzyme A"
+ResolvesWith (no conflation) PUBCHEM.COMPOUND:6816 "C21H36N7O16P3S", PUBCHEM.COMPOUND:87642 "Coenzyme A"
 ```
 
 ## Babel#553
@@ -879,12 +737,9 @@ Is this intentional?  Why is tylenol not semantically equivalent to paracetamol 
 Statements to judge:
 
 ````text
-ResolvesWith|CHEBI:46195|RXCUI:202433|conflations=DrugChemical+GeneProtein
-    CHEBI:46195 = paracetamol; RXCUI:202433 = (in a clique called Acetaminophen)
-ResolvesWith|CHEBI:46195|UMLS:C0699142|conflations=DrugChemical+GeneProtein
-    CHEBI:46195 = paracetamol; UMLS:C0699142 = Tylenol
-ResolvesWith|PUBCHEM.COMPOUND:1983|UMLS:C0699142|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:1983 = Acetaminophen; UMLS:C0699142 = Tylenol
+ResolvesWith CHEBI:46195 "paracetamol", RXCUI:202433 "Tylenol"
+ResolvesWith CHEBI:46195 "paracetamol", UMLS:C0699142 "Tylenol"
+ResolvesWith PUBCHEM.COMPOUND:1983 "Acetaminophen", UMLS:C0699142 "Tylenol"
 ````
 
 ## Babel#554
@@ -961,11 +816,11 @@ just thought we would report this for future improvements!
 Statements to judge:
 
 ````text
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201522|MESH:D013668|conflations=DrugChemical+GeneProtein
-    CHEMBL.COMPOUND:CHEMBL1201522 = TECHNETIUM TC 99M ALBUMIN AGGREGATED; MESH:D013668 = Technetium Tc 99m Aggregated Albumin
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL1201522|MESH:D013668|conflations=none
-    CHEMBL.COMPOUND:CHEMBL1201522 = TECHNETIUM TC 99M ALBUMIN AGGREGATED; MESH:D013668 = Technetium Tc 99m Aggregated Albumin
+ResolvesWith CHEMBL.COMPOUND:CHEMBL1201522 "TECHNETIUM TC 99M ALBUMIN AGGREGATED", MESH:D013668 "Technetium Tc 99m Aggregated Albumin"
+ResolvesWith (no conflation) CHEMBL.COMPOUND:CHEMBL1201522 "TECHNETIUM TC 99M ALBUMIN AGGREGATED", MESH:D013668 "Technetium Tc 99m Aggregated Albumin"
 ````
+
+In the report, but no statement uses them: `DRUGBANK:DB09447`, `UMLS:C0039415`
 
 ## Babel#555
 
@@ -980,10 +835,8 @@ HP:0001250 (Seizure) is now part of the MONDO:0005027 (Epilepsy) clique, which i
 Statements to judge:
 
 ```text
-DoesNotResolveWith|HP:0001250|MONDO:0005027|conflations=DrugChemical+GeneProtein
-    HP:0001250 = Seizure; MONDO:0005027 = epilepsy
-DoesNotResolveWith|HP:0001250|MONDO:0005027|conflations=none
-    HP:0001250 = Seizure; MONDO:0005027 = epilepsy
+DoesNotResolveWith HP:0001250 "Seizure", MONDO:0005027 "epilepsy"
+DoesNotResolveWith (no conflation) HP:0001250 "Seizure", MONDO:0005027 "epilepsy"
 ```
 
 ## Babel#558
@@ -999,10 +852,8 @@ CHEBI:29016 and CHEBI:16467 are both arginine but map to two different bodies of
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CHEBI:16467|CHEBI:29016|conflations=DrugChemical+GeneProtein
-    CHEBI:16467 = L-arginine; CHEBI:29016 = arginine
-ResolvesWith|CHEBI:16467|CHEBI:29016|conflations=DrugChemical+GeneProtein
-    CHEBI:16467 = L-arginine; CHEBI:29016 = arginine
+DoesNotResolveWith CHEBI:16467 "L-arginine", CHEBI:29016 "arginine"
+ResolvesWith CHEBI:16467 "L-arginine", CHEBI:29016 "arginine"
 ```
 
 ## Babel#559
@@ -1021,32 +872,19 @@ Originally from @colleenxu in Tests repo.
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CHEBI:50275|CHEBI:77260|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole; CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole
-DoesNotResolveWith|CHEBI:50275|CHEBI:7772|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole; CHEBI:7772 = omeprazole
-DoesNotResolveWith|CHEBI:50275|PUBCHEM.COMPOUND:4594|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole; PUBCHEM.COMPOUND:4594 = Prilosec
-DoesNotResolveWith|CHEBI:77260|GTOPDB:5488|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole; GTOPDB:5488 = esomeprazole
-HasLabel|CHEBI:50275|Esomeprazole|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole
-HasLabel|CHEBI:77260|Omeprazole|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole
-ResolvesWith|CHEBI:50275|GTOPDB:5488|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole; GTOPDB:5488 = esomeprazole
-ResolvesWith|CHEBI:77260|CHEBI:7772|conflations=DrugChemical
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole; CHEBI:7772 = omeprazole
-ResolvesWith|CHEBI:7772|DRUGBANK:DB00338|conflations=DrugChemical+GeneProtein
-    CHEBI:7772 = omeprazole; DRUGBANK:DB00338 = Omeprazole
-ResolvesWith|CHEBI:7772|PUBCHEM.COMPOUND:4594|conflations=DrugChemical+GeneProtein
-    CHEBI:7772 = omeprazole; PUBCHEM.COMPOUND:4594 = Prilosec
-Resolves|CHEBI:50275|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole
-Resolves|CHEBI:77260|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole
-Resolves|CHEBI:7772|conflations=DrugChemical+GeneProtein
-    CHEBI:7772 = omeprazole
+DoesNotResolveWith CHEBI:50275 "esomeprazole", CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole"
+DoesNotResolveWith CHEBI:50275 "esomeprazole", CHEBI:7772 "omeprazole"
+DoesNotResolveWith CHEBI:50275 "esomeprazole", PUBCHEM.COMPOUND:4594 "Prilosec"
+DoesNotResolveWith CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole", GTOPDB:5488 "esomeprazole"
+HasLabel CHEBI:50275 is labelled "Esomeprazole"
+HasLabel CHEBI:77260 is labelled "Omeprazole"
+ResolvesWith CHEBI:50275 "esomeprazole", GTOPDB:5488 "esomeprazole"
+ResolvesWith (DrugChemical only) CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole", CHEBI:7772 "omeprazole"
+ResolvesWith CHEBI:7772 "omeprazole", DRUGBANK:DB00338 "Omeprazole"
+ResolvesWith CHEBI:7772 "omeprazole", PUBCHEM.COMPOUND:4594 "Prilosec"
+Resolves CHEBI:50275 "esomeprazole"
+Resolves CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole"
+Resolves CHEBI:7772 "omeprazole"
 ```
 
 ## Babel#566
@@ -1111,12 +949,9 @@ I am not sure this is a bug. But I thought I would bring it up here, for someone
 Statements to judge:
 
 ````text
-ResolvesWithType|biolink:SmallMolecule|CHEMBL.COMPOUND:CHEMBL339829|conflations=DrugChemical+GeneProtein
-    CHEMBL.COMPOUND:CHEMBL339829 = (in a clique called Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-)
-ResolvesWithType|biolink:SmallMolecule|CHEMBL.COMPOUND:CHEMBL339829|conflations=none
-    CHEMBL.COMPOUND:CHEMBL339829 = (in a clique called Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-)
-ResolvesWith|CHEMBL.COMPOUND:CHEMBL339829|INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N|conflations=none
-    CHEMBL.COMPOUND:CHEMBL339829 = (in a clique called Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-); INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N = (in a clique called Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-)
+ResolvesWithType CHEMBL.COMPOUND:CHEMBL339829 (no name; in the "Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-" clique) is a biolink:SmallMolecule
+ResolvesWithType (no conflation) CHEMBL.COMPOUND:CHEMBL339829 (no name; in the "Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-" clique) is a biolink:SmallMolecule
+ResolvesWith (no conflation) CHEMBL.COMPOUND:CHEMBL339829 (no name; in the "Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-" clique), INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N (no name; in the "Benzenesulfonamide, 4-((1,6-dihydro-5-hydroxy-6-oxo-3-pyridinyl)azo)-N-2-pyridinyl-" clique)
 ````
 
 ## Babel#567
@@ -1158,12 +993,9 @@ I am uncertain if this is a bug in Babel; it's type assignment may be because in
 Statements to judge:
 
 ````text
-ResolvesWithType|biolink:NucleicAcidEntity|UMLS:C0000657|conflations=DrugChemical+GeneProtein
-    UMLS:C0000657 = 7SL RNA
-ResolvesWithType|biolink:RNAProduct|UMLS:C0000657|conflations=none
-    UMLS:C0000657 = 7SL RNA
-ResolvesWith|MESH:C115990|UMLS:C0000657|conflations=DrugChemical+GeneProtein
-    MESH:C115990 = 7SL RNA; UMLS:C0000657 = 7SL RNA
+ResolvesWithType UMLS:C0000657 "7SL RNA" is a biolink:NucleicAcidEntity
+ResolvesWithType (no conflation) UMLS:C0000657 "7SL RNA" is a biolink:RNAProduct
+ResolvesWith MESH:C115990 "7SL RNA", UMLS:C0000657 "7SL RNA"
 ````
 
 ## Babel#580
@@ -1227,56 +1059,31 @@ Options:
 Statements to judge:
 
 ````text
-Resolves|DOID:0060320|conflations=DrugChemical+GeneProtein
-    DOID:0060320 = (not found)
-Resolves|DOID:0060321|conflations=DrugChemical+GeneProtein
-    DOID:0060321 = umbilical hernia
-Resolves|DOID:0111946|conflations=DrugChemical+GeneProtein
-    DOID:0111946 = immunodeficiency 31C
-Resolves|DOID:11086|conflations=DrugChemical+GeneProtein
-    DOID:11086 = (not found)
-Resolves|DOID:11282|conflations=DrugChemical+GeneProtein
-    DOID:11282 = (not found)
-Resolves|DOID:11772|conflations=DrugChemical+GeneProtein
-    DOID:11772 = (not found)
-Resolves|DOID:12143|conflations=DrugChemical+GeneProtein
-    DOID:12143 = (not found)
-Resolves|DOID:1283|conflations=DrugChemical+GeneProtein
-    DOID:1283 = (not found)
-Resolves|DOID:1392|conflations=DrugChemical+GeneProtein
-    DOID:1392 = (not found)
-Resolves|DOID:14070|conflations=DrugChemical+GeneProtein
-    DOID:14070 = (not found)
-Resolves|DOID:1607|conflations=DrugChemical+GeneProtein
-    DOID:1607 = (not found)
-Resolves|DOID:1920|conflations=DrugChemical+GeneProtein
-    DOID:1920 = (not found)
-Resolves|DOID:2058|conflations=DrugChemical+GeneProtein
-    DOID:2058 = chronic mucocutaneous candidiasis
-Resolves|DOID:4377|conflations=DrugChemical+GeneProtein
-    DOID:4377 = (not found)
-Resolves|DOID:4379|conflations=DrugChemical+GeneProtein
-    DOID:4379 = (not found)
-Resolves|DOID:9341|conflations=DrugChemical+GeneProtein
-    DOID:9341 = (not found)
-Resolves|OMIM:114580|conflations=DrugChemical+GeneProtein
-    OMIM:114580 = (in a clique called candidiasis, familial, 1)
-Resolves|OMIM:177800|conflations=DrugChemical+GeneProtein
-    OMIM:177800 = (not found)
-Resolves|OMIM:212050|conflations=DrugChemical+GeneProtein
-    OMIM:212050 = (in a clique called predisposition to invasive fungal disease due to CARD9 deficiency)
-Resolves|OMIM:607644|conflations=DrugChemical+GeneProtein
-    OMIM:607644 = (in a clique called candidiasis, familial, 3)
-Resolves|OMIM:613108|conflations=DrugChemical+GeneProtein
-    OMIM:613108 = (in a clique called candidiasis, familial, 4)
-Resolves|OMIM:613956|conflations=DrugChemical+GeneProtein
-    OMIM:613956 = (in a clique called candidiasis, familial, 6)
-Resolves|OMIM:614162|conflations=DrugChemical+GeneProtein
-    OMIM:614162 = (in a clique called autoimmune enteropathy and endocrinopathy - susceptibility to chronic infections syndrome)
-Resolves|OMIM:615527|conflations=DrugChemical+GeneProtein
-    OMIM:615527 = (in a clique called candidiasis, familial, 8)
-Resolves|OMIM:616445|conflations=DrugChemical+GeneProtein
-    OMIM:616445 = (in a clique called candidiasis, familial, 9)
+Resolves DOID:0060320 "inguinal hernia"
+Resolves DOID:0060321 "umbilical hernia"
+Resolves DOID:0111946 "immunodeficiency 31C"
+Resolves DOID:11086 "chorioretinal scar"
+Resolves DOID:11282 "solar retinopathy"
+Resolves DOID:11772 "leukocoria"
+Resolves DOID:12143 "neurogenic bladder"
+Resolves DOID:1283 "enterocele"
+Resolves DOID:1392 "pseudopapilledema"
+Resolves DOID:14070 "vestibular nystagmus"
+Resolves DOID:1607 "hypoglycemic coma"
+Resolves DOID:1920 "hyperuricemia"
+Resolves DOID:2058 "chronic mucocutaneous candidiasis"
+Resolves DOID:4377 "egg allergy"
+Resolves DOID:4379 "nut allergy"
+Resolves DOID:9341 "urethral diverticulum"
+Resolves OMIM:114580 "CANDIDIASIS, FAMILIAL, 1"
+Resolves OMIM:177800 "PSEUDOPAPILLEDEMA"
+Resolves OMIM:212050 "IMMUNODEFICIENCY 103, SUSCEPTIBILITY TO FUNGAL INFECTIONS"
+Resolves OMIM:607644 "CANDIDIASIS, FAMILIAL, 3"
+Resolves OMIM:613108 "CANDIDIASIS, FAMILIAL, 4"
+Resolves OMIM:613956 "CANDIDIASIS, FAMILIAL, 6"
+Resolves OMIM:614162 "IMMUNODEFICIENCY 31C"
+Resolves OMIM:615527 "CANDIDIASIS, FAMILIAL, 8"
+Resolves OMIM:616445 "CANDIDIASIS, FAMILIAL, 9"
 ````
 
 ## Babel#581
@@ -1292,8 +1099,7 @@ There are a handful of CLs that are getting merged together. I think that this m
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CL:0002382|CL:0002383|conflations=DrugChemical+GeneProtein
-    CL:0002382 = multinucleate conidium; CL:0002383 = conidium of conidiophore head
+DoesNotResolveWith CL:0002382 "multinucleate conidium", CL:0002383 "conidium of conidiophore head"
 ```
 
 ## Babel#595
@@ -1311,10 +1117,8 @@ We have two cliques, should be one:
 Statements to judge:
 
 ```text
-ResolvesWith|GO:0005840|MESH:D012270|conflations=DrugChemical+GeneProtein
-    GO:0005840 = ribosome; MESH:D012270 = Ribosomes
-ResolvesWith|GO:0005840|MESH:D012270|conflations=none
-    GO:0005840 = ribosome; MESH:D012270 = Ribosomes
+ResolvesWith GO:0005840 "ribosome", MESH:D012270 "Ribosomes"
+ResolvesWith (no conflation) GO:0005840 "ribosome", MESH:D012270 "Ribosomes"
 ```
 
 ## Babel#637
@@ -1330,42 +1134,24 @@ Hi, querying the API, i don't get a suggestion for the label "Ongentys" , which 
 Statements to judge:
 
 ```text
-ResolvesWith|CHEBI:9927|RXCUI:1656336|conflations=DrugChemical+GeneProtein
-    CHEBI:9927 = valsartan; RXCUI:1656336 = (in a clique called Entresto)
-ResolvesWith|DRUGBANK:DB00083|MESH:C542869|conflations=DrugChemical+GeneProtein
-    DRUGBANK:DB00083 = (in a clique called botulinum toxin type A); MESH:C542869 = abobotulinumtoxinA
-ResolvesWith|MESH:D022242|UMLS:C0876134|conflations=DrugChemical+GeneProtein
-    MESH:D022242 = Pneumococcal Vaccines; UMLS:C0876134 = Prevnar
-SearchByName|biktarvy|RXCUI:1999667
-    RXCUI:1999667 = (in a clique called bictegravir 50 MG / emtricitabine 200 MG / tenofovir alafenamide 25 MG Oral Tablet)
-SearchByName|botox|DRUGBANK:DB00083
-    DRUGBANK:DB00083 = (in a clique called botulinum toxin type A)
-SearchByName|entresto|RXCUI:1656336
-    RXCUI:1656336 = (in a clique called Entresto)
-SearchByName|gardasil|RXCUI:659877
-    RXCUI:659877 = (in a clique called Gardasil)
-SearchByName|januvia|CHEBI:40237
-    CHEBI:40237 = sitagliptin
-SearchByName|kaftrio|CHEBI:234517
-    CHEBI:234517 = Tezacaftor
-SearchByName|ongentys|PUBCHEM.COMPOUND:135565903
-    PUBCHEM.COMPOUND:135565903 = Opicapone
-SearchByName|paxlovid|CHEBI:192712
-    CHEBI:192712 = Paxlovid
-SearchByName|prevnar|UMLS:C0876134
-    UMLS:C0876134 = Prevnar
-SearchByName|sertraline tablets|PUBCHEM.COMPOUND:68617
-    PUBCHEM.COMPOUND:68617 = Sertraline
-SearchByName|sertraline|PUBCHEM.COMPOUND:68617
-    PUBCHEM.COMPOUND:68617 = Sertraline
-SearchByName|spikevax|RXCUI:2601552
-    RXCUI:2601552 = (in a clique called Famtozinameran)
-SearchByName|symbicort|CHEBI:5147
-    CHEBI:5147 = formoterol
-SearchByName|trikafta|PUBCHEM.COMPOUND:165363555
-    PUBCHEM.COMPOUND:165363555 = Trikafta
-SearchByName|xeplion|PUBCHEM.COMPOUND:115237
-    PUBCHEM.COMPOUND:115237 = Paliperidone
+ResolvesWith CHEBI:9927 "valsartan", RXCUI:1656336 "sacubitril / valsartan Oral Product"
+ResolvesWith DRUGBANK:DB00083 "Botulinum toxin type A", MESH:C542869 "abobotulinumtoxinA"
+ResolvesWith MESH:D022242 "Pneumococcal Vaccines", UMLS:C0876134 "Prevnar"
+SearchByName "biktarvy" finds RXCUI:1999667 "bictegravir 50 MG / emtricitabine 200 MG / tenofovir alafenamide 25 MG Oral Tablet"
+SearchByName "botox" finds DRUGBANK:DB00083 "Botulinum toxin type A"
+SearchByName "entresto" finds RXCUI:1656336 "sacubitril / valsartan Oral Product"
+SearchByName "gardasil" finds RXCUI:659877 "Gardasil"
+SearchByName "januvia" finds CHEBI:40237 "sitagliptin"
+SearchByName "kaftrio" finds CHEBI:234517 "Tezacaftor"
+SearchByName "ongentys" finds PUBCHEM.COMPOUND:135565903 "Opicapone"
+SearchByName "paxlovid" finds CHEBI:192712 "Paxlovid"
+SearchByName "prevnar" finds UMLS:C0876134 "Prevnar"
+SearchByName "sertraline tablets" finds PUBCHEM.COMPOUND:68617 "Sertraline"
+SearchByName "sertraline" finds PUBCHEM.COMPOUND:68617 "Sertraline"
+SearchByName "spikevax" finds RXCUI:2601552 "Spikevax 0.2 MG/ML Injectable Suspension"
+SearchByName "symbicort" finds CHEBI:5147 "formoterol"
+SearchByName "trikafta" finds PUBCHEM.COMPOUND:165363555 "Trikafta"
+SearchByName "xeplion" finds PUBCHEM.COMPOUND:115237 "Paliperidone"
 ```
 
 ## Babel#681
@@ -1384,8 +1170,7 @@ https://www.ebi.ac.uk/ols4/ontologies/chebi/classes/http%253A%252F%252Fpurl.obol
 Statements to judge:
 
 ```text
-Resolves|CHEBI:59283|conflations=DrugChemical+GeneProtein
-    CHEBI:59283 = (not found)
+Resolves CHEBI:59283 "delta-opioid receptor antagonist"
 ```
 
 ## Babel#708
@@ -1406,14 +1191,10 @@ These two MESH IDs are mapped to OrganismTaxon cliques. However, Pubtator classi
 Statements to judge:
 
 ```text
-ResolvesWithType|biolink:ChemicalEntity|MESH:C000598555|conflations=DrugChemical+GeneProtein
-    MESH:C000598555 = 2,5-dihexyl-N,N'-dicyano-p-quinonediimine
-ResolvesWithType|biolink:ChemicalEntity|MESH:C000598555|conflations=none
-    MESH:C000598555 = 2,5-dihexyl-N,N'-dicyano-p-quinonediimine
-ResolvesWithType|biolink:ChemicalEntity|MESH:C100843|conflations=none
-    MESH:C100843 = Lacteol
-ResolvesWithType|biolink:Drug|MESH:C100843|conflations=DrugChemical+GeneProtein
-    MESH:C100843 = Lacteol
+ResolvesWithType MESH:C000598555 "2,5-dihexyl-N,N'-dicyano-p-quinonediimine" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) MESH:C000598555 "2,5-dihexyl-N,N'-dicyano-p-quinonediimine" is a biolink:ChemicalEntity
+ResolvesWithType (no conflation) MESH:C100843 "Lacteol" is a biolink:ChemicalEntity
+ResolvesWithType MESH:C100843 "Lacteol" is a biolink:Drug
 ```
 
 ## Babel#1165
@@ -1460,28 +1241,17 @@ The exact UniChem reassignment date and CI deployment date are unknown.
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CHEBI:9168|PUBCHEM.COMPOUND:21944094|conflations=none
-    CHEBI:9168 = sirolimus; PUBCHEM.COMPOUND:21944094 = Rapamycin Immunosuppressant Drug
-DoesNotResolveWith|PUBCHEM.COMPOUND:21944094|PUBCHEM.COMPOUND:5284616|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:21944094 = Rapamycin Immunosuppressant Drug; PUBCHEM.COMPOUND:5284616 = Sirolimus
-ResolvesWithType|biolink:SmallMolecule|CHEBI:9168|conflations=none
-    CHEBI:9168 = sirolimus
-ResolvesWithType|biolink:SmallMolecule|PUBCHEM.COMPOUND:5284616|conflations=none
-    PUBCHEM.COMPOUND:5284616 = Sirolimus
-ResolvesWith|CHEBI:79699|PUBCHEM.COMPOUND:6918289|conflations=none
-    CHEBI:79699 = Temsirolimus; PUBCHEM.COMPOUND:6918289 = Temsirolimus
-ResolvesWith|CHEBI:9168|PUBCHEM.COMPOUND:5284616|conflations=none
-    CHEBI:9168 = sirolimus; PUBCHEM.COMPOUND:5284616 = Sirolimus
-Resolves|CHEBI:79699|conflations=DrugChemical+GeneProtein
-    CHEBI:79699 = Temsirolimus
-Resolves|CHEBI:9168|conflations=DrugChemical+GeneProtein
-    CHEBI:9168 = sirolimus
-Resolves|PUBCHEM.COMPOUND:21944094|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:21944094 = Rapamycin Immunosuppressant Drug
-Resolves|PUBCHEM.COMPOUND:5284616|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:5284616 = Sirolimus
-Resolves|PUBCHEM.COMPOUND:6918289|conflations=DrugChemical+GeneProtein
-    PUBCHEM.COMPOUND:6918289 = Temsirolimus
+DoesNotResolveWith (no conflation) CHEBI:9168 "sirolimus", PUBCHEM.COMPOUND:21944094 "Rapamycin Immunosuppressant Drug"
+DoesNotResolveWith PUBCHEM.COMPOUND:21944094 "Rapamycin Immunosuppressant Drug", PUBCHEM.COMPOUND:5284616 "Sirolimus"
+ResolvesWithType (no conflation) CHEBI:9168 "sirolimus" is a biolink:SmallMolecule
+ResolvesWithType (no conflation) PUBCHEM.COMPOUND:5284616 "Sirolimus" is a biolink:SmallMolecule
+ResolvesWith (no conflation) CHEBI:79699 "Temsirolimus", PUBCHEM.COMPOUND:6918289 "Temsirolimus"
+ResolvesWith (no conflation) CHEBI:9168 "sirolimus", PUBCHEM.COMPOUND:5284616 "Sirolimus"
+Resolves CHEBI:79699 "Temsirolimus"
+Resolves CHEBI:9168 "sirolimus"
+Resolves PUBCHEM.COMPOUND:21944094 "Rapamycin Immunosuppressant Drug"
+Resolves PUBCHEM.COMPOUND:5284616 "Sirolimus"
+Resolves PUBCHEM.COMPOUND:6918289 "Temsirolimus"
 ```
 
 ## Babel#1169
@@ -1599,59 +1369,35 @@ Possible fixes:
 Statements to judge:
 
 ```text
-ResolvesWith|HP:0001386|MEDDRA:10023232|conflations=DrugChemical+GeneProtein
-    HP:0001386 = Joint swelling; MEDDRA:10023232 = (in a clique called Joint swelling)
-ResolvesWith|HP:0002527|MEDDRA:10016173|conflations=DrugChemical+GeneProtein
-    HP:0002527 = Falls; MEDDRA:10016173 = (in a clique called Falls)
-ResolvesWith|HP:0012531|MEDDRA:10033371|conflations=DrugChemical+GeneProtein
-    HP:0012531 = Pain; MEDDRA:10033371 = (in a clique called Pain)
-ResolvesWith|MEDDRA:10005750|MONDO:0005044|conflations=DrugChemical+GeneProtein
-    MEDDRA:10005750 = (in a clique called hypertension); MONDO:0005044 = hypertensive disorder
-ResolvesWith|MEDDRA:10005750|UMLS:C0497247|conflations=DrugChemical+GeneProtein
-    MEDDRA:10005750 = (in a clique called hypertension); UMLS:C0497247 = Increase in blood pressure
-ResolvesWith|MEDDRA:10011906|UMLS:C1306577|conflations=DrugChemical+GeneProtein
-    MEDDRA:10011906 = (in a clique called Death (finding)); UMLS:C1306577 = Death (finding)
-ResolvesWith|MEDDRA:10013709|UMLS:C0852908|conflations=DrugChemical+GeneProtein
-    MEDDRA:10013709 = (in a clique called Drug ineffective); UMLS:C0852908 = Drug ineffective
-ResolvesWith|MEDDRA:10016173|UMLS:C0085639|conflations=DrugChemical+GeneProtein
-    MEDDRA:10016173 = (in a clique called Falls); UMLS:C0085639 = Falls
-ResolvesWith|MEDDRA:10023232|UMLS:C0152031|conflations=DrugChemical+GeneProtein
-    MEDDRA:10023232 = (in a clique called Joint swelling); UMLS:C0152031 = Joint swelling
-ResolvesWith|MEDDRA:10035528|MONDO:0002049|conflations=DrugChemical+GeneProtein
-    MEDDRA:10035528 = (in a clique called thrombocytopenia); MONDO:0002049 = thrombocytopenia
-ResolvesWith|MEDDRA:10035528|UMLS:C0392386|conflations=DrugChemical+GeneProtein
-    MEDDRA:10035528 = (in a clique called thrombocytopenia); UMLS:C0392386 = Decreased platelet count
-ResolvesWith|MEDDRA:10042674|NCIT:C3399|conflations=DrugChemical+GeneProtein
-    MEDDRA:10042674 = (in a clique called Swelling); NCIT:C3399 = Swelling
-ResolvesWith|MEDDRA:10042674|UMLS:C0038999|conflations=DrugChemical+GeneProtein
-    MEDDRA:10042674 = (in a clique called Swelling); UMLS:C0038999 = Swelling
-ResolvesWith|MEDDRA:10053762|UMLS:C1096117|conflations=DrugChemical+GeneProtein
-    MEDDRA:10053762 = (in a clique called Off-Label Treatment); UMLS:C1096117 = Off-Label Treatment
-ResolvesWith|MEDDRA:10066901|NCIT:C200647|conflations=DrugChemical+GeneProtein
-    MEDDRA:10066901 = (in a clique called Treatment Failure); NCIT:C200647 = Treatment Failure
-ResolvesWith|MEDDRA:10066901|UMLS:C0162643|conflations=DrugChemical+GeneProtein
-    MEDDRA:10066901 = (in a clique called Treatment Failure); UMLS:C0162643 = treatment failure
-Resolves|MEDDRA:10005750|conflations=DrugChemical+GeneProtein
-    MEDDRA:10005750 = (in a clique called hypertension)
-Resolves|MEDDRA:10011906|conflations=DrugChemical+GeneProtein
-    MEDDRA:10011906 = (in a clique called Death (finding))
-Resolves|MEDDRA:10013709|conflations=DrugChemical+GeneProtein
-    MEDDRA:10013709 = (in a clique called Drug ineffective)
-Resolves|MEDDRA:10016173|conflations=DrugChemical+GeneProtein
-    MEDDRA:10016173 = (in a clique called Falls)
-Resolves|MEDDRA:10023232|conflations=DrugChemical+GeneProtein
-    MEDDRA:10023232 = (in a clique called Joint swelling)
-Resolves|MEDDRA:10033371|conflations=DrugChemical+GeneProtein
-    MEDDRA:10033371 = (in a clique called Pain)
-Resolves|MEDDRA:10035528|conflations=DrugChemical+GeneProtein
-    MEDDRA:10035528 = (in a clique called thrombocytopenia)
-Resolves|MEDDRA:10042674|conflations=DrugChemical+GeneProtein
-    MEDDRA:10042674 = (in a clique called Swelling)
-Resolves|MEDDRA:10053762|conflations=DrugChemical+GeneProtein
-    MEDDRA:10053762 = (in a clique called Off-Label Treatment)
-Resolves|MEDDRA:10066901|conflations=DrugChemical+GeneProtein
-    MEDDRA:10066901 = (in a clique called Treatment Failure)
+ResolvesWith HP:0001386 "Joint swelling", MEDDRA:10023232 "Joint swelling"
+ResolvesWith HP:0002527 "Falls", MEDDRA:10016173 (no name; in the "Falls" clique)
+ResolvesWith HP:0012531 "Pain", MEDDRA:10033371 "Pain"
+ResolvesWith MEDDRA:10005750 (no name; in the "hypertension" clique), MONDO:0005044 "hypertensive disorder"
+ResolvesWith MEDDRA:10005750 (no name; in the "hypertension" clique), UMLS:C0497247 "Increase in blood pressure"
+ResolvesWith MEDDRA:10011906 "Death", UMLS:C1306577 "Death (finding)"
+ResolvesWith MEDDRA:10013709 "Drug ineffective", UMLS:C0852908 "Drug ineffective"
+ResolvesWith MEDDRA:10016173 (no name; in the "Falls" clique), UMLS:C0085639 "Falls"
+ResolvesWith MEDDRA:10023232 "Joint swelling", UMLS:C0152031 "Joint swelling"
+ResolvesWith MEDDRA:10035528 (no name; in the "thrombocytopenia" clique), MONDO:0002049 "thrombocytopenia"
+ResolvesWith MEDDRA:10035528 (no name; in the "thrombocytopenia" clique), UMLS:C0392386 "Decreased platelet count"
+ResolvesWith MEDDRA:10042674 "Swelling", NCIT:C3399 "Swelling"
+ResolvesWith MEDDRA:10042674 "Swelling", UMLS:C0038999 "Swelling"
+ResolvesWith MEDDRA:10053762 (no name; in the "Off-Label Treatment" clique), UMLS:C1096117 "Off-Label Treatment"
+ResolvesWith MEDDRA:10066901 "Treatment failure", NCIT:C200647 "Treatment Failure"
+ResolvesWith MEDDRA:10066901 "Treatment failure", UMLS:C0162643 "treatment failure"
+Resolves MEDDRA:10005750 (no name; in the "hypertension" clique)
+Resolves MEDDRA:10011906 "Death"
+Resolves MEDDRA:10013709 "Drug ineffective"
+Resolves MEDDRA:10016173 (no name; in the "Falls" clique)
+Resolves MEDDRA:10023232 "Joint swelling"
+Resolves MEDDRA:10033371 "Pain"
+Resolves MEDDRA:10035528 (no name; in the "thrombocytopenia" clique)
+Resolves MEDDRA:10042674 "Swelling"
+Resolves MEDDRA:10053762 (no name; in the "Off-Label Treatment" clique)
+Resolves MEDDRA:10066901 "Treatment failure"
 ```
+
+In the report, but no statement uses them: `MEDDRA:10043554`
 
 ## Babel#1215
 
@@ -1688,32 +1434,19 @@ As part of investigation into an [ARAX issue](https://github.com/RTXteam/RTX/iss
 Statements to judge:
 
 ```text
-DoesNotResolveWith|CHEBI:2955|UMLS:C0812732|conflations=DrugChemical+GeneProtein
-    CHEBI:2955 = azithromycin; UMLS:C0812732 = INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED
-DoesNotResolveWith|CHEBI:42355|CHEBI:48923|conflations=DrugChemical+GeneProtein
-    CHEBI:42355 = erythromycin A; CHEBI:48923 = erythromycin
-DoesNotResolveWith|CHEBI:50275|CHEBI:77260|conflations=DrugChemical+GeneProtein
-    CHEBI:50275 = esomeprazole; CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole
-DoesNotResolveWith|CHEBI:77260|RXCUI:616538|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole; RXCUI:616538 = (in a clique called Konvomep)
-ResolvesWith|CHEBI:2376|CHEBI:94035|MESH:D020909|RXCUI:16681|UMLS:C0050393|UNII:T58MSI464G|conflations=DrugChemical+GeneProtein
-    CHEBI:2376 = acarbose; CHEBI:94035 = (2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S,4R,5S,6S)-4,5,6-trihydroxy-3-(hydroxymethyl)-1-cyclohex-2-enyl]amino]-2-oxanyl]oxy]-3,4-dihydroxy-6-(hydroxymethyl)-2-oxanyl]oxy]-6-(hydroxymethyl)oxane-2,3,4-triol; MESH:D020909 = Acarbose; RXCUI:16681 = (in a clique called Acarbose); UMLS:C0050393 = acarbose; UNII:T58MSI464G = ACARBOSE
-ResolvesWith|CHEBI:2376|CHEBI:94035|UNII:T58MSI464G|conflations=DrugChemical+GeneProtein
-    CHEBI:2376 = acarbose; CHEBI:94035 = (2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S,4R,5S,6S)-4,5,6-trihydroxy-3-(hydroxymethyl)-1-cyclohex-2-enyl]amino]-2-oxanyl]oxy]-3,4-dihydroxy-6-(hydroxymethyl)-2-oxanyl]oxy]-6-(hydroxymethyl)oxane-2,3,4-triol; UNII:T58MSI464G = ACARBOSE
-ResolvesWith|CHEBI:2955|UMLS:C0812732|conflations=DrugChemical+GeneProtein
-    CHEBI:2955 = azithromycin; UMLS:C0812732 = INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED
-ResolvesWith|CHEBI:42355|CHEBI:48923|conflations=DrugChemical+GeneProtein
-    CHEBI:42355 = erythromycin A; CHEBI:48923 = erythromycin
-ResolvesWith|CHEBI:5163|MESH:D017328|PUBCHEM.COMPOUND:45357796|RXCUI:50166|UMLS:C0118168|conflations=DrugChemical+GeneProtein
-    CHEBI:5163 = fosinopril; MESH:D017328 = Fosinopril; PUBCHEM.COMPOUND:45357796 = Unii-R43D2573WO; RXCUI:50166 = (in a clique called Fosinopril); UMLS:C0118168 = fosinopril
-ResolvesWith|CHEBI:5163|PUBCHEM.COMPOUND:45357796|conflations=DrugChemical+GeneProtein
-    CHEBI:5163 = fosinopril; PUBCHEM.COMPOUND:45357796 = Unii-R43D2573WO
-ResolvesWith|CHEBI:77260|CHEBI:7772|RXCUI:616538|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole; CHEBI:7772 = omeprazole; RXCUI:616538 = (in a clique called Konvomep)
-ResolvesWith|CHEBI:77260|CHEBI:7772|conflations=DrugChemical+GeneProtein
-    CHEBI:77260 = 5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole; CHEBI:7772 = omeprazole
-ResolvesWith|CHEBI:85164|CHEBI:91413|GTOPDB:5936|HMDB:HMDB0255615|PUBCHEM.COMPOUND:135423438|conflations=DrugChemical+GeneProtein
-    CHEBI:85164 = nintedanib; CHEBI:91413 = 3-[[4-[methyl-[2-(4-methyl-1-piperazinyl)-1-oxoethyl]amino]anilino]-phenylmethylidene]-2-oxo-1H-indole-6-carboxylic acid methyl ester; GTOPDB:5936 = nintedanib; HMDB:HMDB0255615 = Nintedanib; PUBCHEM.COMPOUND:135423438 = Nintedanib
+DoesNotResolveWith CHEBI:2955 "azithromycin", UMLS:C0812732 "INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED"
+DoesNotResolveWith CHEBI:42355 "erythromycin A", CHEBI:48923 "erythromycin"
+DoesNotResolveWith CHEBI:50275 "esomeprazole", CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole"
+DoesNotResolveWith CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole", RXCUI:616538 "omeprazole / sodium bicarbonate Oral Capsule"
+ResolvesWith CHEBI:2376 "acarbose", CHEBI:94035 "(2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S…", MESH:D020909 "Acarbose", RXCUI:16681 "acarbose", UMLS:C0050393 "acarbose", UNII:T58MSI464G "ACARBOSE"
+ResolvesWith CHEBI:2376 "acarbose", CHEBI:94035 "(2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S…", UNII:T58MSI464G "ACARBOSE"
+ResolvesWith CHEBI:2955 "azithromycin", UMLS:C0812732 "INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED"
+ResolvesWith CHEBI:42355 "erythromycin A", CHEBI:48923 "erythromycin"
+ResolvesWith CHEBI:5163 "fosinopril", MESH:D017328 "Fosinopril", PUBCHEM.COMPOUND:45357796 "Unii-R43D2573WO", RXCUI:50166 "fosinopril", UMLS:C0118168 "fosinopril"
+ResolvesWith CHEBI:5163 "fosinopril", PUBCHEM.COMPOUND:45357796 "Unii-R43D2573WO"
+ResolvesWith CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole", CHEBI:7772 "omeprazole", RXCUI:616538 "omeprazole / sodium bicarbonate Oral Capsule"
+ResolvesWith CHEBI:77260 "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole", CHEBI:7772 "omeprazole"
+ResolvesWith CHEBI:85164 "nintedanib", CHEBI:91413 "3-[[4-[methyl-[2-(4-methyl-1-piperazinyl)-1-oxoethyl]amino]anilino]-phenylmethylidene]-2-…", GTOPDB:5936 "nintedanib", HMDB:HMDB0255615 "Nintedanib", PUBCHEM.COMPOUND:135423438 "Nintedanib"
 ```
 
 ## NameResolution#95
@@ -1729,8 +1462,7 @@ The string "acp-044 dose a" when submitted will cause a timeout to occur.
 Statements to judge:
 
 ```text
-SearchByName|acp-044 dose a|UNII:V69IJ95J08
-    UNII:V69IJ95J08 = EBARESDAX
+SearchByName "acp-044 dose a" finds UNII:V69IJ95J08 "EBARESDAX"
 ```
 
 ## NameResolution#125
@@ -1757,11 +1489,11 @@ I think we might need to think about de-pluralizing
 Statements to judge:
 
 ```text
-SearchByName|alkaloids|CHEBI:22315
-    CHEBI:22315 = alkaloid
-SearchByName|alkaloid|CHEBI:22315
-    CHEBI:22315 = alkaloid
+SearchByName "alkaloids" finds CHEBI:22315 "alkaloid"
+SearchByName "alkaloid" finds CHEBI:22315 "alkaloid"
 ```
+
+In the report, but no statement uses them: `UMLS:C3653469`
 
 ## NameResolution#127
 
@@ -1780,14 +1512,10 @@ Like "Rat protein"
 Statements to judge:
 
 ```text
-SearchByName|rats|NCBITaxon:10114
-    NCBITaxon:10114 = Rattus (rats)
-SearchByName|rats|NCBITaxon:10116
-    NCBITaxon:10116 = Rattus norvegicus (Norway rat)
-SearchByName|rat|NCBITaxon:10114
-    NCBITaxon:10114 = Rattus (rats)
-SearchByName|rat|NCBITaxon:10116
-    NCBITaxon:10116 = Rattus norvegicus (Norway rat)
+SearchByName "rats" finds NCBITaxon:10114 "Rattus (rats)"
+SearchByName "rats" finds NCBITaxon:10116 "Rattus norvegicus (Norway rat)"
+SearchByName "rat" finds NCBITaxon:10114 "Rattus (rats)"
+SearchByName "rat" finds NCBITaxon:10116 "Rattus norvegicus (Norway rat)"
 ```
 
 ## NameResolution#140
@@ -2018,16 +1746,12 @@ Note that searching for `diabetes` or `diabetes type` respond in less than 2s
 Statements to judge:
 
 ````text
-SearchByName|diabetes type 1|MONDO:0005147
-    MONDO:0005147 = type 1 diabetes mellitus
-SearchByName|diabetes type 2|MONDO:0005148
-    MONDO:0005148 = type 2 diabetes mellitus
-SearchByName|diabetes|MONDO:0005148
-    MONDO:0005148 = type 2 diabetes mellitus
-SearchByName|t2d|MONDO:0005148
-    MONDO:0005148 = type 2 diabetes mellitus
-SearchByName|type 1 diabetes|MONDO:0005147
-    MONDO:0005147 = type 1 diabetes mellitus
-SearchByName|type 2 diabetes|MONDO:0005148
-    MONDO:0005148 = type 2 diabetes mellitus
+SearchByName "diabetes type 1" finds MONDO:0005147 "type 1 diabetes mellitus"
+SearchByName "diabetes type 2" finds MONDO:0005148 "type 2 diabetes mellitus"
+SearchByName "diabetes" finds MONDO:0005148 "type 2 diabetes mellitus"
+SearchByName "t2d" finds MONDO:0005148 "type 2 diabetes mellitus"
+SearchByName "type 1 diabetes" finds MONDO:0005147 "type 1 diabetes mellitus"
+SearchByName "type 2 diabetes" finds MONDO:0005148 "type 2 diabetes mellitus"
 ````
+
+In the report, but no statement uses them: `UMLS:C1320657`
