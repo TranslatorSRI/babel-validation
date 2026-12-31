@@ -13,6 +13,10 @@
 # wrote from it. Those pairs are what an automatic report-to-assertion step would be measured
 # against.
 #
+# That body is the reporter's own only if nobody else edited it first. `report_edited_by_others` lists who
+# did, whatever they changed, and `pairs_edited_by_others` in the summary lists the pairs it happened to,
+# with a warning for each: read those reports before giving them to a model as the reporter's words.
+#
 # `assertion_history` follows the assertions from there to today, with one entry for each version of
 # the body whose assertions are not those of the version before, so that how often tests change, and
 # how, can be measured:
@@ -139,6 +143,9 @@ query($id: ID!, $after: String) {{
 """
 
 
+UNKNOWN = "(unknown)"
+
+
 def _login(actor):
     """A deleted account comes back as null: keep it as None rather than guess."""
     return actor["login"] if actor else None
@@ -237,6 +244,7 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         "assertion_written_at": None,
         "assertion_in_first_version": None,
         "body_before_assertion": None,
+        "report_edited_by_others": [],
         "assertion_history": assertion_history(versions, f"{repository}#{node['number']}"),
     }
     if first is None:
@@ -251,11 +259,12 @@ def describe(node: dict, edits: list[dict], repository: str, history_complete: b
         # Without the whole history, the first version found to carry one may not be the first.
         history_incomplete=not history_complete or any(version["body"] is None for version in versions[:first]),
         body_before_assertion=versions[first - 1]["body"] if first > 0 else None,
+        # Someone whose account was deleted cannot be told from the reporter, even if theirs was too.
+        report_edited_by_others=sorted(
+            {version["by"] or UNKNOWN for version in versions[1:first]} - {_login(node["author"])}
+        ),
     )
     return item
-
-
-UNKNOWN = "(unknown)"
 
 
 def summarise(items: list[dict], maintainer: str | None = None) -> dict:
@@ -295,6 +304,8 @@ def summarise(items: list[dict], maintainer: str | None = None) -> dict:
         ),
         "history_incomplete": sum(item["history_incomplete"] for item in carriers),
         "report_and_assertion_pairs": sorted(item["url"] for item in pairs),
+        # draft_assertions.py also passes items from files saved before this was recorded.
+        "pairs_edited_by_others": sorted(item["url"] for item in pairs if item.get("report_edited_by_others")),
     }
 
 
@@ -461,8 +472,11 @@ def all_edits(github: GitHub, node: dict) -> tuple[list[dict], bool]:
         after = page["pageInfo"]["endCursor"]
 
 
-def check_can_write(path: Path) -> None:
-    """Exit unless a file can be written at this path. Creates its directory, and leaves any file there as it is."""
+def check_can_write(path: Path, option: str = "--out") -> None:
+    """
+    Exit unless a file can be written at this path, which `option` gave. Creates its directory, and leaves
+    any file there as it is.
+    """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         existed = path.exists()
@@ -470,7 +484,7 @@ def check_can_write(path: Path) -> None:
         if not existed:
             path.unlink()
     except OSError as error:
-        sys.exit(f"Cannot write --out: {error}")
+        sys.exit(f"Cannot write {option}: {error}")
 
 
 def main(argv=None):
@@ -521,6 +535,12 @@ def main(argv=None):
 
     print(json.dumps({key: value for key, value in summary.items() if key != "report_and_assertion_pairs"}, indent=1))
     print(f"Wrote {len(items)} items to {out}")
+    for url in summary["pairs_edited_by_others"]:
+        print(
+            f"Warning: {url!r} was edited by someone other than its reporter before its first assertion, "
+            "so its report may not be only the reporter's",
+            file=sys.stderr,
+        )
     for warning in links:
         print(f"Warning, check before committing: {warning}", file=sys.stderr)
     if github.warnings:

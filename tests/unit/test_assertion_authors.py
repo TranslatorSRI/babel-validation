@@ -303,6 +303,63 @@ def test_summarise_counts_writers_openers_and_report_assertion_pairs():
     assert summary["report_and_assertion_pairs"] == [items[0]["url"], items[1]["url"]]
 
 
+def _edited_before(*editors, opener="reporter"):
+    """An item whose report each of `editors` edited in turn, before the maintainer added an assertion."""
+    node = _node(author=opener, body=f"{REPORT}\n\n{ASSERTION}")
+    edits = [_edit(CREATED, opener, REPORT)]
+    edits += [_edit(f"2026-02-0{day}T00:00:00Z", by, f"{REPORT} {day}") for day, by in enumerate(editors, 1)]
+    return describe(node, [*edits, _edit(LATER, "maintainer", node["body"])], REPO)
+
+
+@pytest.mark.parametrize(
+    "editors, others",
+    [
+        ((), []),
+        (("reporter", "reporter"), []),
+        (("maintainer",), ["maintainer"]),
+        # The reporter's later edit does not take out what the maintainer put in.
+        (("someone", "maintainer", "someone", "reporter"), ["maintainer", "someone"]),
+        ((None,), ["(unknown)"]),
+    ],
+)
+def test_whoever_else_edited_a_report_before_its_assertion_is_recorded(editors, others):
+    assert _edited_before(*editors)["report_edited_by_others"] == others
+
+
+def test_a_deleted_reporters_edits_cannot_be_told_from_anyone_elses():
+    assert _edited_before(None, opener=None)["report_edited_by_others"] == ["(unknown)"]
+
+
+def test_an_item_with_no_report_before_an_assertion_has_no_other_editors():
+    for item in (describe(_node(body=ASSERTION), [], REPO), describe(_node(), [], REPO)):
+        assert item["report_edited_by_others"] == []
+
+
+def test_summarise_lists_the_pairs_whose_report_someone_else_edited():
+    edited, own = _edited_before("maintainer"), _edited_before("reporter")
+    own["url"] += "0"
+    assert summarise([edited, own])["pairs_edited_by_others"] == [edited["url"]]
+    # Not a pair, so no model is given it.
+    assert summarise([_edited_before("someone", opener="maintainer")])["pairs_edited_by_others"] == []
+
+
+def test_main_warns_of_a_report_that_someone_else_edited(tmp_path, monkeypatch, capsys):
+    node = _node(body=f"{REPORT}\n\n{ASSERTION}", edits=3)
+    edits = [
+        _edit(LATER, "maintainer", node["body"]),
+        _edit("2026-02-01T00:00:00Z", "maintainer", f"{REPORT} CHEBI:3 too."),
+        _edit(CREATED, "reporter", REPORT),
+    ]
+    ini = tmp_path / "targets.ini"
+    ini.write_text(f"[DEFAULT]\nRepositories =\n    {REPO}\n")
+    monkeypatch.setattr(assertion_authors, "get_token", lambda: "not-a-real-token")
+    monkeypatch.setattr(assertion_authors, "find_candidates", lambda github, repos: [(repos[0], node)])
+    monkeypatch.setattr(assertion_authors, "all_edits", lambda github, node: (edits, True))
+    assertion_authors.main(["--targets-ini", str(ini), "--out", str(tmp_path / "authors.json")])
+    [warning] = [line for line in capsys.readouterr().err.splitlines() if "edited" in line]
+    assert node["url"] in warning
+
+
 def test_summarise_takes_a_named_maintainer_over_the_most_frequent_writer():
     item = describe(_node(body=ASSERTION), [], REPO)
     assert summarise([item], maintainer="someone-else")["opened_by_someone_other_than_maintainer"] == 1

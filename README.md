@@ -213,7 +213,14 @@ comparison does not show.
 
 [`docs/draft-assertions/`](./docs/draft-assertions/README.md) keeps the runs worth recording, each in a
 directory of its own named for its date, with the `--authors` file it read. The first is
-[the run of 2026-12-22](./docs/draft-assertions/2026dec22/README.md), with each pair read by hand.
+[the run of 2026-12-22](./docs/draft-assertions/2026dec22/README.md).
+
+Whether a draft is any good, rather than whether it agrees with the maintainer, is for a person to judge.
+`review_drafts` lists every statement that the maintainer or a model made about each report in one CSV, with
+whether it passes on each Babel release that NodeNorm ES holds or that was restored from backup, and works out from the verdicts how many of a
+model's assertions follow from the report and how many it missed. That run's page says
+[how to review them](./docs/draft-assertions/2026dec22/README.md#judging-each-assertion) and how to add another model, and
+[`curation.md`](./docs/draft-assertions/2026dec22/curation.md) summarises the verdicts so far.
 
 ## Use as a library
 

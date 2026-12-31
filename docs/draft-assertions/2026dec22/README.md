@@ -1,7 +1,7 @@
 # Can a model draft a report's assertions? A run of 2026-12-22
 
 This is a record of one run of [`draft_assertions`](../../../src/babel_validation/tools/draft_assertions.py)
-(README, "Can a model draft the assertion from the report?"), with each pair read by hand. The three JSON
+(README, "Can a model draft the assertion from the report?"), with a coding agent's reading of each pair. The three JSON
 files beside this page are its inputs and outputs, so the counts below can be checked against them, except
 that they were written again a day later ([below](#the-later-files)).
 
@@ -26,6 +26,9 @@ $ uv run python -m babel_validation.tools.draft_assertions \
     --authors data/assertion-authors/assertion-authors.json \
     --out data/draft-assertions/draft-assertions-opus.json --model claude-opus-5-5
 ```
+
+Each of the 44 reports is its reporter's text alone. The first command above lists any that someone else edited
+before the assertions were added (`pairs_edited_by_others`). Run on 2026-12-31, it found the same 44 pairs and listed none.
 
 Every draft from both models parsed, and none used an assertion type the harness does not know. The
 tool's own counts are exact matches only: every one of the maintainer's claims was matched on
@@ -63,7 +66,162 @@ $ uv run python -m babel_validation.tools.draft_assertions \
 The `assertion-authors.json` that the run used is in this repository's history, at commit 9852f66;
 `SHEET-LINK-REMOVED` in it stands for a link to a Google Sheet.
 
+## Judging each assertion
+
+Agreeing with the maintainer does not make a draft right, so [`review.csv`](./review.csv) lists every separate
+statement that the maintainer, Opus or Sonnet made about these reports, one row each (288 rows), for a person to
+answer one question about: **does it follow from the report?** Two measures of a model come from the answers:
+how many of the statements it wrote follow (*usable*), and how many of all those that follow it made
+(*complete*).
+
+To review:
+
+1. Open `review.csv` in a spreadsheet application, with [`reports.md`](./reports.md), which has each report as the
+   models were given it, beside it.
+2. Read each `statement`, which gives the assertion with the names of its identifiers. In
+   `follows_from_report`, put one of the answers below. Blank means not reviewed yet. Judge from the report
+   alone, before looking at who wrote the statement or whether it passes. "(no conflation)" asks a stricter
+   question than the same assertion without it, so it has a row of its own.
+3. If the report supports a statement that has no row, add one, with the `issue` and, in either the `statement` or the
+   `assertion` column, the assertion as `Resolves|CHEBI:15377`. It counts against every model's completeness. Plain
+   English counts too, but has no results. `reports.md` lists the identifiers in each report that no statement uses,
+   which may be worth a row.
+4. Save it as CSV, check that nothing else changed, and print the scores:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts check docs/draft-assertions/2026dec22/review.csv
+$ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/2026dec22/review.csv
+```
+
+The answers, in capitals or not, are:
+
+| Answer | When |
+|---|---|
+| `yes` | It follows from the original report. Only this counts as *usable* |
+| `yes, from comment` | It does not, but a comment on the issue supports it |
+| `yes for full text, but not the original report` | It does not, but text added to the issue later supports it |
+| `opposite, might be right` | The reporter asked for the opposite, and may be the one who is wrong |
+| `no` | Neither the report nor the rest of the issue supports it |
+| `unsure` | Left out of every score |
+
+`score` also prints *supported*, which counts the first three, and both measures without the rows that a rule marked
+(below).
+
+`check` compares the file with the last commit, so run it before committing. It lists every change except new verdicts and
+notes, and fails if a column that is not the reviewer's changed or a row is gone. To put right anything but an `issue`
+or `assertion`, run `build` ([below](#scoring-another-model)), which writes the other columns again. Correct those two by
+hand first, because verdicts are matched on them. Sorting the rows or moving columns does no harm.
+
+Only a person decides what goes in `follows_from_report`: a coding agent's verdicts would be a model marking its own
+kind of work. The maintainer decided one thing for a whole group of rows: a statement that the maintainer and at
+least one model both made is `yes`, with the note "same as the maintainer's", because the models had little but
+the report to go on. Those 76 rows were not judged one by one, so a score takes the maintainer's assertions as
+right wherever a model agrees with them. Statements that only the maintainer made are judged like any other: many
+came from investigating, and a report that could not have led to one is a `no`, which is no fault in the assertion.
+
+The other columns are:
+
+| Column | Meaning |
+|---|---|
+| `not_in_original_report` | The identifiers in the statement that the original report does not mention, with or without their prefix. The original report is the issue as it stood before any assertion was added, which is what `reports.md` has and the models were given; `url` opens the issue as it is today, with whatever the maintainer has added since. It compares text and is not a verdict: a report can support a statement by naming the thing and not its identifier |
+| `maintainer`, `opus`, `sonnet` | `yes` if they made this statement; `implied` if it must hold whenever what they did write holds, as a group of three CURIEs implies each pair |
+| `result_2022dec2`, `result_2025mar31`, `result_2025sep1`, `result_2026jul22` | Whether it passes today on that Babel release's data: `pass`, `fail`, `invalid` (it never can), `n/a` (NameRes serves only one release) or `unclear` ([below](#results-on-an-older-release)) |
+| `issue_state` | Whether the issue is open, and what closed it |
+| `fix_in_build` | The first of those releases that contains the pull request that closed it. `none yet` means that nothing has been built since, so neither result shows the fix |
+| `assertion` | The exact assertion, which `build` runs and matches verdicts on. Put `{{BabelTest\|` before it and `}}` after it to use it in an issue |
+
+A name in a statement can be of something that Babel does not have, or no longer has: it is there to say what the
+identifier is ([below](#names)).
+
+A `fail` does not count against an assertion: one that describes a problem nobody has fixed should fail. Babel is
+built for each release, not for each pull request, so there is no result from just before and just after a fix.
+
+Reading the results from left to right shows more than any one of them. `fail` then `pass` is an assertion that
+describes the problem, and a problem that has since been fixed. `pass` on every release, on a report that is older
+than the first, is one that never showed the problem: it may guard something that should stay true, or it may not
+be about the problem at all.
+
+### Scoring another model
+
+To score another model on the same reports, run `draft_assertions` with it and then this, with one more `--draft`.
+Verdicts are kept, so only statements that nobody has judged are blank. Run it after a new Babel release too,
+for a column of results on it.
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts build \
+    --draft opus=docs/draft-assertions/2026dec22/draft-assertions-opus.json \
+    --draft sonnet=docs/draft-assertions/2026dec22/draft-assertions-sonnet.json \
+    --extract docs/draft-assertions/2026dec22/babel-2022dec2.json \
+    --extract docs/draft-assertions/2026dec22/babel-2025mar31.json \
+    --names docs/draft-assertions/2026dec22/names.json \
+    --review docs/draft-assertions/2026dec22/review.csv --reports docs/draft-assertions/2026dec22/reports.md
+```
+
+### Names
+
+The name after each identifier is its own, from the newest of these Babel releases that gives it one. Babel leaves some
+identifiers out and lists others without a name, so for those the name is from [`names.json`](./names.json), which has
+what Babel read rather than what it wrote: its label files for each vocabulary, Ubergraph's labels and the names in UMLS.
+"(no name; in the "Abacavir" clique)" is an identifier with no name in any of them, such as a CHEBI ID that has been merged
+into another, and which clique the newest release that has it puts it in.
+
+`names.json` was made from the `babel_downloads/` directory of a Babel checkout, which running Babel fills, by this command.
+Run it again if `review.csv` gains a CURIE:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts names \
+    --downloads path/to/Babel/babel_downloads \
+    --review docs/draft-assertions/2026dec22/review.csv \
+    --draft docs/draft-assertions/2026dec22/draft-assertions-opus.json --out docs/draft-assertions/2026dec22/names.json
+```
+
+Some names in UMLS are under a licence (MedDRA's and SNOMED CT's, for example). Those are used only where the report itself
+gives that name for that identifier, so some MedDRA identifiers have no name here.
+
+### Results on an older release
+
+NodeNorm ES holds only the last few Babel releases. Results on an older one come from the build's own files:
+[`babel-2022dec2.json`](./babel-2022dec2.json) and [`babel-2025mar31.json`](./babel-2025mar31.json) have every clique
+from those releases that holds a CURIE in `review.csv`, and every clique conflated with one. They were taken from
+backups of the builds' `compendia/` and `conflation/` directories (for 2022dec2, the one named 2022dec2-2, probably
+its final version) by these commands. The first reads 11 GB in about two minutes, and the second 21 GB in about ten:
+
+```shell
+$ uv run python -m babel_validation.tools.review_drafts extract \
+    --build data/babel-outputs/2022dec2-2 --release 2022dec2 \
+    --review docs/draft-assertions/2026dec22/review.csv --out docs/draft-assertions/2026dec22/babel-2022dec2.json
+$ uv run python -m babel_validation.tools.review_drafts extract \
+    --build data/babel-outputs/2025mar31 --release 2025mar31 \
+    --review docs/draft-assertions/2026dec22/review.csv --out docs/draft-assertions/2026dec22/babel-2025mar31.json
+```
+
+Run them again if `review.csv` gains a CURIE. Until then that CURIE's result is `n/a` and `build` prints a warning,
+because a CURIE that nobody looked for is not one that Babel lacked.
+
+[`babel_build`](../../../src/babel_validation/tools/babel_build.py) then answers as today's NodeNorm would with that
+build loaded: the data is the build's, and how a label is chosen and what a type's ancestors are is today's.
+
+Two things to know when reading these results:
+
+- **`unclear`** means that the build put a CURIE in two cliques, and the result depends on which one NodeNorm
+  used. The files do not say. Nine of the CURIEs in 2022dec2 are like that and 17 in 2025mar31, most of them in
+  `Protein` and in a chemical compendium.
+- **2022dec2 has no DrugChemical conflation,** which Babel first built in 2023. So an assertion that needs a drug and
+  its ingredient to be conflated fails there for that reason alone. Babel#553 and Babel#554 may be examples: they fail
+  on 2022dec2 and mostly pass on 2025mar31, which has it.
+
+What they show about Babel#483, which closed Babel#86, Babel#406 and Babel#407: 35 of the statements about those
+issues pass on 2025sep1, and all 35 fail on 2025mar31. So they do test the reported problems, and what fixed them came
+between those two builds. The pull request merged two weeks after 2025sep1 was built but was open while it was being
+built, so 2025sep1 probably included it. `fix_in_build` still says `unclear` there, because it goes by Babel's tags
+and release notes, which disagree, and not by results.
+
 ## What it showed
+
+[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 219 of the 288 statements, and what to change
+in the next run. Where the two differ, go by that.
+
+What follows is a first reading of each pair as a whole, made by a coding agent.
 
 | | Opus | Sonnet | What it means |
 |---|---:|---:|---|
@@ -81,7 +239,7 @@ reports, and Sonnet's on 29.
 **What this does not show.** Most of the maintainer's assertions were themselves drafted with a coding
 agent, so agreement is not accuracy. Each model was run once. The classification is one reading: it was
 made by a coding agent (Claude Opus 5.6), and the maintainer skimmed it on 2026-12-22 but has not checked it
-pair by pair.
+pair by pair. `review.csv` judges the statements and not these labels, so finishing it would not check them either.
 
 ## Each pair
 

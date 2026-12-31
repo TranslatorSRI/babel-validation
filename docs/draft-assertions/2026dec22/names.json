@@ -1,0 +1,942 @@
+{
+ "looked_for": [
+  "CHEBI:1037",
+  "CHEBI:10968",
+  "CHEBI:12146",
+  "CHEBI:1216",
+  "CHEBI:12457",
+  "CHEBI:12894",
+  "CHEBI:156577",
+  "CHEBI:1614",
+  "CHEBI:16467",
+  "CHEBI:17295",
+  "CHEBI:176889",
+  "CHEBI:17895",
+  "CHEBI:18145",
+  "CHEBI:192712",
+  "CHEBI:193608",
+  "CHEBI:19659",
+  "CHEBI:20232",
+  "CHEBI:22051",
+  "CHEBI:22315",
+  "CHEBI:22421",
+  "CHEBI:234517",
+  "CHEBI:2360",
+  "CHEBI:23649",
+  "CHEBI:2376",
+  "CHEBI:23770",
+  "CHEBI:2386",
+  "CHEBI:23888",
+  "CHEBI:24432",
+  "CHEBI:24774",
+  "CHEBI:26504",
+  "CHEBI:27172",
+  "CHEBI:27693",
+  "CHEBI:29016",
+  "CHEBI:2955",
+  "CHEBI:3298",
+  "CHEBI:33229",
+  "CHEBI:35469",
+  "CHEBI:35475",
+  "CHEBI:35482",
+  "CHEBI:40237",
+  "CHEBI:421707",
+  "CHEBI:42355",
+  "CHEBI:441792",
+  "CHEBI:46195",
+  "CHEBI:48923",
+  "CHEBI:50275",
+  "CHEBI:50906",
+  "CHEBI:51086",
+  "CHEBI:5147",
+  "CHEBI:5163",
+  "CHEBI:520984",
+  "CHEBI:525912",
+  "CHEBI:572",
+  "CHEBI:59163",
+  "CHEBI:59283",
+  "CHEBI:714",
+  "CHEBI:74908",
+  "CHEBI:76940",
+  "CHEBI:77260",
+  "CHEBI:7772",
+  "CHEBI:79699",
+  "CHEBI:85164",
+  "CHEBI:86461",
+  "CHEBI:91413",
+  "CHEBI:9168",
+  "CHEBI:91775",
+  "CHEBI:9253",
+  "CHEBI:94035",
+  "CHEBI:9927",
+  "CHEMBL.COMPOUND:CHEMBL1201522",
+  "CHEMBL.COMPOUND:CHEMBL221542",
+  "CHEMBL.COMPOUND:CHEMBL339829",
+  "CL:0000000",
+  "CL:0000775",
+  "CL:0002382",
+  "CL:0002383",
+  "DOID:0060320",
+  "DOID:0060321",
+  "DOID:0111946",
+  "DOID:11086",
+  "DOID:11282",
+  "DOID:11772",
+  "DOID:12143",
+  "DOID:1283",
+  "DOID:1392",
+  "DOID:14070",
+  "DOID:14330",
+  "DOID:1607",
+  "DOID:1920",
+  "DOID:2058",
+  "DOID:4377",
+  "DOID:4379",
+  "DOID:9341",
+  "DRUGBANK:DB00083",
+  "DRUGBANK:DB00135",
+  "DRUGBANK:DB00338",
+  "EC:3.1.1.7",
+  "GO:0003990",
+  "GO:0005840",
+  "GO:0006879",
+  "GO:0032259",
+  "GO:0055072",
+  "GTOPDB:5488",
+  "GTOPDB:5936",
+  "GTOPDB:836",
+  "HMDB:HMDB0255615",
+  "HP:0001250",
+  "HP:0001386",
+  "HP:0002527",
+  "HP:0012531",
+  "INCHIKEY:FDLLLPKSSLZELX-FMQUCBEESA-N",
+  "MEDDRA:10005750",
+  "MEDDRA:10011906",
+  "MEDDRA:10013709",
+  "MEDDRA:10016173",
+  "MEDDRA:10023232",
+  "MEDDRA:10033371",
+  "MEDDRA:10035528",
+  "MEDDRA:10042674",
+  "MEDDRA:10053762",
+  "MEDDRA:10066901",
+  "MESH:C000598555",
+  "MESH:C038967",
+  "MESH:C100843",
+  "MESH:C115990",
+  "MESH:C542869",
+  "MESH:D000375",
+  "MESH:D000701",
+  "MESH:D000894",
+  "MESH:D000928",
+  "MESH:D005938",
+  "MESH:D007980",
+  "MESH:D009504",
+  "MESH:D010649",
+  "MESH:D012254",
+  "MESH:D012270",
+  "MESH:D013629",
+  "MESH:D013668",
+  "MESH:D014443",
+  "MESH:D015415",
+  "MESH:D017328",
+  "MESH:D020909",
+  "MESH:D022242",
+  "MESH:D065095",
+  "MONDO:0002049",
+  "MONDO:0004955",
+  "MONDO:0005027",
+  "MONDO:0005044",
+  "MONDO:0005147",
+  "MONDO:0005148",
+  "MONDO:0005569",
+  "MONDO:0008345",
+  "MONDO:0021668",
+  "NCBIGene:110357",
+  "NCBITaxon:10114",
+  "NCBITaxon:10116",
+  "NCIT:C12533",
+  "NCIT:C13187",
+  "NCIT:C200647",
+  "NCIT:C3399",
+  "NCIT:C9661",
+  "OMIM:114580",
+  "OMIM:168600",
+  "OMIM:177800",
+  "OMIM:212050",
+  "OMIM:607644",
+  "OMIM:613108",
+  "OMIM:613956",
+  "OMIM:614162",
+  "OMIM:615527",
+  "OMIM:616445",
+  "OMIM:PS168600",
+  "PUBCHEM.COMPOUND:115237",
+  "PUBCHEM.COMPOUND:135423438",
+  "PUBCHEM.COMPOUND:135565903",
+  "PUBCHEM.COMPOUND:165363555",
+  "PUBCHEM.COMPOUND:1983",
+  "PUBCHEM.COMPOUND:21944094",
+  "PUBCHEM.COMPOUND:222284",
+  "PUBCHEM.COMPOUND:33572",
+  "PUBCHEM.COMPOUND:45357796",
+  "PUBCHEM.COMPOUND:4594",
+  "PUBCHEM.COMPOUND:5284616",
+  "PUBCHEM.COMPOUND:6816",
+  "PUBCHEM.COMPOUND:68617",
+  "PUBCHEM.COMPOUND:6918289",
+  "PUBCHEM.COMPOUND:87642",
+  "RHEA:17561",
+  "RXCUI:1656336",
+  "RXCUI:16681",
+  "RXCUI:1999667",
+  "RXCUI:202433",
+  "RXCUI:2601552",
+  "RXCUI:308962",
+  "RXCUI:50166",
+  "RXCUI:616538",
+  "RXCUI:659877",
+  "UMLS:C0000657",
+  "UMLS:C0002518",
+  "UMLS:C0002772",
+  "UMLS:C0005516",
+  "UMLS:C0006938",
+  "UMLS:C0007634",
+  "UMLS:C0021641",
+  "UMLS:C0023570",
+  "UMLS:C0025723",
+  "UMLS:C0027603",
+  "UMLS:C0027950",
+  "UMLS:C0031453",
+  "UMLS:C0035525",
+  "UMLS:C0038999",
+  "UMLS:C0039286",
+  "UMLS:C0041485",
+  "UMLS:C0050393",
+  "UMLS:C0078398",
+  "UMLS:C0085639",
+  "UMLS:C0106127",
+  "UMLS:C0118168",
+  "UMLS:C0152031",
+  "UMLS:C0162643",
+  "UMLS:C0392386",
+  "UMLS:C0497247",
+  "UMLS:C0650607",
+  "UMLS:C0699142",
+  "UMLS:C0812732",
+  "UMLS:C0852908",
+  "UMLS:C0876134",
+  "UMLS:C1096117",
+  "UMLS:C1149827",
+  "UMLS:C1268823",
+  "UMLS:C1277075",
+  "UMLS:C1306577",
+  "UMLS:C1562036",
+  "UMLS:C3536840",
+  "UNII:T58MSI464G",
+  "UNII:V69IJ95J08"
+ ],
+ "names": {
+  "CHEBI:156577": {
+   "name": "(1S,2R)-ritodrine",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:16467": {
+   "name": "L-arginine",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:17295": {
+   "name": "L-phenylalanine",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:176889": {
+   "name": "B-sitosterol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:17895": {
+   "name": "L-tyrosine",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:18145": {
+   "name": "(R,R,R)-alpha-tocopherol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:192712": {
+   "name": "Paxlovid",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:22315": {
+   "name": "alkaloid",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:234517": {
+   "name": "Tezacaftor",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:2376": {
+   "name": "acarbose",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:23888": {
+   "name": "drug",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:24432": {
+   "name": "biological role",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:27693": {
+   "name": "sitosterol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:29016": {
+   "name": "arginine",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:2955": {
+   "name": "azithromycin",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:33229": {
+   "name": "vitamin (role)",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:35469": {
+   "name": "antidepressant",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:35475": {
+   "name": "non-steroidal anti-inflammatory drug",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:35482": {
+   "name": "opioid analgesic",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:40237": {
+   "name": "sitagliptin",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:421707": {
+   "name": "abacavir",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:42355": {
+   "name": "erythromycin A",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:46195": {
+   "name": "paracetamol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:48923": {
+   "name": "erythromycin",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:50275": {
+   "name": "esomeprazole",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:50906": {
+   "name": "role",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:51086": {
+   "name": "chemical role",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:5147": {
+   "name": "formoterol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:5163": {
+   "name": "fosinopril",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:59163": {
+   "name": "biomarker",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:59283": {
+   "name": "delta-opioid receptor antagonist",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:76940": {
+   "name": "EC 3.4.21.4 (trypsin) inhibitor",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:77260": {
+   "name": "5-methoxy-2-{[(4-methoxy-3,5-dimethylpyridin-2-yl)methyl]sulfinyl}-1H-benzimidazole",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:7772": {
+   "name": "omeprazole",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:79699": {
+   "name": "Temsirolimus",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:85164": {
+   "name": "nintedanib",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:91413": {
+   "name": "3-[[4-[methyl-[2-(4-methyl-1-piperazinyl)-1-oxoethyl]amino]anilino]-phenylmethylidene]-2-oxo-1H-indole-6-carboxylic acid methyl ester",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:9168": {
+   "name": "sirolimus",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:91775": {
+   "name": "4-[2-[[1-hydroxy-1-(4-hydroxyphenyl)propan-2-yl]amino]ethyl]phenol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:94035": {
+   "name": "(2R,3R,4R,5S,6R)-5-[[(2R,3R,4R,5S,6R)-5-[[(2R,3R,4S,5S,6R)-3,4-dihydroxy-6-methyl-5-[[(1S,4R,5S,6S)-4,5,6-trihydroxy-3-(hydroxymethyl)-1-cyclohex-2-enyl]amino]-2-oxanyl]oxy]-3,4-dihydroxy-6-(hydroxymethyl)-2-oxanyl]oxy]-6-(hydroxymethyl)oxane-2,3,4-triol",
+   "source": "CHEBI/labels"
+  },
+  "CHEBI:9927": {
+   "name": "valsartan",
+   "source": "CHEBI/labels"
+  },
+  "CL:0000000": {
+   "name": "cell",
+   "source": "CL/labels"
+  },
+  "CL:0000775": {
+   "name": "neutrophil",
+   "source": "CL/labels"
+  },
+  "CL:0002382": {
+   "name": "multinucleate conidium",
+   "source": "CL/labels"
+  },
+  "CL:0002383": {
+   "name": "conidium of conidiophore head",
+   "source": "CL/labels"
+  },
+  "DOID:0060320": {
+   "name": "inguinal hernia",
+   "source": "DOID/labels"
+  },
+  "DOID:0060321": {
+   "name": "umbilical hernia",
+   "source": "DOID/labels"
+  },
+  "DOID:0111946": {
+   "name": "immunodeficiency 31C",
+   "source": "DOID/labels"
+  },
+  "DOID:11086": {
+   "name": "chorioretinal scar",
+   "source": "DOID/labels"
+  },
+  "DOID:11282": {
+   "name": "solar retinopathy",
+   "source": "DOID/labels"
+  },
+  "DOID:11772": {
+   "name": "leukocoria",
+   "source": "DOID/labels"
+  },
+  "DOID:12143": {
+   "name": "neurogenic bladder",
+   "source": "DOID/labels"
+  },
+  "DOID:1283": {
+   "name": "enterocele",
+   "source": "DOID/labels"
+  },
+  "DOID:1392": {
+   "name": "pseudopapilledema",
+   "source": "DOID/labels"
+  },
+  "DOID:14070": {
+   "name": "vestibular nystagmus",
+   "source": "DOID/labels"
+  },
+  "DOID:14330": {
+   "name": "Parkinson's disease",
+   "source": "DOID/labels"
+  },
+  "DOID:1607": {
+   "name": "hypoglycemic coma",
+   "source": "DOID/labels"
+  },
+  "DOID:1920": {
+   "name": "hyperuricemia",
+   "source": "DOID/labels"
+  },
+  "DOID:2058": {
+   "name": "chronic mucocutaneous candidiasis",
+   "source": "DOID/labels"
+  },
+  "DOID:4377": {
+   "name": "egg allergy",
+   "source": "DOID/labels"
+  },
+  "DOID:4379": {
+   "name": "nut allergy",
+   "source": "DOID/labels"
+  },
+  "DOID:9341": {
+   "name": "urethral diverticulum",
+   "source": "DOID/labels"
+  },
+  "DRUGBANK:DB00083": {
+   "name": "Botulinum toxin type A",
+   "source": "UMLS/MRCONSO.RRF (DRUGBANK)"
+  },
+  "DRUGBANK:DB00135": {
+   "name": "Tyrosine",
+   "source": "UMLS/MRCONSO.RRF (DRUGBANK)"
+  },
+  "DRUGBANK:DB00338": {
+   "name": "Omeprazole",
+   "source": "UMLS/MRCONSO.RRF (DRUGBANK)"
+  },
+  "GO:0003990": {
+   "name": "acetylcholinesterase activity",
+   "source": "GO/labels"
+  },
+  "GO:0005840": {
+   "name": "ribosome",
+   "source": "GO/labels"
+  },
+  "GO:0006879": {
+   "name": "intracellular iron ion homeostasis",
+   "source": "GO/labels"
+  },
+  "GO:0032259": {
+   "name": "methylation",
+   "source": "GO/labels"
+  },
+  "GO:0055072": {
+   "name": "obsolete iron ion homeostasis",
+   "source": "GO/labels"
+  },
+  "HP:0001250": {
+   "name": "Seizure",
+   "source": "HP/labels"
+  },
+  "HP:0001386": {
+   "name": "Joint swelling",
+   "source": "HP/labels"
+  },
+  "HP:0002527": {
+   "name": "Falls",
+   "source": "HP/labels"
+  },
+  "HP:0012531": {
+   "name": "Pain",
+   "source": "HP/labels"
+  },
+  "MEDDRA:10011906": {
+   "name": "Death",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MEDDRA:10013709": {
+   "name": "Drug ineffective",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MEDDRA:10023232": {
+   "name": "Joint swelling",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MEDDRA:10033371": {
+   "name": "Pain",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MEDDRA:10042674": {
+   "name": "Swelling",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MEDDRA:10066901": {
+   "name": "Treatment failure",
+   "source": "UMLS/MRCONSO.RRF (MDR)"
+  },
+  "MESH:C000598555": {
+   "name": "2,5-dihexyl-N,N'-dicyano-p-quinonediimine",
+   "source": "MESH/labels"
+  },
+  "MESH:C038967": {
+   "name": "VMCP protocol",
+   "source": "MESH/labels"
+  },
+  "MESH:C100843": {
+   "name": "Lacteol",
+   "source": "MESH/labels"
+  },
+  "MESH:C115990": {
+   "name": "7SL RNA",
+   "source": "MESH/labels"
+  },
+  "MESH:C542869": {
+   "name": "abobotulinumtoxinA",
+   "source": "MESH/labels"
+  },
+  "MESH:D000375": {
+   "name": "Aging",
+   "source": "MESH/labels"
+  },
+  "MESH:D000701": {
+   "name": "Analgesics, Opioid",
+   "source": "MESH/labels"
+  },
+  "MESH:D000894": {
+   "name": "Anti-Inflammatory Agents, Non-Steroidal",
+   "source": "MESH/labels"
+  },
+  "MESH:D000928": {
+   "name": "Antidepressive Agents",
+   "source": "MESH/labels"
+  },
+  "MESH:D005938": {
+   "name": "Glucocorticoids",
+   "source": "MESH/labels"
+  },
+  "MESH:D007980": {
+   "name": "Levodopa",
+   "source": "MESH/labels"
+  },
+  "MESH:D009504": {
+   "name": "Neutrophils",
+   "source": "MESH/labels"
+  },
+  "MESH:D010649": {
+   "name": "Phenylalanine",
+   "source": "MESH/labels"
+  },
+  "MESH:D012254": {
+   "name": "Ribavirin",
+   "source": "MESH/labels"
+  },
+  "MESH:D012270": {
+   "name": "Ribosomes",
+   "source": "MESH/labels"
+  },
+  "MESH:D013629": {
+   "name": "Tamoxifen",
+   "source": "MESH/labels"
+  },
+  "MESH:D013668": {
+   "name": "Technetium Tc 99m Aggregated Albumin",
+   "source": "MESH/labels"
+  },
+  "MESH:D014443": {
+   "name": "Tyrosine",
+   "source": "MESH/labels"
+  },
+  "MESH:D015415": {
+   "name": "Biomarkers",
+   "source": "MESH/labels"
+  },
+  "MESH:D017328": {
+   "name": "Fosinopril",
+   "source": "MESH/labels"
+  },
+  "MESH:D020909": {
+   "name": "Acarbose",
+   "source": "MESH/labels"
+  },
+  "MESH:D022242": {
+   "name": "Pneumococcal Vaccines",
+   "source": "MESH/labels"
+  },
+  "MESH:D065095": {
+   "name": "Calcineurin Inhibitors",
+   "source": "MESH/labels"
+  },
+  "MONDO:0002049": {
+   "name": "thrombocytopenia",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0004955": {
+   "name": "obsolete metabolic syndrome",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0005027": {
+   "name": "epilepsy",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0005044": {
+   "name": "hypertensive disorder",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0005147": {
+   "name": "type 1 diabetes mellitus",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0005148": {
+   "name": "type 2 diabetes mellitus",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0005569": {
+   "name": "obsolete cartilage disease",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0008345": {
+   "name": "obsolete idiopathic pulmonary fibrosis",
+   "source": "MONDO/labels"
+  },
+  "MONDO:0021668": {
+   "name": "obsolete disorder involving pain",
+   "source": "MONDO/labels"
+  },
+  "NCBITaxon:10114": {
+   "name": "Rattus",
+   "source": "common/ubergraph/labels"
+  },
+  "NCBITaxon:10116": {
+   "name": "Rattus norvegicus",
+   "source": "common/ubergraph/labels"
+  },
+  "NCIT:C12533": {
+   "name": "Neutrophil",
+   "source": "NCIT/labels"
+  },
+  "NCIT:C13187": {
+   "name": "Amino Acid Sequence",
+   "source": "NCIT/labels"
+  },
+  "NCIT:C200647": {
+   "name": "Treatment Failure",
+   "source": "NCIT/labels"
+  },
+  "NCIT:C3399": {
+   "name": "Swelling",
+   "source": "NCIT/labels"
+  },
+  "NCIT:C9661": {
+   "name": "VMCP Regimen",
+   "source": "NCIT/labels"
+  },
+  "OMIM:114580": {
+   "name": "CANDIDIASIS, FAMILIAL, 1",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:168600": {
+   "name": "PARKINSON DISEASE, LATE-ONSET",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:177800": {
+   "name": "PSEUDOPAPILLEDEMA",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:212050": {
+   "name": "IMMUNODEFICIENCY 103, SUSCEPTIBILITY TO FUNGAL INFECTIONS",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:607644": {
+   "name": "CANDIDIASIS, FAMILIAL, 3",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:613108": {
+   "name": "CANDIDIASIS, FAMILIAL, 4",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:613956": {
+   "name": "CANDIDIASIS, FAMILIAL, 6",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:614162": {
+   "name": "IMMUNODEFICIENCY 31C",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:615527": {
+   "name": "CANDIDIASIS, FAMILIAL, 8",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "OMIM:616445": {
+   "name": "CANDIDIASIS, FAMILIAL, 9",
+   "source": "UMLS/MRCONSO.RRF (OMIM)"
+  },
+  "RXCUI:1656336": {
+   "name": "sacubitril / valsartan Oral Product",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:16681": {
+   "name": "acarbose",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:1999667": {
+   "name": "bictegravir 50 MG / emtricitabine 200 MG / tenofovir alafenamide 25 MG Oral Tablet",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:202433": {
+   "name": "Tylenol",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:2601552": {
+   "name": "Spikevax 0.2 MG/ML Injectable Suspension",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:308962": {
+   "name": "captopril 100 MG Oral Tablet",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:50166": {
+   "name": "fosinopril",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:616538": {
+   "name": "omeprazole / sodium bicarbonate Oral Capsule",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "RXCUI:659877": {
+   "name": "Gardasil",
+   "source": "UMLS/MRCONSO.RRF (RXNORM)"
+  },
+  "UMLS:C0000657": {
+   "name": "7SL RNA",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0002518": {
+   "name": "Amino Acid Sequence",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0002772": {
+   "name": "Analgesics, Opioid",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0005516": {
+   "name": "Biological Markers",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0006938": {
+   "name": "captopril",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0007634": {
+   "name": "Cells",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0021641": {
+   "name": "Insulin",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0023570": {
+   "name": "levodopa",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0025723": {
+   "name": "Methylation",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0027603": {
+   "name": "neomycin",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0027950": {
+   "name": "neutrophil",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0031453": {
+   "name": "phenylalanine",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0035525": {
+   "name": "ribavirin",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0038999": {
+   "name": "Swelling",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0039286": {
+   "name": "tamoxifen",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0041485": {
+   "name": "tyrosine",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0050393": {
+   "name": "acarbose",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0078398": {
+   "name": "VMCP protocol",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0085639": {
+   "name": "Falls",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0106127": {
+   "name": "beta sitosterol",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0118168": {
+   "name": "fosinopril",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0152031": {
+   "name": "Joint swelling",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0162643": {
+   "name": "treatment failure",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0392386": {
+   "name": "Decreased platelet count",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0497247": {
+   "name": "Increase in blood pressure",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0650607": {
+   "name": "Basal insulin",
+   "source": "UMLS/MRCONSO.RRF (SNOMEDCT_US)"
+  },
+  "UMLS:C0699142": {
+   "name": "Tylenol",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0812732": {
+   "name": "INJECTION, AZITHROMYCIN, 500 MG ADMINISTERED",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0852908": {
+   "name": "Drug ineffective",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C0876134": {
+   "name": "Prevnar",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C1096117": {
+   "name": "Off-Label Treatment",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C1149827": {
+   "name": "acetylcholinesterase activity",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C1268823": {
+   "name": "Prophylactic substance",
+   "source": "UMLS/MRCONSO.RRF (SNOMEDCT_US)"
+  },
+  "UMLS:C1277075": {
+   "name": "Recombinant human insulin analog-containing product",
+   "source": "UMLS/MRCONSO.RRF (SNOMEDCT_US)"
+  },
+  "UMLS:C1306577": {
+   "name": "Death (finding)",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C1562036": {
+   "name": "Calcineurin inhibitor",
+   "source": "UMLS/labels"
+  },
+  "UMLS:C3536840": {
+   "name": "Nonsteroidal Anti-inflammatory Drug [EPC]",
+   "source": "UMLS/labels"
+  }
+ }
+}
