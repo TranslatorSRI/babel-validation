@@ -16,6 +16,13 @@
 #     A row can be added by hand for a statement that nobody made.
 #   - --reports, a Markdown page with each report as the models saw it, to read beside the CSV.
 #
+# A row is read by its `statement`, which has the names of its identifiers, and known by its `assertion`,
+# the exact text that is run and that verdicts are matched on: names change from one release to the next.
+# `not_in_report` and the reports page's list of unused identifiers compare text and are not verdicts.
+#
+# `names` saves what Babel's downloads call the review's CURIEs, for `build --names` to use where no
+# Babel release names one (babel_names.py).
+#
 # `extract` saves what an older Babel build, restored from backup, holds about the review's CURIEs, so
 # that `build --extract` can add a column for a release that NodeNorm no longer serves (babel_build.py).
 #
@@ -73,19 +80,30 @@ from babel_validation.services.service_checks import (
 from babel_validation.sources.github.github_issues_test_cases import _NoAliasSafeLoader
 from babel_validation.tools.assertion_authors import GitHub, get_token
 from babel_validation.tools.babel_build import BuildNodeNorm, NotExtracted, ancestors_in, extract
-from babel_validation.tools.claims import claim_key, claim_text, claims, curie_key, parse
+from babel_validation.tools.babel_names import find_names
+from babel_validation.tools.claims import claim_key, claim_text, claims, curie_key, parse, percent_decoded
+from babel_validation.tools.draft_assertions import _spellings_in
+from babel_validation.tools.draft_assertions import curies as curies_in
 from babel_validation.tools.generate_report import read_targets
 from babel_validation.tools.links import link_warnings, without_google_links
 
 VERDICTS = ("yes", "no", "unsure", "")
 MAINTAINER = "maintainer"
-# In the file, the writers come after `notes` and the results after the writers.
-REVIEW_COLUMNS = ("issue", "url", "assertion", "labels", "follows_from_report", "notes")
+STATEMENT = "statement (both conflations unless noted)"
+# In the file, the writers come after these, then the results, ISSUE_COLUMNS and LAST_COLUMNS.
+REVIEW_COLUMNS = ("issue", STATEMENT, "follows_from_report", "notes", "not_in_report")
 ISSUE_COLUMNS = ("issue_state", "fix_in_build")
+LAST_COLUMNS = ("url", "assertion")
+# What read_review() cannot do without. The rest is written again by every build.
+NEEDED_COLUMNS = {"issue", "assertion", "follows_from_report", "notes"}
 RESULT_PREFIX = "result_"
 BIOLINK_MODEL_URL = "https://raw.githubusercontent.com/biolink/biolink-model/{version}/biolink-model.yaml"
 BABEL = "NCATSTranslator/Babel"
 CURIES_PER_REQUEST = 200
+# An identifier without its prefix is still recognisable at this length: C0650607, but not the 77 of CHEBI:77.
+RECOGNISABLE = 5
+# Some of CHEBI's names are systematic ones of hundreds of characters.
+LONGEST_NAME = 90
 
 
 def implied(claim: tuple, written: set[tuple]) -> bool:
@@ -131,23 +149,106 @@ def _params(claim: tuple) -> list[str]:
     return [p for param in claim[2:] for p in (sorted(param) if isinstance(param, frozenset) else [param])]
 
 
+def _curies(claim: tuple) -> list[str]:
+    """The CURIEs that a claim is about."""
+    return ASSERTION_HANDLERS[claim[0]].curie_params(_params(claim))
+
+
+def statement(claim: tuple, describe) -> str:
+    """
+    A claim for a person to read, with what `describe` says about each CURIE after it.
+
+    Conflations are named only if they are not both on, as STATEMENT says, and before the CURIEs, where
+    a narrow column does not hide them.
+    """
+    name, conflations, *_ = claim
+    handler, params = ASSERTION_HANDLERS[name], _params(claim)
+
+    def named(curie):
+        return f"{curie} {describe(curie)}"
+
+    start = handler.display_name()
+    if handler.TAKES_CONFLATIONS and conflations != frozenset(CONFLATION_FLAGS):
+        start += f" ({' + '.join(sorted(conflations))} only)" if conflations else " (no conflation)"
+    if name in ("resolves", "doesnotresolve", "resolveswith", "doesnotresolvewith"):
+        return f"{start} {', '.join(map(named, params))}"
+    if name == "resolveswithtype":
+        return f"{start} {named(params[1])} is a {params[0]}"
+    if name == "haslabel":
+        return f'{start} {params[0]} is labelled "{params[1]}"'
+    if name == "searchbyname":
+        return f'{start} "{params[0]}" finds {named(params[1])}'
+    if name == "shouldnothavesynonym":
+        return f'{start} {named(params[0])} does not have the synonym "{params[1]}"'
+    return claim_text(claim)
+
+
+def _public_text(item: dict) -> str:
+    return percent_decoded(f"{item['title']}\n{item['report']}")
+
+
+def _mentions(text: str, curie: str) -> bool:
+    """Whether a report, with no percent-encoding, has a CURIE, or its identifier without the prefix."""
+    if _spellings_in(text, curie):
+        return True
+    local = curie.partition(":")[2]
+    if len(local) < RECOGNISABLE:
+        return False
+    # A number after another prefix is another vocabulary's.
+    before = r"(?<![A-Za-z0-9:])" if local.isdigit() else r"(?<![A-Za-z0-9])"
+    return bool(re.search(rf"{before}{re.escape(local)}(?![A-Za-z0-9])", text, re.IGNORECASE))
+
+
+def _unused(text: str, used: set[str]) -> list[str]:
+    """The identifiers in a report that are not among the `used` CURIEs, whatever prefix each is given."""
+    bare = {f"UMLS:{concept}" for concept in re.findall(r"(?<![A-Za-z0-9])C\d{7}(?![A-Za-z0-9])", text)}
+    known = {curie_key(curie).partition(":")[2] for curie in used}
+    found = {}
+    for curie in sorted(curies_in(text)) + sorted(bare):
+        local = curie_key(curie).partition(":")[2]
+        # One with no digit is an RDF property or the like, and one with a slash is part of a URL.
+        if local not in known and any(c.isdigit() for c in local) and "/" not in local:
+            found.setdefault(local, curie)
+    return sorted(found.values())
+
+
+def _quoted(name: str) -> str:
+    return f'"{name if len(name) <= LONGEST_NAME else name[: LONGEST_NAME - 1] + "…"}"'
+
+
 class Runner:
     """Runs claims against one target's services, remembering what went wrong in `errors`."""
 
-    def __init__(self, nodenorm, nameres, nameres_release: str | None, builds: dict[str, BuildNodeNorm] | None = None):
-        """:param builds: the releases to answer from an extract of the build's files, not from NodeNorm."""
+    def __init__(
+        self,
+        nodenorm,
+        nameres,
+        nameres_release: str | None,
+        builds: dict[str, BuildNodeNorm] | None = None,
+        names: dict | None = None,
+    ):
+        """
+        :param builds: the releases to answer from an extract of the build's files, not from NodeNorm.
+        :param names: what save_names() saved, for the CURIEs that no release names.
+        """
         self.nodenorm = nodenorm
         self.nameres = nameres
         self.nameres_release = nameres_release
         self.builds = builds or {}
         self.errors: list[str] = []
         self.not_extracted: set[str] = set()
+        self.use_names(names or {"looked_for": [], "names": {}})
+        self.names_not_looked_for: set[str] = set()
+
+    def use_names(self, saved: dict) -> None:
+        self.names = {curie_key(curie): found["name"] for curie, found in saved["names"].items()}
+        self.names_looked_for = set(map(curie_key, saved["looked_for"]))
 
     def warm(self, all_claims, releases: list[str]) -> None:
-        """Ask NodeNorm about every CURIE in a few large requests, so that run() and label() need none."""
+        """Ask NodeNorm about every CURIE in a few large requests, so that run() and describe() need none."""
         wanted = {frozenset(CONFLATION_FLAGS): set()}
         for claim in all_claims:
-            curies = ASSERTION_HANDLERS[claim[0]].curie_params(_params(claim))
+            curies = _curies(claim)
             wanted[frozenset(CONFLATION_FLAGS)].update(curies)
             wanted.setdefault(claim[1], set()).update(curies)
         for release in releases:
@@ -172,7 +273,7 @@ class Runner:
         """
         if release not in self.builds:
             return self._run_on(ReleaseNodeNorm(self.nodenorm, release), claim, release)
-        curies = ASSERTION_HANDLERS[claim[0]].curie_params(_params(claim))
+        curies = _curies(claim)
         results = {self._run_on(nodenorm, claim, release) for nodenorm in self.builds[release].readings(curies)}
         return results.pop() if len(results) == 1 else "unclear"
 
@@ -202,14 +303,13 @@ class Runner:
             return "n/a"
         return "pass" if all(result.status == TestStatus.Passed for result in results) else "fail"
 
-    def label(self, claim: tuple, releases: list[str]) -> str:
-        """What the newest release that has each of the claim's CURIEs calls it."""
-        found = []
-        for curie in ASSERTION_HANDLERS[claim[0]].curie_params(_params(claim)):
-            found.append(f"{curie} = {self._label_of(curie, releases)}")
-        return "; ".join(found)
+    def describe(self, curie: str, releases: list[str]) -> str:
+        """
+        A CURIE's own name, or that it has none and which clique it is in.
 
-    def _label_of(self, curie: str, releases: list[str]) -> str:
+        The name is from the newest release that has one for it, then from Babel's downloads.
+        """
+        clique = None
         for release in reversed(releases):
             nodenorm = ConflatedNodeNorm(
                 self.builds.get(release) or ReleaseNodeNorm(self.nodenorm, release), CONFLATION_FLAGS
@@ -220,15 +320,22 @@ class Runner:
                 self.not_extracted.add(curie)
                 continue
             except Exception as error:
-                self.errors.append(f"the label of {curie!r} on {release}: {type(error).__name__}")
+                self.errors.append(f"the name of {curie!r} on {release}: {type(error).__name__}")
                 return "(error)"
             if not node:
                 continue
             for identifier in node.get("equivalent_identifiers") or []:
-                if curie_key(identifier.get("identifier", "")) == curie_key(curie) and identifier.get("label"):
-                    return identifier["label"]
-            return f"(in a clique called {node['id'].get('label') or node['id']['identifier']})"
-        return "(not found)"
+                # Babel repeats some identifiers as their own labels.
+                label = identifier.get("label")
+                own = curie_key(identifier.get("identifier", "")) == curie_key(curie)
+                if own and label and curie_key(label) != curie_key(curie).partition(":")[2]:
+                    return _quoted(label)
+            clique = clique or node["id"].get("label")
+        if curie_key(curie) in self.names:
+            return _quoted(self.names[curie_key(curie)])
+        if curie_key(curie) not in self.names_looked_for:
+            self.names_not_looked_for.add(curie)
+        return f"(no name; in the {_quoted(clique)} clique)" if clique else "(no name)"
 
 
 def _issue_name(item: dict) -> str:
@@ -252,7 +359,7 @@ def _claim_in(text: str) -> tuple | None:
     return found[0] if len(found) == 1 else None
 
 
-def build_rows(items, drafts, earlier, releases, run, label, states) -> list[dict]:
+def build_rows(items, drafts, earlier, releases, run, describe, states) -> list[dict]:
     """
     The rows of the review: one for each statement that anyone made about each issue.
 
@@ -260,7 +367,7 @@ def build_rows(items, drafts, earlier, releases, run, label, states) -> list[dic
     :param drafts: for each model, the text it drafted for each issue's URL.
     :param earlier: read_review()'s rows, whose verdicts, notes and added rows are kept.
     :param run: called with a claim and a release, for its result.
-    :param label: called with a claim, for the names of its CURIEs.
+    :param describe: called with a CURIE, for what to say about it in a statement.
     :param states: for each issue's URL, its ISSUE_COLUMNS.
     """
     names = [_issue_name(item) for item in items]
@@ -281,29 +388,39 @@ def build_rows(items, drafts, earlier, releases, run, label, states) -> list[dic
                     statements.setdefault(claim_key(claim), claim)
         by_text = {_cell(claim_text(claim)): key for key, claim in statements.items()}
 
-        def row_for(assertion, claim, verdict="", notes="", item=item, name=name, written=written):
-            row = {"issue": name, "url": item["url"], "assertion": assertion}
-            row["labels"] = _cell(label(claim)) if claim else ""
+        report = _public_text(item)
+
+        def row_for(assertion, claim, verdict="", notes="", typed="", item=item, name=name, written=written, report=report):  # fmt: skip
+            row = {"issue": name, STATEMENT: _cell(statement(claim, describe)) if claim else typed}
             row["follows_from_report"], row["notes"] = verdict, notes
+            absent = [curie for curie in _curies(claim) if not _mentions(report, curie)] if claim else []
+            row["not_in_report"] = _cell(", ".join(sorted(absent)))
             for writer, found in written.items():
                 same = claim and claim_key(claim) in set(map(claim_key, found))
                 row[writer] = "yes" if same else "implied" if claim and implied(claim, found) else ""
             for release in releases:
                 row[f"{RESULT_PREFIX}{release}"] = run(claim, release) if claim else "n/a"
-            return row | {column: _cell(states[item["url"]][column]) for column in ISSUE_COLUMNS}
+            row |= {column: _cell(states[item["url"]][column]) for column in ISSUE_COLUMNS}
+            return row | {"url": item["url"], "assertion": assertion}
 
         judged, kept = {}, []
         for row in earlier:
             if row["issue"] != name:
                 continue
-            claim = _claim_in(row["assertion"])
-            key = by_text.get(row["assertion"]) or (claim and claim_key(claim))
+            # In a row that the reviewer added, the assertion can be in either column, or be plain English.
+            typed = row.get(STATEMENT, "")
+            assertion = row["assertion"] or (typed if _claim_in(typed) else "")
+            typed = typed or assertion
+            claim = _claim_in(assertion)
+            if not claim and assertion == typed:
+                assertion = ""
+            key = by_text.get(assertion) or (claim and claim_key(claim))
             entered = (row["follows_from_report"], row["notes"])
             if key in statements:
                 if any(entered) and judged.setdefault(key, entered) != entered:
-                    sys.exit(f"The review judges one statement twice, differently: {name}, {row['assertion']!r}")
+                    sys.exit(f"The review judges one statement twice, differently: {name}, {assertion!r}")
             elif any(entered) or not any(row[writer] for writer in writers_of(row)):
-                kept.append((row["assertion"], claim, *entered))
+                kept.append((assertion, claim, *entered, typed))
         for key, claim in sorted(statements.items(), key=lambda entry: claim_text(entry[1])):
             rows.append(row_for(_cell(claim_text(claim)), claim, *judged.get(key, ())))
         rows.extend(row_for(*entry) for entry in kept)
@@ -312,14 +429,16 @@ def build_rows(items, drafts, earlier, releases, run, label, states) -> list[dic
 
 def writers_of(row: dict) -> list[str]:
     """The columns that say who wrote a statement, which are all that have no other meaning."""
-    return [c for c in row if c not in (*REVIEW_COLUMNS, *ISSUE_COLUMNS) and not c.startswith(RESULT_PREFIX)]
+    # A review saved before it had statements has `labels`, and may still be open in a spreadsheet.
+    others = (*REVIEW_COLUMNS, *ISSUE_COLUMNS, *LAST_COLUMNS, "labels")
+    return [c for c in row if c not in others and not c.startswith(RESULT_PREFIX)]
 
 
 def read_review(path: Path) -> list[dict]:
     """The rows of a review, as a spreadsheet application may have saved it. Exits on a bad verdict."""
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
-        missing = set(REVIEW_COLUMNS) - set(reader.fieldnames or ())
+        missing = NEEDED_COLUMNS - set(reader.fieldnames or ())
         if missing:
             sys.exit(f"{path} is not a review: it has no column {sorted(missing)!r}")
         rows = []
@@ -344,15 +463,19 @@ def write_review(path: Path, rows: list[dict]) -> None:
 
 
 def report_section(item: dict, filed: str, rows: list[dict]) -> str:
-    """One issue's part of the reports page: the report as the models saw it, then its statements."""
+    """One issue's part of the reports page: the report as the models saw it, its statements, and what they leave out."""
     report = _printable(f"{item['title']}\n\n{item['report']}".replace("\r\n", "\n"), keep="\n\t").rstrip("\n")
-    statements = "\n".join(f"{row['assertion']}\n    {row['labels']}".rstrip() for row in rows)
+    statements = "\n".join(row[STATEMENT] for row in rows)
     # Longer than any run of backticks in the text, so that nothing in it can end the block.
     longest = max(map(len, re.findall("`+", report + statements)), default=0)
     fence = "`" * max(3, longest + 1)
+    used = {curie for row in rows if (claim := _claim_in(row["assertion"])) for curie in _curies(claim)}
+    # A CURIE has no backtick or line break, so each can be shown as code.
+    unused = ", ".join(f"`{curie}`" for curie in _unused(_public_text(item), used))
     return (
         f"## {_issue_name(item)}\n\nFiled {filed}: <{item['url']}>\n\n{fence}text\n{report}\n{fence}\n\n"
         f"Statements to judge:\n\n{fence}text\n{statements}\n{fence}\n"
+        + (f"\nIn the report, but no statement uses them: {unused}\n" if unused else "")
     )
 
 
@@ -537,12 +660,34 @@ def biolink_model(targets_ini: str, target: str) -> tuple[str, dict]:
     return version, yaml.load(response.text, Loader=_NoAliasSafeLoader)
 
 
+def _curies_in_review(path: Path) -> set[str]:
+    made = [claim for row in read_review(path) if (claim := _claim_in(row["assertion"] or row.get(STATEMENT, "")))]
+    return {curie for claim in made for curie in _curies(claim)}
+
+
+def save_names(args) -> int:
+    """Save what Babel's downloads call every CURIE in a review."""
+    curies = _curies_in_review(args.review)
+    # The reports as filed, not the reports page: its statements have names that came from here.
+    items = json.loads(args.draft.read_text(encoding="utf8"))["items"]
+    names = find_names(args.downloads, curies, "\n".join(map(_public_text, items)))
+    record = without_google_links({"looked_for": sorted(curies), "names": names})
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf8")
+    for warning in link_warnings([record]):
+        print(f"Warning, check before committing: {warning}", file=sys.stderr)
+    print(
+        f"Wrote {len(names)} names to {args.out}. {len(curies) - len(names)} of {len(curies)} CURIEs have none there:"
+    )
+    print(f"  {', '.join(map(ascii, sorted(curies - names.keys())))}")
+    return 0
+
+
 def extract_build(args) -> int:
     """Save what a build restored from backup holds about every CURIE in a review."""
     if not babel_release_date(args.release):
         sys.exit(f"{args.release!r} is not a Babel release name such as '2022dec2'")
-    made = [claim for row in read_review(args.review) if (claim := _claim_in(row["assertion"]))]
-    curies = {curie for claim in made for curie in ASSERTION_HANDLERS[claim[0]].curie_params(_params(claim))}
+    curies = _curies_in_review(args.review)
     version, model = biolink_model(args.targets_ini, args.target)
     found = extract(args.build, curies)
     types = sorted({clique["type"] for clique in found["cliques"]})
@@ -603,6 +748,8 @@ def build(args) -> int:
     earlier = without_google_links(read_review(args.review)) if args.review.exists() else []
     runner, releases = connect(args.targets_ini, args.target)
     runner.builds = load_builds(args.extract, releases)
+    if args.names:
+        runner.use_names(json.loads(args.names.read_text(encoding="utf8")))
     releases = sorted([*releases, *runner.builds], key=babel_release_date)
     facts = issue_facts(items, releases)
 
@@ -617,7 +764,7 @@ def build(args) -> int:
         earlier,
         releases,
         run=runner.run,
-        label=lambda claim: runner.label(claim, releases),
+        describe=lambda curie: runner.describe(curie, releases),
         states=facts,
     )
     rows = without_google_links(rows)
@@ -640,6 +787,9 @@ def build(args) -> int:
             "extract it again",
             file=sys.stderr,
         )
+    if args.names and runner.names_not_looked_for:
+        unknown = sorted(runner.names_not_looked_for)
+        print(f"Warning: {args.names} was made without {unknown!r}: run `names` again", file=sys.stderr)
     print(f"Wrote {len(rows)} rows about {len(items)} issues to {args.review}, on Babel {', '.join(releases)}")
     return 1 if runner.errors else 0
 
@@ -717,7 +867,16 @@ def main(argv=None) -> int:
     builder.add_argument(
         "--extract", default=[], action="append", type=Path, metavar="FILE", help="an older release, from extract"
     )
+    builder.add_argument(
+        "--names", type=Path, metavar="FILE", help="names for CURIEs that Babel has none for, from names"
+    )
     builder.set_defaults(command=build)
+    namer = commands.add_parser("names", help="save what Babel's downloads call a review's CURIEs")
+    namer.add_argument("--downloads", required=True, type=Path, help="the babel_downloads/ of a Babel checkout")
+    namer.add_argument("--review", required=True, type=Path, help="the CSV whose CURIEs to look for")
+    namer.add_argument("--draft", required=True, type=Path, help="any model's drafts, for the reports they are about")
+    namer.add_argument("--out", required=True, type=Path, help="the JSON file to write, for build --names")
+    namer.set_defaults(command=save_names)
     extractor = commands.add_parser("extract", help="save what an old Babel build holds about a review's CURIEs")
     extractor.add_argument("--build", required=True, type=Path, help="a directory with its compendia/ and conflation/")
     extractor.add_argument("--release", required=True, help="the Babel release it is, such as 2022dec2")

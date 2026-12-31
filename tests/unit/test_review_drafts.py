@@ -12,6 +12,7 @@ from babel_validation.tools import review_drafts
 from babel_validation.tools.babel_build import BuildNodeNorm
 from babel_validation.tools.claims import claims, parse
 from babel_validation.tools.review_drafts import (
+    STATEMENT,
     build_rows,
     fix_in_build,
     implied,
@@ -19,6 +20,7 @@ from babel_validation.tools.review_drafts import (
     read_review,
     report_section,
     score,
+    statement,
     write_review,
 )
 
@@ -59,14 +61,14 @@ def _drafts(items=None, **models):
     }
 
 
-def _build(items, drafts, earlier=(), results=None, labels=None):
+def _build(items, drafts, earlier=(), results=None, describe=None):
     return build_rows(
         items,
         drafts,
         list(earlier),
         RELEASES,
         run=results or (lambda claim, release: "pass"),
-        label=labels or (lambda claim: ""),
+        describe=describe or (lambda curie: "(no name)"),
         states={item["url"]: NOT_ASKED for item in items},
     )
 
@@ -164,7 +166,8 @@ def test_a_judged_statement_that_nobody_makes_any_more_is_kept_and_an_unjudged_o
 def test_a_row_the_reviewer_added_is_kept_even_before_it_has_a_verdict(typed):
     items, drafts = _drafts(opus=["ResolvesWithType|biolink:Drug|A:9"])
     added = dict.fromkeys(_build(items, drafts)[0], "") | {"issue": "Babel#406", "assertion": typed}
-    rows = _by_assertion(_build(items, drafts, [added]))
+    rows = _by_assertion(_build(items, drafts, [added], describe=lambda curie: '"nine"'))
+    assert rows[typed][STATEMENT] == 'Resolves A:9 "nine"'
     assert rows[typed]["opus"] == "implied"
     assert rows[typed]["maintainer"] == ""
     assert rows[typed]["result_2026jul22"] == "pass"
@@ -173,8 +176,109 @@ def test_a_row_the_reviewer_added_is_kept_even_before_it_has_a_verdict(typed):
 def test_an_added_row_that_is_not_an_assertion_is_kept_without_results():
     items, drafts = _drafts(opus=[])
     added = dict.fromkeys(_build(items, drafts)[0], "") | {"issue": "Babel#406", "assertion": "=both should merge"}
-    row = _by_assertion(_build(items, drafts, [added]))["=both should merge"]
+    [_, row] = _build(items, drafts, [added])
+    assert (row[STATEMENT], row["assertion"]) == ("=both should merge", "")
     assert (row["opus"], row["result_2025sep1"]) == ("", "n/a")
+
+
+@pytest.mark.parametrize(
+    "statement_typed, assertion_typed, expected",
+    [
+        ("Resolves|A:9", "", ('Resolves A:9 "nine"', "Resolves|A:9")),
+        ("", "Resolves|A:9", ('Resolves A:9 "nine"', "Resolves|A:9")),
+        ("both should merge", "", ("both should merge", "")),
+        ("both should merge", "Resolves A:9", ("both should merge", "Resolves A:9")),
+    ],
+)
+def test_an_assertion_can_be_added_in_either_column(tmp_path, statement_typed, assertion_typed, expected):
+    items, drafts = _drafts(opus=[])
+    rows = _build(items, drafts)
+    typed = {"issue": "Babel#406", STATEMENT: statement_typed, "assertion": assertion_typed}
+    path = tmp_path / "review.csv"
+    write_review(path, [*rows, dict.fromkeys(rows[0], "") | typed])
+    for _ in range(2):  # a rebuilt file can be rebuilt
+        rebuilt = _build(items, drafts, read_review(path), describe=lambda curie: '"nine"')
+        assert (rebuilt[1][STATEMENT], rebuilt[1]["assertion"]) == expected
+        write_review(path, rebuilt)
+
+
+def test_a_verdict_survives_a_change_of_name(tmp_path):
+    items, drafts = _drafts(opus=[])
+    rows = _build(items, drafts, describe=lambda curie: '"old name"')
+    rows[0]["follows_from_report"] = "yes"
+    write_review(tmp_path / "review.csv", rows)
+    [row] = _build(items, drafts, read_review(tmp_path / "review.csv"), describe=lambda curie: '"new name"')
+    assert row["follows_from_report"] == "yes" and "new name" in row[STATEMENT]
+
+
+def test_a_review_from_before_it_had_statements_can_be_read(tmp_path):
+    path = tmp_path / "review.csv"
+    path.write_text(
+        "issue,url,assertion,labels,follows_from_report,notes,maintainer,opus,result_2025sep1,issue_state,fix_in_build\n"
+        "Babel#406,u,ResolvesWith|A:1|A:2|conflations=DrugChemical+GeneProtein,A:1 = x,yes,as reported,yes,,pass,open,\n"
+    )
+    assert list(score(read_review(path))["writers"]) == ["maintainer", "opus"]
+    [row] = _build(*_drafts(opus=[]), read_review(path))
+    assert (row["follows_from_report"], row["notes"]) == ("yes", "as reported")
+    assert list(row) == [
+        *("issue", STATEMENT, "follows_from_report", "notes", "not_in_report", "maintainer", "opus"),
+        *("result_2025sep1", "result_2026jul22", "issue_state", "fix_in_build", "url", "assertion"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "assertion, expected",
+    [
+        ("DoesNotResolve|A:1", 'DoesNotResolve A:1 "one"'),
+        ("ResolvesWith|A:2|A:1", 'ResolvesWith A:1 "one", A:2 (no name)'),
+        ("ResolvesWith|A:1|A:2|conflations=none", 'ResolvesWith (no conflation) A:1 "one", A:2 (no name)'),
+        ("Resolves|A:1|conflations=GeneProtein", 'Resolves (GeneProtein only) A:1 "one"'),
+        ("Resolves|A:1|conflations=DrugChemical+GeneProtein", 'Resolves A:1 "one"'),
+        ("ResolvesWithType|biolink:Drug|A:1", 'ResolvesWithType A:1 "one" is a biolink:Drug'),
+        # Not Babel's name, which would look like part of what is claimed.
+        ("HasLabel|A:1|uno", 'HasLabel A:1 is labelled "uno"'),
+        ("SearchByName|uno|A:1", 'SearchByName "uno" finds A:1 "one"'),
+        ("ShouldNotHaveSynonym|A:1|uno", 'ShouldNotHaveSynonym A:1 "one" does not have the synonym "uno"'),
+    ],
+)
+def test_a_statement_can_be_read(assertion, expected):
+    assert statement(_claim(assertion), {"A:1": '"one"', "A:2": "(no name)"}.get) == expected
+
+
+@pytest.mark.parametrize(
+    "report, missing",
+    [
+        ("umls:c0650607 and CHEBI:77", ""),
+        ("[Basal insulin](https://example.org/concept/C0650607), https://example.org/?curie=CHEBI%3A77", ""),
+        ("C06506071 and CHEBI:777", "CHEBI:77, UMLS:C0650607"),
+        ("C0650607, and 77 other things", "CHEBI:77"),  # too short to be anything's identifier
+        ("subject.umls:C0650607 CHEBI:77", ""),
+    ],
+)
+def test_a_row_lists_the_identifiers_that_the_report_does_not_mention(report, missing):
+    items, drafts = _drafts([_item(reference="ResolvesWith|UMLS:C0650607|CHEBI:77", report=report)])
+    [row] = _build(items, drafts)
+    assert row["not_in_report"] == missing
+
+
+@pytest.mark.parametrize(
+    "report, mentioned",
+    [("see /gene/110357", True), ("see HP:110357", False), ("see 1103570", False), ("NCBIGene_110357", True)],
+)
+def test_a_number_is_an_identifier_only_when_it_stands_alone(report, mentioned):
+    items, drafts = _drafts([_item(reference="Resolves|NCBIGene:110357", report=report)])
+    [row] = _build(items, drafts)
+    assert (row["not_in_report"] == "") is mentioned
+
+
+def test_a_report_section_lists_the_identifiers_that_no_statement_uses():
+    report = "a:1 is not GO:0060586 or C0000009, but subject.umls:C0000001 has rdf:datatype. http://example.org:80/x"
+    item = _item(report=report, reference="ResolvesWith|A:1|UMLS:C0000001")
+    section = report_section(item, "2020-03-26", _build(*_drafts([item])))
+    [line] = [line for line in section.splitlines() if "no statement uses" in line]
+    assert line.endswith(": `GO:0060586`, `UMLS:C0000009`")
+    used = _item()
+    assert "no statement uses" not in report_section(used, "2020-03-26", _build(*_drafts([used])))
 
 
 def test_an_added_row_for_an_unknown_issue_is_an_error():
@@ -186,8 +290,10 @@ def test_an_added_row_for_an_unknown_issue_is_an_error():
 
 def test_a_generated_cell_cannot_run_as_a_formula_or_hide_a_character():
     items, drafts = _drafts(opus=[])
-    [row] = _build(items, drafts, labels=lambda claim: "=HYPERLINK(1)\u202e")
-    assert row["labels"] == "'=HYPERLINK(1)\\u202e"
+    states = {items[0]["url"]: {"issue_state": "=HYPERLINK(1)", "fix_in_build": ""}}
+    [row] = build_rows(items, drafts, [], RELEASES, lambda *a: "pass", lambda curie: '"a\u202e"', states)
+    assert row["issue_state"] == "'=HYPERLINK(1)"
+    assert row[STATEMENT] == 'ResolvesWith A:1 "a\\u202e", A:2 "a\\u202e"'
 
 
 def test_what_a_spreadsheet_application_saves_can_be_read_back(tmp_path):
@@ -214,7 +320,7 @@ def test_a_verdict_that_is_not_one_of_the_three_is_an_error(tmp_path):
 
 def test_a_report_cannot_close_the_block_it_is_shown_in():
     item = _item(report="````\n# not a heading\r\n````\x1b[31m")
-    section = report_section(item, "2020-03-26", [{"assertion": "Resolves|A:1", "labels": ""}])
+    section = report_section(item, "2020-03-26", [{STATEMENT: "Resolves A:1", "assertion": "Resolves|A:1"}])
     fence = section.split("text\n")[0].splitlines()[-1]
     assert fence == "`````"
     assert section.count(f"\n{fence}") == 4  # the report's and the assertions', each opened and closed
@@ -409,8 +515,8 @@ def test_a_restored_build_names_what_the_live_releases_have_lost():
     builds = {"2022dec2": _build_of("2022dec2", "A:1", "Z:1")}
     runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", builds=builds)
     releases = ["2022dec2", *RELEASES]
-    assert runner.label(_claim("ResolvesWith|A:1|Z:1"), releases) == "A:1 = own; Z:1 = gone since"
-    assert runner.label(_claim("Resolves|Q:1"), releases) == "Q:1 = (not found)"
+    assert runner.describe("A:1", releases) == '"own"'
+    assert runner.describe("Z:1", releases) == '"gone since"'
 
 
 def test_a_service_that_is_down_is_an_error_not_a_failure():
@@ -419,10 +525,38 @@ def test_a_service_that_is_down_is_an_error_not_a_failure():
     assert len(runner.errors) == 1
 
 
-def test_labels_are_the_identifiers_own_or_say_whose_they_are():
+def test_a_name_is_the_identifiers_own_or_says_whose_it_is():
     runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22")
-    assert runner.label(_claim("ResolvesWith|A:1|C:1"), RELEASES) == "A:1 = own; C:1 = (not found)"
-    assert runner.label(_claim("Resolves|B:1"), RELEASES) == "B:1 = (in a clique called best)"
+    assert runner.describe("A:1", RELEASES) == '"own"'
+    assert runner.describe("B:1", RELEASES) == '(no name; in the "best" clique)'
+    assert runner.describe("C:1", RELEASES) == "(no name)"
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("CHEMBL1", "(no name)"),  # Babel repeats some identifiers as their own names
+        ("x" * 90, f'"{"x" * 90}"'),
+        ("x" * 91, f'"{"x" * 89}…"'),
+    ],
+)
+def test_a_name_that_says_nothing_is_left_out_and_a_long_one_is_cut(label, expected):
+    clique = {"type": "biolink:Drug", "identifiers": [{"i": "CHEMBL.COMPOUND:CHEMBL1", "l": label}]}
+    build = BuildNodeNorm(
+        _build_of("2022dec2").__dict__
+        | {"looked_for": ["CHEMBL.COMPOUND:CHEMBL1"], "cliques": [clique], "conflations": {}}
+    )
+    runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", builds={"2022dec2": build})
+    assert runner.describe("CHEMBL.COMPOUND:CHEMBL1", ["2022dec2"]) == expected
+
+
+def test_babels_own_name_comes_before_one_from_its_downloads_and_a_cliques_after():
+    names = {"looked_for": ["A:1", "B:1", "C:1"], "names": {c: {"name": "found"} for c in ("a:1", "B:1", "C:1")}}
+    runner = review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22", names=names)
+    assert [runner.describe(curie, RELEASES) for curie in ("A:1", "B:1", "c:1")] == ['"own"', '"found"', '"found"']
+    assert runner.names_not_looked_for == set()
+    assert runner.describe("D:1", RELEASES) == "(no name)"
+    assert runner.names_not_looked_for == {"D:1"}
 
 
 def test_build_cleans_google_links_and_reports_other_domains(monkeypatch, tmp_path, capsys):
@@ -490,6 +624,39 @@ def test_a_restored_build_is_extracted_and_becomes_a_column(monkeypatch, tmp_pat
     assert rows["ResolvesWith|A:1|Z:1"]["result_2022dec2"] == "pass"
     assert rows["ResolvesWith|A:1|Z:1"]["result_2026jul22"] == "fail"
     assert rows["Resolves|Q:1"]["result_2022dec2"] == "fail"
+
+
+def test_names_are_saved_and_shown_in_both_files(monkeypatch, tmp_path, capsys):
+    item = _item(reference="ResolvesWith|A:1|DOID:1|UMLS:C0000001|UMLS:C0000002", report="DOID:1, C0000002 Fall") | {
+        "draft": {"text": "NONE"}
+    }
+    draft, review, reports, names = (tmp_path / name for name in ("o.json", "review.csv", "reports.md", "names.json"))
+    draft.write_text(json.dumps({"items": [item]}))
+    monkeypatch.setattr(
+        review_drafts,
+        "connect",
+        lambda *args: (review_drafts.Runner(_Nodes(), nameres=None, nameres_release="2026jul22"), RELEASES),
+    )
+    monkeypatch.setattr(
+        review_drafts, "issue_facts", lambda items, releases: {item["url"]: NOT_ASKED | {"filed": "2020-03-26"}}
+    )
+    build = ["build", "--draft", f"opus={draft}", "--review", str(review), "--reports", str(reports)]
+    assert review_drafts.main(build) == 0
+    licensed = "".join(f"C000000{n}|ENG|P|L|PF|S|Y|A||||MDR|PT|7|Fall|3|N||\n" for n in (1, 2))
+    for name, text in (("DOID/labels", "DOID:1\tegg allergy\n"), ("common/ubergraph/labels", ""), ("UMLS/MRCONSO.RRF", licensed)):  # fmt: skip
+        (tmp_path / "downloads" / name).parent.mkdir(parents=True)
+        (tmp_path / "downloads" / name).write_text(text)
+    command = ["names", "--downloads", str(tmp_path / "downloads"), "--review", str(review), "--draft", str(draft)]
+    assert review_drafts.main([*command, "--out", str(names)]) == 0
+    assert "'A:1'" in capsys.readouterr().out  # what the downloads have no name for
+    assert review_drafts.main([*build, "--names", str(names)]) == 0
+    [row] = csv.DictReader(review.open())
+    # The name of C0000001 is under licence, and only for C0000002 does the report give it.
+    assert row[STATEMENT] == (
+        'ResolvesWith A:1 "own", DOID:1 "egg allergy", UMLS:C0000001 (no name), UMLS:C0000002 "Fall"'
+    )
+    assert row["not_in_report"] == "A:1, UMLS:C0000001"
+    assert row[STATEMENT] in reports.read_text()
 
 
 @pytest.mark.parametrize("release", ["2022dec2/../x", "latest", "2022feb30"])
