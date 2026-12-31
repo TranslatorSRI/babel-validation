@@ -9,8 +9,8 @@
 #   - complete: of all the statements that follow from the report, how many it made
 #
 # `build` writes two files:
-#   - --review, a CSV to edit in any spreadsheet application. `follows_from_report` takes yes, no or
-#     unsure, and blank means not reviewed yet. That column and `notes` are the reviewer's: no agent
+#   - --review, a CSV to edit in any spreadsheet application. `follows_from_report` takes one of VERDICTS,
+#     and blank means not reviewed yet. That column and `notes` are the reviewer's: no agent
 #     fills them in, or a model would be marking its own kind of work. Building again keeps them, and
 #     never drops a row that has either, so a new model's drafts add only what nobody has judged.
 #     A row can be added by hand for a statement that nobody made.
@@ -61,6 +61,7 @@
 #   uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
 
 import argparse
+import collections
 import csv
 import datetime
 import io
@@ -95,7 +96,13 @@ from babel_validation.tools.draft_assertions import curies as curies_in
 from babel_validation.tools.generate_report import read_targets
 from babel_validation.tools.links import link_warnings, without_google_links
 
-VERDICTS = ("yes", "no", "unsure", "")
+# Right about the issue, but because of something that the models were not given: a comment, or text added later.
+SUPPORTED_ELSEWHERE = ("yes, from comment", "yes for full text, but not the original report")
+# The reporter asked for the opposite, and may be the one who is wrong.
+OPPOSITE = "opposite, might be right"
+VERDICTS = ("yes", *SUPPORTED_ELSEWHERE, OPPOSITE, "no", "unsure", "")
+# The note on a row whose verdict came from the maintainer's rule and not from reading it (docs/draft-assertions).
+MARKED_BY_RULE = "same as the maintainer's"
 MAINTAINER = "maintainer"
 STATEMENT = "statement (both conflations unless noted)"
 # In the file, the writers come after these, then the results, ISSUE_COLUMNS and `assertion`.
@@ -463,7 +470,9 @@ def _review_in(saved: bytes, source: str) -> list[dict]:
         row["follows_from_report"] = row["follows_from_report"].strip().lower()
         if row["follows_from_report"] not in VERDICTS:
             verdict = row["follows_from_report"][:100]
-            sys.exit(f"{source}, line {reader.line_num}: follows_from_report is {verdict!r}, not yes, no or unsure")
+            sys.exit(
+                f"{source}, line {reader.line_num}: follows_from_report is {verdict!r}, not one of {VERDICTS[:-1]!r}"
+            )
         rows.append(row)
     return rows
 
@@ -905,26 +914,36 @@ def score(rows: list[dict]) -> dict:
 
     Each is counted over all the rows, as (how many, of how many), and as the mean of each issue's
     share, because an issue that lists 25 identifiers has 25 rows. `unsure` and blank count for nothing.
+
+    Only a plain `yes` is usable, or counts towards complete, because the models saw nothing but the original
+    report. `supported` also counts the statements that something else on the issue supports.
     """
     verdicts = [row["follows_from_report"] for row in rows]
     result = {
         "rows": len(rows),
-        "judged": verdicts.count("yes") + verdicts.count("no"),
+        "judged": sum(1 for verdict in verdicts if verdict not in ("unsure", "")),
         "unsure": verdicts.count("unsure"),
         "blank": verdicts.count(""),
         "writers": {},
     }
     supported = [row for row in rows if row["follows_from_report"] == "yes"]
     for writer in writers_of(rows[0]) if rows else []:
-        wrote = [row for row in rows if row[writer] == "yes" and row["follows_from_report"] in ("yes", "no")]
+        written = [row for row in rows if row[writer] == "yes"]
+        wrote = [row for row in written if row["follows_from_report"] not in ("unsure", "")]
 
         def follows(row):
             return row["follows_from_report"] == "yes"
+
+        def holds(row):
+            return row["follows_from_report"] in ("yes", *SUPPORTED_ELSEWHERE)
 
         def made(row, writer=writer):
             return row[writer] in ("yes", "implied")
 
         result["writers"][writer] = {
+            "verdicts": dict(collections.Counter(row["follows_from_report"] for row in written)),
+            "supported": _share(wrote, holds),
+            "supported_by_issue": _mean_by_issue(wrote, holds),
             "usable": _share(wrote, follows),
             "usable_by_issue": _mean_by_issue(wrote, follows),
             "complete": _share(supported, made),
@@ -933,20 +952,69 @@ def score(rows: list[dict]) -> dict:
     return result
 
 
+def redundancy(rows: list[dict]) -> dict:
+    """
+    How many rows say no more than another row about the same issue does, by implied().
+
+    `left` is how many rows there are without them, and `left_ignoring_conflations` how many if the same
+    statement with other conflations were one row too. `under_a_yes` is how the reviewer judged the rows that
+    a row with a `yes` implies: whether that `yes` could have stood for them. It leaves out those marked by rule.
+    """
+    implied_rows, under, merged = 0, collections.Counter(), 0
+    for issue in dict.fromkeys(row["issue"] for row in rows):
+        about = [(row, _claim_in(row["assertion"])) for row in rows if row["issue"] == issue]
+        merged += sum(1 for _, claim in about if not claim)
+        about = [(row, claim) for row, claim in about if claim]
+        for row, claim in about:
+            broader = [other for other, says in about if other is not row and implied(claim, {says})]
+            implied_rows += bool(broader)
+            judged = row["follows_from_report"] and row["notes"] != MARKED_BY_RULE
+            if judged and any(other["follows_from_report"] == "yes" for other in broader):
+                under[row["follows_from_report"]] += 1
+        plain = {claim_key(same): same for _, claim in about for same in [(claim[0], frozenset(), *claim[2:])]}
+        merged += sum(
+            1
+            for key, claim in plain.items()
+            if not any(other != key and implied(claim, {says}) for other, says in plain.items())
+        )
+    return {
+        "implied": implied_rows,
+        "left": len(rows) - implied_rows,
+        "left_ignoring_conflations": merged,
+        "under_a_yes": dict(under),
+    }
+
+
 def print_score(args) -> int:
-    result = score(read_review(args.review))
+    rows = read_review(args.review)
+    result = score(rows)
     print(
         f"{result['judged']} of {result['rows']} rows judged, {result['unsure']} unsure, {result['blank']} not reviewed"
     )
 
-    def shown(share, by_issue):
-        some, total = share
-        return "nothing judged" if not total else f"{some}/{total} = {some / total:.0%}, by issue {by_issue:.0%}"
+    def show(result, measures):
+        for writer, measured in result["writers"].items():
+            found = measured["verdicts"]
+            counts = ", ".join(f"{found[v]} {v or 'not reviewed'}" for v in VERDICTS if v in found)
+            print(f"{writer} wrote {sum(found.values())}: {counts}")
+            for measure in measures:
+                some, total = measured[measure]
+                share = f"{some}/{total} = {some / total:.0%}, by issue {measured[f'{measure}_by_issue']:.0%}" if total else "nothing judged"  # fmt: skip
+                print(f"  {measure}: {share}")
 
-    for writer, measured in result["writers"].items():
-        print(f"{writer}:")
-        for measure in ("usable", "complete"):
-            print(f"  {measure}: {shown(measured[measure], measured[f'{measure}_by_issue'])}")
+    show(result, ("usable", "supported", "complete"))
+    one_by_one = [row for row in rows if row["notes"] != MARKED_BY_RULE and row["follows_from_report"]]
+    if by_rule := sum(row["notes"] == MARKED_BY_RULE for row in rows):
+        # Those rows are what a model shares with the maintainer, so without them `complete` would say nothing.
+        print(f"\nWithout the {by_rule} rows marked by rule, the {len(one_by_one)} judged one by one:")
+        show(score(one_by_one), ("usable", "supported"))
+    repeats = redundancy(rows)
+    under = ", ".join(f"{count} {verdict}" for verdict, count in repeats["under_a_yes"].items()) or "none"
+    print(
+        f"\n{repeats['implied']} rows say no more than another row about the same issue. Without them there are "
+        f"{repeats['left']}, or {repeats['left_ignoring_conflations']} if conflations are ignored too.\n"
+        f"Where the other row is a yes, and this one was read and not marked by rule: {under}"
+    )
     if result["unsure"] or result["blank"]:
         print("These will change as the remaining rows are judged.")
     return 0

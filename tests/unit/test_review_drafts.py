@@ -465,6 +465,76 @@ def test_an_answer_that_was_already_there_and_changed_is_listed():
     assert "'yes'" in verdict and "''" in verdict and "'as reported'" in notes
 
 
+def test_a_verdict_can_say_that_the_support_is_not_in_the_original_report(tmp_path):
+    """Whoever sees only the original report could not have found it there, but it is not wrong either."""
+    path = tmp_path / "review.csv"
+    write_review(
+        path,
+        _scored([("Babel#1", "Yes, from comment ", "yes", ""), ("Babel#1", "Opposite, might be right", "yes", "")]),
+    )
+    assert [row["follows_from_report"] for row in read_review(path)] == [
+        "yes, from comment",
+        "opposite, might be right",
+    ]
+    path.write_text(path.read_text().replace("Opposite, might", "Opposite, may"))
+    with pytest.raises(SystemExit, match="opposite, may be right"):
+        read_review(path)
+
+
+def test_only_support_in_the_original_report_makes_a_statement_usable():
+    rows = _scored(
+        [
+            ("Babel#1", "yes", "", "yes"),
+            ("Babel#1", "yes, from comment", "yes", "yes"),
+            ("Babel#1", "yes for full text, but not the original report", "yes", ""),
+            ("Babel#1", "opposite, might be right", "yes", ""),
+            ("Babel#1", "no", "", "yes"),
+            ("Babel#1", "unsure", "", "yes"),
+            ("Babel#1", "", "", "yes"),
+        ]
+    )
+    result = score(rows)
+    assert (result["judged"], result["unsure"], result["blank"]) == (5, 1, 1)
+    opus, maintainer = result["writers"]["opus"], result["writers"]["maintainer"]
+    assert (opus["usable"], opus["supported"], opus["complete"]) == ((1, 3), (2, 3), (1, 1))
+    assert (maintainer["usable"], maintainer["supported"], maintainer["complete"]) == ((0, 3), (2, 3), (0, 1))
+    assert opus["verdicts"] == {"yes": 1, "yes, from comment": 1, "no": 1, "unsure": 1, "": 1}
+
+
+def test_scores_are_also_shown_without_the_rows_that_a_rule_marked(tmp_path, capsys):
+    rows = _scored([("Babel#1", "yes", "yes", "yes"), ("Babel#1", "yes", "", "yes"), ("Babel#1", "no", "", "yes")])
+    rows[0]["notes"] = review_drafts.MARKED_BY_RULE
+    path = tmp_path / "review.csv"
+    write_review(path, rows)
+    assert review_drafts.main(["score", str(path)]) == 0
+    everything, one_by_one = capsys.readouterr().out.split("one by one")
+    assert "2/3 = 67%" in everything and "1/2 = 50%" in one_by_one and "complete" not in one_by_one
+
+
+def test_rows_that_say_less_than_another_row_are_counted():
+    group, pair = "ResolvesWith|A:1|A:2|A:3", "ResolvesWith|A:1|A:2"
+    strict = f"{pair}|conflations=none"  # not implied by the group, which holds with both conflations on
+    rows = [
+        {"issue": issue, "assertion": assertion, "follows_from_report": verdict, "notes": notes}
+        for issue, assertion, verdict, notes in (
+            ("Babel#1", group, "yes", ""),
+            ("Babel#1", pair, "yes", ""),
+            ("Babel#1", strict, "no", ""),
+            ("Babel#1", "Resolves|A:1", "no", ""),
+            ("Babel#1", "Resolves|A:2", "yes", review_drafts.MARKED_BY_RULE),
+            ("Babel#1", "Resolves|A:3", "", ""),
+            ("Babel#2", pair, "yes", ""),  # another issue's group does not cover it
+            ("Babel#2", "", "yes", "plain English"),
+        )
+    ]
+    assert review_drafts.redundancy(rows) == {
+        "implied": 4,  # the pair, and each of its three identifiers resolving
+        "left": 4,
+        "left_ignoring_conflations": 3,
+        "under_a_yes": {"yes": 1, "no": 1},
+    }
+
+
 def test_a_review_is_checked_against_the_last_commit(tmp_path, capsys):
     def git(*arguments):
         subprocess.run(["git", "-C", str(tmp_path), *arguments], check=True, capture_output=True)
