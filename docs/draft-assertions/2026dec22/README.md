@@ -218,7 +218,7 @@ and release notes, which disagree, and not by results.
 
 ## What it showed
 
-[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 160 of the 288 statements, and what to change
+[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 219 of the 288 statements, and what to change
 in the next run. Where the two differ, go by that.
 
 What follows is a first reading of each pair as a whole, made by a coding agent.
