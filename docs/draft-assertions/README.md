@@ -83,11 +83,17 @@ To review:
    `assertion` column, the assertion as `Resolves|CHEBI:15377`. It counts against every model's completeness. Plain
    English counts too, but has no results. `reports.md` lists the identifiers in each report that no statement uses,
    which may be worth a row.
-4. Save it as CSV and print the scores:
+4. Save it as CSV, check that nothing else changed, and print the scores:
 
 ```shell
+$ uv run python -m babel_validation.tools.review_drafts check docs/draft-assertions/review.csv
 $ uv run python -m babel_validation.tools.review_drafts score docs/draft-assertions/review.csv
 ```
+
+`check` compares the file with the last commit, so run it before committing. It lists every change except new verdicts and
+notes, and fails if a column that is not the reviewer's changed or a row is gone. To put right anything but an `issue`
+or `assertion`, run `build` ([below](#scoring-another-model)), which writes the other columns again. Correct those two by
+hand first, because verdicts are matched on them. Sorting the rows or moving columns does no harm.
 
 Only a person decides what goes in `follows_from_report`: a coding agent's verdicts would be a model marking its own
 kind of work. The maintainer decided one thing for a whole group of rows: a statement that the maintainer and at
@@ -117,6 +123,8 @@ Reading the results from left to right shows more than any one of them. `fail` t
 describes the problem, and a problem that has since been fixed. `pass` on every release, on a report that is older
 than the first, is one that never showed the problem: it may guard something that should stay true, or it may not
 be about the problem at all.
+
+### Scoring another model
 
 To score another model on the same reports, run `draft_assertions` with it and then this, with one more `--draft`.
 Verdicts are kept, so only statements that nobody has judged are blank. Run it after a new Babel release too,

@@ -3,6 +3,7 @@ No network: the services and GitHub are stand-ins, and every issue is made up.""
 
 import csv
 import json
+import subprocess
 
 import pytest
 
@@ -14,6 +15,7 @@ from babel_validation.tools.claims import claims, parse
 from babel_validation.tools.review_drafts import (
     STATEMENT,
     build_rows,
+    edits,
     fix_in_build,
     implied,
     issue_state,
@@ -221,8 +223,8 @@ def test_a_review_from_before_it_had_statements_can_be_read(tmp_path):
     [row] = _build(*_drafts(opus=[]), read_review(path))
     assert (row["follows_from_report"], row["notes"]) == ("yes", "as reported")
     assert list(row) == [
-        *("issue", STATEMENT, "follows_from_report", "notes", "not_in_report", "maintainer", "opus"),
-        *("result_2025sep1", "result_2026jul22", "issue_state", "fix_in_build", "url", "assertion"),
+        *("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_report", "maintainer", "opus"),
+        *("result_2025sep1", "result_2026jul22", "issue_state", "fix_in_build", "assertion"),
     ]
 
 
@@ -392,6 +394,84 @@ def _scored(verdicts):
     """Rows of (issue, verdict, maintainer, opus)."""
     columns = ("issue", "follows_from_report", "maintainer", "opus")
     return [dict(zip(columns, row, strict=True)) | {"assertion": str(n), "notes": ""} for n, row in enumerate(verdicts)]
+
+
+def _reviewed(change=None):
+    """A review of three rows, one of them judged, and a copy with a verdict added and `change` made to it."""
+    items, drafts = _drafts(opus=["Resolves|A:1", "Resolves|A:2"])
+    before = _build(items, drafts)
+    before[0] |= {"follows_from_report": "yes", "notes": "as reported"}
+    after = [dict(row) for row in before]
+    after[1]["follows_from_report"] = "no"
+    after = (change and change(after)) or after
+    return edits(before, after)
+
+
+def test_reviewing_changes_nothing_that_it_should_not():
+    found = _reviewed()
+    assert found == {"new": 1, "answers": [], "added": [], "problems": []}
+    assert _reviewed(lambda rows: rows[::-1]) == found  # sorted by the reviewer
+    assert _reviewed(lambda rows: [dict(reversed(row.items())) for row in rows]) == found  # or columns moved
+
+
+@pytest.mark.parametrize(
+    "column", ["url", STATEMENT, "opus", "result_2026jul22", "assertion", "issue", "not_in_report"]
+)
+def test_a_change_to_any_other_column_is_a_problem(column):
+    found = _reviewed(lambda rows: rows[2].update({column: "x\x1b"}))
+    [problem] = found["problems"]
+    assert column in problem and "Resolves|A:2" in problem and "'x\\x1b'" in problem
+    assert found["added"] == [] and found["new"] == 1
+
+
+def test_a_row_that_is_gone_added_or_repeated_is_reported():
+    assert "Resolves|A:2" in _reviewed(lambda rows: rows[:2])["problems"][0]
+    assert "2 rows" in _reviewed(lambda rows: [*rows, rows[2]])["problems"][0]
+    added = {
+        "issue": "Babel#406",
+        STATEMENT: "Resolves|A:9",
+        "assertion": "",
+        "notes": "",
+        "follows_from_report": "yes",
+    }
+    found = _reviewed(lambda rows: [*rows, dict.fromkeys(rows[0], "") | added])
+    assert found["problems"] == [] and len(found["added"]) == 1 and "Resolves|A:9" in found["added"][0]
+
+
+def test_a_column_that_is_gone_is_one_problem():
+    found = _reviewed(lambda rows: [{c: v for c, v in row.items() if c != "opus"} for row in rows])
+    assert len(found["problems"]) == 1 and "'opus'" in found["problems"][0]
+
+
+def test_an_answer_that_was_already_there_and_changed_is_listed():
+    found = _reviewed(lambda rows: rows[0].update({"follows_from_report": "", "notes": "as"}))
+    assert found["problems"] == [] and found["new"] == 1
+    [verdict, notes] = found["answers"]
+    assert "'yes'" in verdict and "''" in verdict and "'as reported'" in notes
+
+
+def test_a_review_is_checked_against_the_last_commit(tmp_path, capsys):
+    def git(*arguments):
+        subprocess.run(["git", "-C", str(tmp_path), *arguments], check=True, capture_output=True)
+
+    path = tmp_path / "docs" / "review.csv"
+    rows = _build(*_drafts(opus=[]))
+    write_review(path, rows)
+    git("init")
+    with pytest.raises(SystemExit, match="last commit"):
+        review_drafts.main(["check", str(path)])
+    git("add", ".")
+    git("-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", "commit", "-m", "x")
+    rows[0]["follows_from_report"] = "yes"
+    write_review(path, rows)
+    # As a spreadsheet application may save it.
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes().replace(b"\n", b"\r\n"))
+    assert review_drafts.main(["check", str(path)]) == 0
+    assert "1 new" in capsys.readouterr().out
+    rows[0]["url"] = "https://example.org/"
+    write_review(path, rows)
+    assert review_drafts.main(["check", str(path)]) == 1
+    assert "https://example.org/" in capsys.readouterr().out
 
 
 def test_scores_count_only_judged_rows():

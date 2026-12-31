@@ -26,6 +26,10 @@
 # `extract` saves what an older Babel build, restored from backup, holds about the review's CURIEs, so
 # that `build --extract` can add a column for a release that NodeNorm no longer serves (babel_build.py).
 #
+# `check` compares an edited CSV with the last commit, for changes to anything but the reviewer's columns.
+# Run it before `build`, which writes most columns again but takes a row whose `issue` or `assertion`
+# changed for one that the reviewer added.
+#
 # `score` prints the two numbers for each writer from an edited CSV.
 #
 # What the other columns do and do not mean:
@@ -57,9 +61,11 @@
 import argparse
 import csv
 import datetime
+import io
 import json
 import re
 import statistics
+import subprocess
 import sys
 from pathlib import Path
 
@@ -90,12 +96,13 @@ from babel_validation.tools.links import link_warnings, without_google_links
 VERDICTS = ("yes", "no", "unsure", "")
 MAINTAINER = "maintainer"
 STATEMENT = "statement (both conflations unless noted)"
-# In the file, the writers come after these, then the results, ISSUE_COLUMNS and LAST_COLUMNS.
-REVIEW_COLUMNS = ("issue", STATEMENT, "follows_from_report", "notes", "not_in_report")
+# In the file, the writers come after these, then the results, ISSUE_COLUMNS and `assertion`.
+REVIEW_COLUMNS = ("issue", "url", STATEMENT, "follows_from_report", "notes", "not_in_report")
 ISSUE_COLUMNS = ("issue_state", "fix_in_build")
-LAST_COLUMNS = ("url", "assertion")
+# The columns that the reviewer fills in.
+ANSWER_COLUMNS = ("follows_from_report", "notes")
 # What read_review() cannot do without. The rest is written again by every build.
-NEEDED_COLUMNS = {"issue", "assertion", "follows_from_report", "notes"}
+NEEDED_COLUMNS = {"issue", "assertion", *ANSWER_COLUMNS}
 RESULT_PREFIX = "result_"
 BIOLINK_MODEL_URL = "https://raw.githubusercontent.com/biolink/biolink-model/{version}/biolink-model.yaml"
 BABEL = "NCATSTranslator/Babel"
@@ -391,7 +398,7 @@ def build_rows(items, drafts, earlier, releases, run, describe, states) -> list[
         report = _public_text(item)
 
         def row_for(assertion, claim, verdict="", notes="", typed="", item=item, name=name, written=written, report=report):  # fmt: skip
-            row = {"issue": name, STATEMENT: _cell(statement(claim, describe)) if claim else typed}
+            row = {"issue": name, "url": item["url"], STATEMENT: _cell(statement(claim, describe)) if claim else typed}
             row["follows_from_report"], row["notes"] = verdict, notes
             absent = [curie for curie in _curies(claim) if not _mentions(report, curie)] if claim else []
             row["not_in_report"] = _cell(", ".join(sorted(absent)))
@@ -401,7 +408,7 @@ def build_rows(items, drafts, earlier, releases, run, describe, states) -> list[
             for release in releases:
                 row[f"{RESULT_PREFIX}{release}"] = run(claim, release) if claim else "n/a"
             row |= {column: _cell(states[item["url"]][column]) for column in ISSUE_COLUMNS}
-            return row | {"url": item["url"], "assertion": assertion}
+            return row | {"assertion": assertion}
 
         judged, kept = {}, []
         for row in earlier:
@@ -430,28 +437,112 @@ def build_rows(items, drafts, earlier, releases, run, describe, states) -> list[
 def writers_of(row: dict) -> list[str]:
     """The columns that say who wrote a statement, which are all that have no other meaning."""
     # A review saved before it had statements has `labels`, and may still be open in a spreadsheet.
-    others = (*REVIEW_COLUMNS, *ISSUE_COLUMNS, *LAST_COLUMNS, "labels")
+    others = (*REVIEW_COLUMNS, *ISSUE_COLUMNS, "assertion", "labels")
     return [c for c in row if c not in others and not c.startswith(RESULT_PREFIX)]
 
 
 def read_review(path: Path) -> list[dict]:
     """The rows of a review, as a spreadsheet application may have saved it. Exits on a bad verdict."""
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-        missing = NEEDED_COLUMNS - set(reader.fieldnames or ())
-        if missing:
-            sys.exit(f"{path} is not a review: it has no column {sorted(missing)!r}")
-        rows = []
-        for row in reader:
-            row = {column: value or "" for column, value in row.items() if column}
-            if not any(value.strip() for value in row.values()):
-                continue
-            row["follows_from_report"] = row["follows_from_report"].strip().lower()
-            if row["follows_from_report"] not in VERDICTS:
-                verdict = row["follows_from_report"][:100]
-                sys.exit(f"{path}, line {reader.line_num}: follows_from_report is {verdict!r}, not yes, no or unsure")
-            rows.append(row)
+    return _review_in(path.read_bytes(), str(path))
+
+
+def _review_in(saved: bytes, source: str) -> list[dict]:
+    reader = csv.DictReader(io.StringIO(saved.decode("utf-8-sig"), newline=""))
+    missing = NEEDED_COLUMNS - set(reader.fieldnames or ())
+    if missing:
+        sys.exit(f"{source} is not a review: it has no column {sorted(missing)!r}")
+    rows = []
+    for row in reader:
+        row = {column: value or "" for column, value in row.items() if column}
+        if not any(value.strip() for value in row.values()):
+            continue
+        row["follows_from_report"] = row["follows_from_report"].strip().lower()
+        if row["follows_from_report"] not in VERDICTS:
+            verdict = row["follows_from_report"][:100]
+            sys.exit(f"{source}, line {reader.line_num}: follows_from_report is {verdict!r}, not yes, no or unsure")
+        rows.append(row)
     return rows
+
+
+def _row_name(row: dict) -> str:
+    return f"{row['issue']!r} {row['assertion'] or row.get(STATEMENT, '')!r}"
+
+
+def edits(before: list[dict], after: list[dict]) -> dict:
+    """
+    What a reviewer changed in a review.
+
+    `new` is how many verdicts there are where there was none, `answers` lists the verdicts and notes that
+    were there and are now different, `added` the rows that the reviewer added, and `problems` everything
+    that a reviewer has no reason to change. The order of rows and columns does not matter.
+    """
+    found = {"new": 0, "answers": [], "added": [], "problems": []}
+    columns = [column for column in before[0] if column in after[0]]
+    if lost := [column for column in before[0] if column not in after[0]]:
+        found["problems"].append(f"no column {', '.join(map(repr, lost))}")
+
+    def identity(row):
+        return row["issue"], row["assertion"]
+
+    left = {}
+    for row in after:
+        left.setdefault(identity(row), []).append(row)
+    pairs, unmatched = [], []
+    for row in before:
+        same = left.pop(identity(row), [])
+        if len(same) > 1:
+            found["problems"].append(f"{_row_name(row)}: there are {len(same)} rows for it")
+        if same:
+            pairs.append((row, same[0]))
+        else:
+            unmatched.append(row)
+    others = [row for rows in left.values() for row in rows]
+    for row in unmatched:
+        # One whose issue or assertion was changed still says the same thing in its other columns.
+        alike = [o for o in others if sum(row[c] != o[c] for c in columns if c not in ANSWER_COLUMNS) == 1]
+        if alike:
+            others.remove(alike[0])
+            pairs.append((row, alike[0]))
+        else:
+            found["problems"].append(f"{_row_name(row)}: this row is gone, or more than one of its cells changed")
+    for old, new in pairs:
+        for column in columns:
+            if old[column] == new[column]:
+                continue
+            change = f"{_row_name(old)}: {column} was {old[column]!r}, and is {new[column]!r}"
+            if column not in ANSWER_COLUMNS:
+                found["problems"].append(change)
+            elif old[column]:
+                found["answers"].append(change)
+            elif column == "follows_from_report":
+                found["new"] += 1
+    found["added"] = [f"{_row_name(row)}: {row['follows_from_report'] or 'no verdict'}" for row in others]
+    return found
+
+
+def check(args) -> int:
+    """Compare a review with its last committed version, and fail if anything but the answers changed."""
+    path = args.review.resolve()
+    committed = subprocess.run(
+        ["git", "-C", str(path.parent), "show", f"HEAD:./{path.name}"], capture_output=True, check=False
+    )
+    if committed.returncode:
+        sys.exit(f"{args.review} is not in the last commit, so there is nothing to compare it with")
+    after = read_review(args.review)
+    if not after:
+        sys.exit(f"{args.review} has no rows")
+    found = edits(_review_in(committed.stdout, f"{args.review} in the last commit"), after)
+    print(f"{found['new']} new verdicts")
+    for heading, key in (
+        ("Answers that were already there and changed", "answers"),
+        ("Rows added", "added"),
+        ("Changes to what is not yours to fill in", "problems"),
+    ):
+        if found[key]:
+            print(f"{heading}: {len(found[key])}")
+            for line in found[key]:
+                print(f"  {line}")
+    return 1 if found["problems"] else 0
 
 
 def write_review(path: Path, rows: list[dict]) -> None:
@@ -886,6 +977,9 @@ def main(argv=None) -> int:
     for command in (builder, extractor):
         command.add_argument("--target", default="prod", help="whose services, or whose Biolink Model, to use")
         command.add_argument("--targets-ini", default="tests/targets.ini")
+    checker = commands.add_parser("check", help="list what changed in a review since it was last committed")
+    checker.add_argument("review", type=Path)
+    checker.set_defaults(command=check)
     scorer = commands.add_parser("score", help="print how usable and how complete each writer's assertions are")
     scorer.add_argument("review", type=Path)
     scorer.set_defaults(command=print_score)
