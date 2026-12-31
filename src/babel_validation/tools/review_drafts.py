@@ -11,7 +11,8 @@
 # `build` writes two files:
 #   - --review, a CSV to edit in any spreadsheet application. `follows_from_report` takes one of VERDICTS,
 #     and blank means not reviewed yet. That column and `notes` are the reviewer's: no agent
-#     fills them in, or a model would be marking its own kind of work. Building again keeps them, and
+#     fills them in, or a model would be marking its own kind of work. If the reviewer asks an agent for a
+#     recommendation, it goes in `notes` and the verdict stays blank. Building again keeps both columns, and
 #     never drops a row that has either, so a new model's drafts add only what nobody has judged.
 #     A row can be added by hand for a statement that nobody made.
 #   - --reports, a Markdown page with each report as the models saw it, to read beside the CSV.

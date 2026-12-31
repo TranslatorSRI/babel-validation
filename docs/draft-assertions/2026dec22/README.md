@@ -79,7 +79,7 @@ To review:
 1. Open `review.csv` in a spreadsheet application, with [`reports.md`](./reports.md), which has each report as the
    models were given it, beside it.
 2. Read each `statement`, which gives the assertion with the names of its identifiers. In
-   `follows_from_report`, put one of the answers below. Blank means not reviewed yet. Judge from the report
+   `follows_from_report`, put one of the answers below. Blank means no verdict yet. Judge from the report
    alone, before looking at who wrote the statement or whether it passes. "(no conflation)" asks a stricter
    question than the same assertion without it, so it has a row of its own.
 3. If the report supports a statement that has no row, add one, with the `issue` and, in either the `statement` or the
@@ -140,6 +140,22 @@ Reading the results from left to right shows more than any one of them. `fail` t
 describes the problem, and a problem that has since been fixed. `pass` on every release, on a report that is older
 than the first, is one that never showed the problem: it may guard something that should stay true, or it may not
 be about the problem at all.
+
+### When the maintainers decided against the report
+
+Sometimes a model's statement asks for what the reporter wanted, and the maintainers then decided on something else. Such
+statements had been answered `yes` on Babel#70 and Babel#532, `opposite, might be right` on Babel#547 and `no` on
+Babel#558, which counts the same situation for the models on some issues and against them on others. So for these:
+
+- **The verdict is left blank until the maintainer gives one**, and a blank is left out of every score.
+- **`notes` has a coding agent's recommendation and its reason**, starting `Claude recommends`, after anything the
+  maintainer had already written there. An agent adds one only where the maintainer asks for it.
+- **The recommendation answers this column's question and no other:** does the statement follow from the original report?
+  What the maintainers decided later is not in that report, so it is a reason against using the assertion and not
+  against `yes`. `opposite, might be right` is for the other side: a statement, usually the maintainer's, whose opposite
+  the reporter asked for.
+- **Keep the note when filling in the verdict.** It marks the rows where the reviewer had seen a model's opinion first,
+  so that they can be counted separately.
 
 ### Scoring another model
 
@@ -218,7 +234,7 @@ and release notes, which disagree, and not by results.
 
 ## What it showed
 
-[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 219 of the 288 statements, and what to change
+[`curation.md`](./curation.md) summarises the maintainer's verdicts so far, on 208 of the 288 statements, and what to change
 in the next run. Where the two differ, go by that.
 
 What follows is a first reading of each pair as a whole, made by a coding agent.
