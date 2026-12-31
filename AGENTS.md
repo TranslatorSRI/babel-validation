@@ -111,6 +111,9 @@ note on both PRs saying how to reconcile them, whichever merges second. #194 cha
 `TestRow.BiolinkClasses` from a set to a list without this check, and found only afterwards
 that #175 and #176 both build on it as a set.
 
+Don't delete or rename the branch `draft-assertions-from-reports`, even though its PR (#233) is finished: a
+document outside GitHub links to it.
+
 ## Architecture
 
 ### Library (`src/babel_validation/`)
