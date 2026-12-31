@@ -93,6 +93,32 @@ These are the rows of `review.csv` where `maintainer` is not `yes` and `opus` or
 reviewed yet are about Babel#1169. Not all of the 97 are new: 17 of the 51
 are marked `implied` for the maintainer, because they must hold if what the maintainer did write holds.
 
+## What is left to judge
+
+Only the statements that a model wrote can change how usable or supported its drafts look. A `yes` on any row changes how
+complete they are.
+
+| Issue | Not reviewed yet | Of those, written by a model |
+|---|---:|---:|
+| [Babel#581](https://github.com/NCATSTranslator/Babel/issues/581) | 1 | 0 |
+| [Babel#595](https://github.com/NCATSTranslator/Babel/issues/595) | 2 | 1 |
+| [Babel#637](https://github.com/NCATSTranslator/Babel/issues/637) | 17 | 0 |
+| [Babel#708](https://github.com/NCATSTranslator/Babel/issues/708) | 3 | 2 |
+| [Babel#1165](https://github.com/NCATSTranslator/Babel/issues/1165) | 10 | 3 |
+| [Babel#1169](https://github.com/NCATSTranslator/Babel/issues/1169) | 23 | 17 |
+| [Babel#1215](https://github.com/NCATSTranslator/Babel/issues/1215) | 13 | 5 |
+| **All** | **69** | **28** |
+
+These are the rows of `review.csv` where `follows_from_report` is blank.
+
+Two verdicts already given may be looked at again. Babel#547 and Babel#558 look like the same situation: both models asked for
+the merge that the reporter wanted, and the maintainers decided to keep the two apart. They are answered differently:
+
+| | The models' statement, that the two are one | The maintainer's, that they are not |
+|---|---|---|
+| Babel#547 | `opposite, might be right` | `yes, from comment` |
+| Babel#558 | `no` | `yes` |
+
 ## What the maintainer noticed
 
 - **Models fill gaps from their own knowledge.** Babel#101 names no identifiers, so both models supplied ChEBI roles. For
