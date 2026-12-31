@@ -472,8 +472,11 @@ def all_edits(github: GitHub, node: dict) -> tuple[list[dict], bool]:
         after = page["pageInfo"]["endCursor"]
 
 
-def check_can_write(path: Path) -> None:
-    """Exit unless a file can be written at this path. Creates its directory, and leaves any file there as it is."""
+def check_can_write(path: Path, option: str = "--out") -> None:
+    """
+    Exit unless a file can be written at this path, which `option` gave. Creates its directory, and leaves
+    any file there as it is.
+    """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         existed = path.exists()
@@ -481,7 +484,7 @@ def check_can_write(path: Path) -> None:
         if not existed:
             path.unlink()
     except OSError as error:
-        sys.exit(f"Cannot write --out: {error}")
+        sys.exit(f"Cannot write {option}: {error}")
 
 
 def main(argv=None):

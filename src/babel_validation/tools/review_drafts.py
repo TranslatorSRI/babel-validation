@@ -87,7 +87,7 @@ from babel_validation.services.service_checks import (
     parse_babel_version,
 )
 from babel_validation.sources.github.github_issues_test_cases import _NoAliasSafeLoader
-from babel_validation.tools.assertion_authors import GitHub, get_token
+from babel_validation.tools.assertion_authors import GitHub, check_can_write, get_token
 from babel_validation.tools.babel_build import BuildNodeNorm, NotExtracted, ancestors_in, extract
 from babel_validation.tools.babel_names import find_names
 from babel_validation.tools.claims import claim_key, claim_text, claims, curie_key, parse, percent_decoded
@@ -769,14 +769,20 @@ def _curies_in_review(path: Path) -> set[str]:
     return {curie for claim in made for curie in _curies(claim)}
 
 
+def _check_can_save(out: Path) -> None:
+    """Fail now if a command could not save its output, as finding out at its end would lose up to ten minutes."""
+    without_google_links("")  # raises if a sheet ID in .env is malformed
+    check_can_write(out)
+
+
 def save_names(args) -> int:
     """Save what Babel's downloads call every CURIE in a review."""
     curies = _curies_in_review(args.review)
+    _check_can_save(args.out)
     # The reports as filed, not the reports page: its statements have names that came from here.
     items = json.loads(args.draft.read_text(encoding="utf8"))["items"]
     names = find_names(args.downloads, curies, "\n".join(map(_public_text, items)))
     record = without_google_links({"looked_for": sorted(curies), "names": names})
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf8")
     for warning in link_warnings([record]):
         print(f"Warning, check before committing: {warning}", file=sys.stderr)
@@ -792,13 +798,13 @@ def extract_build(args) -> int:
     if not babel_release_date(args.release):
         sys.exit(f"{args.release!r} is not a Babel release name such as '2022dec2'")
     curies = _curies_in_review(args.review)
+    _check_can_save(args.out)
     version, model = biolink_model(args.targets_ini, args.target)
     found = extract(args.build, curies)
     types = sorted({clique["type"] for clique in found["cliques"]})
     ancestors = {biolink_type: ancestors_in(model, biolink_type) for biolink_type in types}
     record = {"release": args.release, "biolink_model": version, "ancestors": ancestors} | found
     record = without_google_links(record)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(record, indent=1) + "\n", encoding="utf8")
 
     holding = {}
@@ -849,6 +855,9 @@ def build(args) -> int:
             sys.exit(f"--draft takes a new lower-case name for the model and a file, as opus=FILE, not {draft!r}")
         paths[model] = Path(path)
     items, drafts = load_drafts(paths)
+    # Now, because finding out at the end would lose every answer from GitHub and the services.
+    check_can_write(args.review, "--review")
+    check_can_write(args.reports, "--reports")
     earlier = without_google_links(read_review(args.review)) if args.review.exists() else []
     runner, releases = connect(args.targets_ini, args.target)
     runner.builds = load_builds(args.extract, releases)
@@ -879,7 +888,6 @@ def build(args) -> int:
     page = without_google_links("\n".join([REPORTS_HEADER.format(review=args.review.name), *sections]))
 
     write_review(args.review, rows)
-    args.reports.parent.mkdir(parents=True, exist_ok=True)
     args.reports.write_text(page, encoding="utf8")
     for warning in link_warnings([rows, page]):
         print(f"Warning, check before committing: {warning}", file=sys.stderr)

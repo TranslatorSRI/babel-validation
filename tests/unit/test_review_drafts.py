@@ -834,6 +834,50 @@ def test_an_extract_must_name_a_release(tmp_path, release):
         )
 
 
+def _commands_that_write(tmp_path):
+    """The arguments of each command that writes at its end, with every output path usable."""
+    draft, review = tmp_path / "opus.json", tmp_path / "review.csv"
+    draft.write_text(json.dumps({"items": [_item() | {"draft": {"text": "NONE"}}]}))
+    write_review(review, _build(*_drafts(opus=[])))
+    read, out = ["--review", str(review)], ["--out", str(tmp_path / "out.json")]
+    return {
+        "build": ["build", "--draft", f"opus={draft}", *read, "--reports", str(tmp_path / "reports.md")],
+        "names": ["names", "--downloads", str(tmp_path), "--draft", str(draft), *read, *out],
+        "extract": ["extract", "--build", str(tmp_path), "--release", "2022dec2", *read, *out],
+    }
+
+
+def _refuse_to_start(monkeypatch):
+    def slow(*args):
+        raise AssertionError("the slow part was started")
+
+    for name in ("connect", "find_names", "biolink_model", "extract"):
+        monkeypatch.setattr(review_drafts, name, slow)
+
+
+@pytest.mark.parametrize("unusable", ["a-directory", "a-file/output"])
+@pytest.mark.parametrize(
+    "command, option", [("build", "--review"), ("build", "--reports"), ("names", "--out"), ("extract", "--out")]
+)
+def test_an_unusable_output_path_is_refused_before_the_slow_part(tmp_path, monkeypatch, command, option, unusable):
+    arguments = _commands_that_write(tmp_path)[command]
+    (tmp_path / "a-directory").mkdir()
+    (tmp_path / "a-file").write_text("")
+    arguments[arguments.index(option) + 1] = str(tmp_path / unusable)
+    _refuse_to_start(monkeypatch)
+    with pytest.raises(SystemExit, match=f"Cannot write {option}: "):
+        review_drafts.main(arguments)
+
+
+@pytest.mark.parametrize("command", ["build", "names", "extract"])
+def test_a_malformed_sheet_id_is_refused_before_the_slow_part(tmp_path, monkeypatch, command):
+    arguments = _commands_that_write(tmp_path)[command]
+    monkeypatch.setenv("BABEL_VALIDATION_SHEET_ID", "https://example.org/not-an-id")
+    _refuse_to_start(monkeypatch)
+    with pytest.raises(RuntimeError, match="BABEL_VALIDATION_SHEET_ID does not look like"):
+        review_drafts.main(arguments)
+
+
 def test_drafts_of_different_assertions_are_refused(tmp_path):
     for name, reference in (("opus", "Resolves|A:1"), ("sonnet", "Resolves|A:2")):
         (tmp_path / name).write_text(json.dumps({"items": [_item(reference=reference) | {"draft": {"text": "NONE"}}]}))
