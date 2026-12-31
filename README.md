@@ -211,8 +211,9 @@ reporting a score. The comment at the top of
 [`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the
 comparison does not show.
 
-[`docs/draft-assertions/`](./docs/draft-assertions/README.md) records one run, on 2026-12-22, with each
-pair read by hand.
+[`docs/draft-assertions/`](./docs/draft-assertions/README.md) keeps the runs worth recording, each in a
+directory of its own named for its date, with the `--authors` file it read. The first is
+[the run of 2026-12-22](./docs/draft-assertions/2026dec22/README.md), with each pair read by hand.
 
 ## Use as a library
 
