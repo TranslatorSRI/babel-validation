@@ -46,6 +46,12 @@ def _count(n: int) -> str:
     return f"{_COUNT_WORDS.get(n, n)} parameter" + ("" if n == 1 else "s")
 
 
+def in_words(items: list[str], conjunction: str = "and") -> str:
+    """ "A", "A and B" or "A, B and C"."""
+    *rest, last = items
+    return f"{', '.join(rest)} {conjunction} {last}" if rest else last
+
+
 CONFLATIONS_KEY = "conflations"
 # How to write the option, for the end of an error message.
 _CONFLATIONS_USAGE = (
@@ -266,6 +272,32 @@ class AssertionHandler:
                 ConflatedNodeNorm(nodenorm, conflations).normalize_curies(list(curies))
 
         return prepared
+
+    def describe(self, params: ParamsList) -> str:
+        """What *params* asserts, in words for someone who does not know this assertion's syntax:
+        "CHEBI:15365 resolves with PUBCHEM.COMPOUND:2244". The dashboard shows it beside an issue.
+
+        Only call it with params that _rejection() accepts, as describe_params_list() does, and
+        which leave out a ``conflations=`` option. The words are as untrusted as the params in them.
+        The default names the assertion and lists its params; override it to say something better.
+        """
+        return f"{self.display_name()}: {', '.join(params)}"
+
+    def describe_params_list(self, params: ParamsList) -> tuple[str, ParamsList]:
+        """A params_list as it was written in an issue, in words, and the CURIEs it is about.
+
+        One that can never be evaluated is shown as written, with no CURIEs, because describe()
+        and curie_params() rely on params being in the right places. Raises ValueError for a
+        mistaken ``conflations=`` option, as making an Assertion of it does.
+        """
+        others, conflations = self.split_params(params)
+        others = [param.strip() for param in others]
+        if self.why_rejected(params) is not None:
+            return f"{self.display_name()}: {', '.join(others)} (cannot be tested as written)", []
+        words = self.describe(others)
+        if conflations != self.CONFLATIONS:
+            words += f", with {in_words(sorted(conflations)) + ' conflation only' if conflations else 'no conflation'}"
+        return words, self.curie_params(others)
 
     def _rejection(self, index: int, params: ParamsList, label: str) -> TestResult | None:
         """Why *params* cannot be evaluated, or None if it can be.

@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from babel_validation.assertions import NodeNormTest, ParamsList
+from babel_validation.assertions import NodeNormTest, ParamsList, in_words
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nodenorm import NodeNormService
 
@@ -19,6 +19,9 @@ class ResolvesHandler(NodeNormTest):
         "{{BabelTest|Resolves|MONDO:0005015|DOID:9351}}",
     ]
     YAML_PARAMS = "    - CHEBI:15365\n    - [MONDO:0005015, DOID:9351]"
+
+    def describe(self, params: ParamsList) -> str:
+        return f"{in_words(params)} {'resolves' if len(params) == 1 else 'each resolve'}"
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
@@ -60,6 +63,9 @@ class DoesNotResolveHandler(NodeNormTest):
                 f"but params_list {index} in {label} has {without_colon}"
             )
         return None
+
+    def describe(self, params: ParamsList) -> str:
+        return f"{in_words(params)} {'does' if len(params) == 1 else 'do'} not resolve"
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         for curie in params:
@@ -113,6 +119,9 @@ class ResolvesWithHandler(NodeNormTest):
 
     MIN_PARAMS = 2  # comparing one CURIE against nothing would pass vacuously
 
+    def describe(self, params: ParamsList) -> str:
+        return f"{params[0]} resolves with {in_words(params[1:])}"
+
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         first_good, results = _compare_resolutions(params, nodenorm)
 
@@ -154,6 +163,12 @@ class DoesNotResolveWithHandler(NodeNormTest):
     YAML_PARAMS = "    - [CHEBI:15365, CHEBI:16856]\n    - [CHEBI:5931, PUBCHEM.COMPOUND:16131098, conflations=none]"
 
     MIN_PARAMS = 2  # comparing one CURIE against nothing would fail vacuously
+
+    def describe(self, params: ParamsList) -> str:
+        if len(params) == 2:
+            return f"{params[0]} does not resolve with {params[1]}"
+        # It passes as soon as two of them differ.
+        return f"{in_words(params)} do not all resolve together"
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         first_good, results = _compare_resolutions(params, nodenorm)
@@ -207,6 +222,9 @@ class HasLabelHandler(NodeNormTest):
 
     def curie_params(self, params: ParamsList) -> ParamsList:
         return params[:1]
+
+    def describe(self, params: ParamsList) -> str:
+        return f'{params[0]} has the label "{params[1]}"'
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         curie = params[0]
@@ -272,6 +290,10 @@ class ResolvesWithTypeHandler(NodeNormTest):
                 f"in {label}, but params_list {index} is {params}"
             )
         return None
+
+    def describe(self, params: ParamsList) -> str:
+        biolink_type, *curies = params
+        return f"{in_words(curies)} {'has' if len(curies) == 1 else 'each have'} the type {biolink_type}"
 
     def test_params_list(self, params: ParamsList, nodenorm: NodeNormService, label: str = "") -> Iterator[TestResult]:
         expected_biolink_type = params[0]
