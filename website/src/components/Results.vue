@@ -38,6 +38,7 @@ import {
   formatCount,
   isInteresting,
   issueLink,
+  issueResultKey,
   rowLabel,
   serviceLinks,
   signature,
@@ -70,6 +71,9 @@ export default {
       loadError: null,
       filters: emptyFilters(),
       expandedKey: null,
+      // The issue a link asked for with ?issue=, until the report has loaded
+      // and says which test that is. Kept if it says none, to tell the reader.
+      wantedIssue: null,
       page: 1,
       pageSize: DEFAULT_PAGE_SIZE,
       pageSizes: PAGE_SIZES,
@@ -223,6 +227,19 @@ export default {
         this.report = await fetchReport(this.dataUrl);
       } catch (e) {
         this.loadError = String(e);
+        return;
+      }
+      if (this.wantedIssue) {
+        const key = issueResultKey(this.report.results, this.wantedIssue);
+        if (key) {
+          this.expandedKey = key;
+          this.wantedIssue = null;
+        }
+      }
+      // A link to one test can point far down a long page.
+      if (this.expandedKey) {
+        await this.$nextTick();
+        this.$el.querySelector?.('[aria-expanded="true"]')?.scrollIntoView?.({ block: 'center' });
       }
     },
     matchesOutcome(result) {
@@ -261,6 +278,8 @@ export default {
       this.filters.sig = SIGNATURE_PATTERN.test(sig) ? sig : '';
       this.filters.exp = params.get('exp') === '1';
       this.expandedKey = params.get('test');
+      // Only ever compared with the issues in the report, and shown as text.
+      this.wantedIssue = this.expandedKey ? null : (params.get('issue') ?? '').slice(0, 200) || null;
       const page = parseInt(params.get('page') ?? '1', 10);
       if (Number.isInteger(page) && page > 1 && page <= 10000) this.page = page;
       const pageSize = parseInt(params.get('ps') ?? '', 10);
@@ -284,7 +303,15 @@ export default {
       if (this.filters.exp) params.set('exp', '1');
       if (this.page > 1) params.set('page', String(this.page));
       if (this.pageSize !== DEFAULT_PAGE_SIZE) params.set('ps', String(this.pageSize));
-      if (this.expandedKey) params.set('test', this.expandedKey);
+      if (this.expandedKey) {
+        // An issue's link names the issue and not its test, so it is short
+        // enough to read and survives a change to the test's name. hasOwn for
+        // the same reason as in rows().
+        const results = this.report?.results ?? {};
+        const issue = Object.hasOwn(results, this.expandedKey) && results[this.expandedKey].issue;
+        if (issue && issueResultKey(results, issue) === this.expandedKey) params.set('issue', issue);
+        else params.set('test', this.expandedKey);
+      }
       const query = params.toString();
       // Always absolute. replaceState resolves a relative URL against the
       // *document base*, and Layout.astro emits <base href="/babel-validation/">,
@@ -314,6 +341,7 @@ export default {
       return explorerLink(key, result, this.targetNames);
     },
     toggleExpanded(key) {
+      this.wantedIssue = null;
       this.expandedKey = this.expandedKey === key ? null : key;
     },
   },
@@ -352,6 +380,11 @@ export default {
         :interesting="totalInteresting"
         @reset="resetFilters"
       />
+    </div>
+
+    <div v-if="wantedIssue" class="alert alert-warning" data-unknown-issue>
+      This run has no test for the issue {{ wantedIssue }}. Either its description has no BabelTest,
+      or it is not in a repository that is searched for them.
     </div>
 
     <!-- sticky-head-scroll: see theme.css. On a phone the table scrolls

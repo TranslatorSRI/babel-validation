@@ -79,7 +79,7 @@ describe('ExpectationsPanel', () => {
     const links = rows[0].findAll('a').map((a) => a.attributes('href'));
     expect(links).toEqual([
       'https://github.com/NCATSTranslator/Babel/issues/900',
-      `/babel-validation/results/?all=1&test=${encodeURIComponent(ISSUE_KEY).replace(/%20/g, '+')}`,
+      `/babel-validation/results/?all=1&issue=${encodeURIComponent('NCATSTranslator/Babel#900')}`,
     ]);
     // No result for #1125 in this run: nothing to link to.
     expect(rows[1].findAll('a')).toHaveLength(1);

@@ -45,6 +45,12 @@ text, and link it only through `expectationIssueLink()`, which needs the generat
 `issue_linked` as well as an id shaped like one. Nothing about an entry may link or identify
 the Google Sheet; a row is its service and row number.
 
+**Link to an issue's results with `?issue=org/repo#N`**, percent-encoded, as in
+`/results/?issue=NCATSTranslator%2FBabel%231171`. `?test=` takes a test's key, which is its
+pytest node ID and changes when the test does; the page still reads it, and writes it for tests
+that aren't an issue's. Once an issue has several tests (#183), `?issue=` has to show them all:
+today `issueResultKey()` returns one.
+
 **A query parameter must never index a JSON-parsed object directly.** `report.results` and
 each result's `outcomes` are plain objects, so they inherit `Object.prototype`: `?test=`,
 `?env=` or any other URL-supplied key can name `constructor`, `toString` or `valueOf` and
