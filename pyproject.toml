@@ -20,15 +20,21 @@ dependencies = [
 # Tools for working on this repository, not needed to use babel_validation, so they stay out of
 # the wheel's dependencies. `uv sync` and `uv run` install the dev group by default.
 # Nothing under src/ imports these: deepdiff, openapi-spec-validator and the pytest plugins are
-# used only by the suite under tests/.
+# used only by the suite under tests/, and marimo and the plotting libraries (matplotlib, numpy,
+# pandas, seaborn) only by the notebooks under log-analysis/.
 [dependency-groups]
 dev = [
     "deepdiff>=8.6.1",
+    "marimo[recommended]>=0.23.13",
+    "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
     "openapi-spec-validator>=0.7.2",
+    "pandas>=3.1.1",
     "pytest-subtests",
     "pytest-timeout>=2.4.0",
     "pytest-xdist[psutil]",
     "ruff>=0.14.14",
+    "seaborn>=0.13.2",
 ]
 
 [project.urls]
@@ -76,9 +82,6 @@ markers = [
 # alike, plus TID251 (below), which is ours alone. CI runs `ruff check` and `ruff format --check`.
 [tool.ruff]
 line-length = 120
-# log-analysis/ holds exploratory notebooks, not maintained code: one cell does not even parse.
-# Linting them would gate CI on scratch work nobody imports.
-extend-exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
 select = [

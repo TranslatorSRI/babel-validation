@@ -33,6 +33,10 @@ fail and a closed issue's to pass, whatever the reason it was closed
 ([#228](https://github.com/TranslatorSRI/babel-validation/issues/228)), so move or delete an
 issue's assertions before closing it as a duplicate or as not planned.
 
+To add assertions to an issue that someone else filed, append them below its text, as Babel's
+[Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue)
+describes.
+
 ## Params Lists
 
 Each assertion can be invoked with one or more **params lists** — independent groups of

@@ -171,7 +171,8 @@ expectations are kept in this repository.
 An issue's author is whoever reported the problem; who turned the report into a test is in the
 issue's edit history. `assertion_authors` reads that history for every issue and pull request
 that carries an assertion, and writes one JSON record for each: who opened it, who first put an
-assertion in it and when, and, where the assertion was added later, the report as it stood
+assertion in it and when, every later change to its assertions with the claims it added and
+removed (`assertion_history`), and, where the assertion was added later, the report as it stood
 before. Those report-and-assertion pairs are what an automatic way of drafting assertions from
 reports would be measured against.
 
@@ -181,9 +182,47 @@ $ uv run python -m babel_validation.tools.assertion_authors \
 ```
 
 It prints the counts and writes the records, with issue titles and bodies, to `--out`; `data/`
-is gitignored. The comment at the top of
-[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the counts
-do and do not mean.
+is gitignored. Google links are replaced in the records, because one can hold a sheet's ID, and each
+other domain they link to gets one warning, as do links to GitHub that may hold a password or token, to
+check before sharing the file. The comment at the top of
+[`assertion_authors.py`](./src/babel_validation/tools/assertion_authors.py) says what the fields
+and counts do and do not mean.
+
+#### Can a model draft the assertion from the report?
+
+`draft_assertions` takes those report-and-assertion pairs, gives each report to a language model
+through Claude Code (`claude -p`, with every tool turned off, so it cannot query NodeNorm or
+NameRes), and compares the draft with the assertions the issue carries today: whether it parses,
+which claims and CURIEs it shares, and which CURIEs it took from somewhere other than the report.
+CURIEs that differ only in case or percent-encoding count as the same, with a warning, so that the
+issue's assertions can be corrected.
+
+```shell
+$ uv run python -m babel_validation.tools.draft_assertions \
+    --authors data/assertion-authors/assertion-authors.json \
+    --out data/draft-assertions/draft-assertions.json --model claude-opus-5-5
+```
+
+It needs Claude Code installed and signed in, and prints a summary of the counts. To compare the drafts of
+an earlier run again without asking the model, after a change to the comparison or to the issues'
+assertions, add `--rescore` and that run's output. Claude Code
+tells the model your account's email address, which a report could get it to repeat, so read
+`--out` before sharing it. The counts are exact matches only: a draft can say the same thing with an equivalent identifier, or be right
+where the hand-written assertion is wrong, so read the pairs where the two disagree before
+reporting a score. The comment at the top of
+[`draft_assertions.py`](./src/babel_validation/tools/draft_assertions.py) says what else the
+comparison does not show.
+
+[`docs/draft-assertions/`](./docs/draft-assertions/README.md) keeps the runs worth recording, each in a
+directory of its own named for its date, with the `--authors` file it read. The first is
+[the run of 2026-12-22](./docs/draft-assertions/2026dec22/README.md).
+
+Whether a draft is any good, rather than whether it agrees with the maintainer, is for a person to judge.
+`review_drafts` lists every statement that the maintainer or a model made about each report in one CSV, with
+whether it passes on each Babel release that NodeNorm ES holds or that was restored from backup, and works out from the verdicts how many of a
+model's assertions follow from the report and how many it missed. That run's page says
+[how to review them](./docs/draft-assertions/2026dec22/README.md#judging-each-assertion) and how to add another model, and
+[`curation.md`](./docs/draft-assertions/2026dec22/curation.md) summarises the verdicts so far.
 
 ## Use as a library
 
@@ -254,8 +293,11 @@ format them with `!r` before they reach a terminal or a web page.
 
 ## Log Analysis
 
-The Jupyter Notebook in `log-analysis/` contains some basic analysis of the
-logs from NodeNorm (and, someday, NameRes) instances.
+Two marimo notebooks analyse request logs: `log-analysis/nodenorm/analyze_nodenorm_logs.py` for
+NodeNorm and `log-analysis/nameres/analyze_nameres_logs.py` for NameRes autocomplete lookups. Each
+reads every log export in its service's directory under `data/log-analysis/`, which is gitignored,
+and its first cell or the README beside it says how to get the logs. Open one with
+`uv run marimo edit <notebook>`.
 
 ## The dashboard website
 

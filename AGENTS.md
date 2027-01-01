@@ -9,8 +9,9 @@ Babel Validation is a test suite and web tools for validating outputs from [Babe
 ## About these files
 
 Agent instructions live in `AGENTS.md` files: this one, `tests/AGENTS.md` (writing tests),
-`website/AGENTS.md` (the dashboard) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm
-ES investigations). **Before writing or changing anything under `tests/` or `website/`, read
+`website/AGENTS.md` (the dashboard), `log-analysis/AGENTS.md` (the marimo log-analysis
+notebooks) and `tests/nodenorm/by_issue/biothings/AGENTS.md` (NodeNorm ES investigations).
+**Before writing or changing anything under `tests/`, `website/` or `log-analysis/`, read
 that directory's `AGENTS.md`**, because not every agent loads it for you. Claude Code loads a
 subdirectory's file only when it opens a file there with the Read tool, so writing a new file
 there does not load it; some other agents load only the files between the repository root and
@@ -136,12 +137,20 @@ it. To fix a branch cut before the rename, run
 - `core/babel_release.py` — recognises Babel release names (`2026sep24`, `2026sep24-dev`) and orders them by date; standard library only, so usable outside the test suite
 - `core/expectations.py` — loads and checks `tests/expectations.yaml` (`load_expectations()`, `Expectations.for_sheet_row()`, `for_issue()`); it only reads the file, and the expectation is applied where it is set: `GoogleSheetTestCases.test_rows()` for rows, `tests/github_issues/test_github_issues.py` for issues
 - `services/service_checks.py` — test-facing checks over NodeNorm/NameRes responses: the cached NodeNorm and NameRes `/status` and OpenAPI document fetches (`get_status()`, `get_openapi()`), `nodenorm_version()`, `nameres_version()` and `require_babel_release()` for gating a test on a release, `offered_babel_releases()` and `babel_release_params()` for asking NodeNorm ES for a particular release it holds, `biolink_model_version()` and `require_biolink_model()` for gating one on the Biolink Model NodeNorm loads, the OpenAPI `x-translator` and backend checks, `get_normalized_node()`, and `truncated_repr()` for putting service output into an assertion message
-- `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching
+- `services/nodenorm.py` — `CachedNodeNorm`: wraps the NodeNorm `get_normalized_nodes` API with per-instance caching; `ConflatedNodeNorm` and `ReleaseNodeNorm` wrap it in turn to ask every question with one set of conflations, or about one Babel release (NodeNorm ES only)
 - `services/nameres.py` — `CachedNameRes`: wraps the NameRes `lookup`/`bulk-lookup` APIs with per-instance caching
+- `tools/nameres_logs.py` — reads NameRes lookup logs (CloudWatch Logs Insights JSON exports) from a directory: `parse_record()` reads one lookup line in any NameRes version's format, and `load_exports()` keeps each autocomplete lookup once, with a summary per file; standard library only, used by `log-analysis/nameres/analyze_nameres_logs.py`
+- `tools/nodenorm_logs.py` — reads NodeNorm request logs (Loki exports, loose or in tar archives) from a directory into per-request columns, de-duplicated, with a `FileSummary` per file saying what was read and skipped; standard library only, used by `log-analysis/nodenorm/analyze_nodenorm_logs.py`
 - `sources/google_sheets/google_sheet_test_cases.py` — `GoogleSheetTestCases`: downloads and parses the shared Google Sheet into `TestRow` instances and pytest `ParameterSet` lists
 - `sources/github/github_issues_test_cases.py` — `parse_babel_tests()` turns issue-body text into `Assertion` objects (plain strings, no PyGithub `Issue`, so other tools can build and pickle them); `GitHubIssuesTestCases` finds and fetches the issues
 - `runner.py` — `run_assertions()`/`run_issue_tests()` return `IssueReport`s and own the expectation rules (an open issue whose tests all pass is `closeable`, a closed one with a failure is `reopened`, and one whose assertions produced no results `tested_nothing`; `needs_attention` covers that, an unknown assertion name and an error, none of which `closeable` or `reopened` can flag). An issue that cannot be parsed or run gets an `error` on its own report, with the results gathered before it, rather than raising and losing every other issue's report; `tests/github_issues/test_github_issues.py` maps a report onto pytest outcomes. `babel_validation/__init__.py` exports the names other repositories may rely on (README, "Use as a library")
-- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added. `versions_of()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/assertion_authors.py` — records who wrote each BabelTest assertion, from GitHub's edit history of each issue body (`userContentEdits`, GraphQL only), with the report as it stood before the assertion was added and an `assertion_history` of each later change, in claims (`claims.py`). `versions_of()`, `assertion_history()`, `describe()` and `summarise()` are pure and take literal nodes, so its tests need no network; it takes `SEARCH_KEYWORDS`, `search_query()`, `body_has_tests()` and `read_repositories()` from `github_issues_test_cases.py`, as the harness does, so what it searches for and what "carries an assertion" means cannot drift from what the harness runs
+- `tools/claims.py` — `parse()` reads assertions as the harness would, returning an error rather than raising, and `claims()` splits them into the separate statements they make, so that two sets can be compared whatever their syntax or order. `compare_claims()` matches claims whose CURIEs differ only in case or percent-encoding, and lists them, because Translator mostly treats CURIEs as case-insensitive (labels, synonyms and Biolink types must match exactly, as the harness compares them); compare CURIEs from different texts with its `curie_key()`, and keep the spelling as written so that the difference can be reported. Pure; it is a module of its own because `draft_assertions.py` imports `assertion_authors.py`, so what both need can be in neither
+- `tools/links.py` — `without_google_links()` and `link_warnings()`, for any tool that writes issue text to a file that may be committed (see "Untrusted Input"); `assertion_authors.py` and `draft_assertions.py` use both
+- `tools/draft_assertions.py` — gives each report-and-assertion pair from `assertion_authors.py`'s output to a model through `claude -p` and compares the draft with the issue's assertions. It takes the pairs from `assertion_authors.summarise()` and parses and compares with `claims.py`, which uses `parse_babel_tests()`, so neither definition can drift. An assertion's CURIEs come from its handler's `curie_params()` (`tested_curies()`), never from a regex over its text, which would cut some short and count those in labels and YAML comments. The report is an untrusted issue body, so the model must run with every tool, MCP server and settings source off, and with every `@` in the report replaced and attachments disabled, because Claude Code attaches the contents of any file a prompt mentions as `@path` even with no tools; `tests/unit/test_draft_assertions.py` checks all of these
+- `tools/review_drafts.py` — lists every statement (`claims.py`) that the maintainer or a model made about each report in one CSV, `docs/draft-assertions/2026dec22/review.csv`, for a person to judge, and scores each model from the verdicts. **Never decide what goes in its `follows_from_report` or `notes` columns**, even as a suggestion: they are the independent standard that models are scored against. Enter only what the maintainer has told you to, such as the rule for statements that the maintainer and a model both made (`docs/draft-assertions/2026dec22/README.md`). `build` keeps both columns, and any row that has either, matching rows on `issue` and `assertion`, so run `check` on an edited file before `build` or a commit: it compares the file with the last commit, and a changed `assertion` would otherwise look like a row that the maintainer added. `statement` is the same thing for reading, with names that can change. `implied()` may only say that one statement follows from others where that holds whatever Babel does, because a wrong `implied` hides something a model left out
+- `tools/babel_build.py` — answers as NodeNorm would about a Babel release that NodeNorm ES no longer holds, from the build's own `compendia/` and `conflation/`: `extract()` keeps the cliques that hold the CURIEs asked about, and `BuildNodeNorm` is a `NodeNormService` over them. `review_drafts extract` and `review_drafts build --extract` use it. It must never turn something unknown into an answer: a CURIE nobody looked for raises `NotExtracted`, a build that is cut short or still being copied is an error, and one that has a CURIE in two cliques is asked each way (`readings()`)
+- `tools/babel_names.py` — `find_names()` says what an identifier is called when Babel's output has no name for it, from the `babel_downloads/` of a Babel checkout; `review_drafts names` saves the names it needs. What it finds is committed here, so a name that UMLS marks as restricted (`SRL` other than 0) may be used only if a public report gives it for that identifier. Pass it the reports alone, never a file that has names from it
 - `tools/release_triage.py` — sorts one target's `--report-jsonl` outcomes by what to do about them after a Babel release (rows and issues needing an entry in `tests/expectations.yaml`, entries to delete, tests to read) and proposes the entries with `reason: TODO`; `--baseline` lists what changed between two runs. It takes `parse_nodeid`, `classify_record`, `annotate_result`, `is_blocklist` and `sanitize` from `generate_report.py`, so it counts outcomes as the dashboard does, escapes everything it prints and never describes a blocklist test. It reads each test's outcome against the entry its run applied (the `row_expectation` and `issue_expectation` properties), not against the file as it is now, so a test that an entry can apply to must record that property. On a target other than `ci` it only lists where that target differs, since the file is kept for `ci`
 
 Before writing a `requests` call to NodeNorm or NameRes and its checks — in a test, a tool such
@@ -307,6 +316,11 @@ sees every value before anything formats it. For assertion params that is
 `AssertionHandler._rejection()`, because the per-handler CURIE check skips whatever
 `curie_params()` excludes and is turned off entirely by `VALIDATE_CURIES = False`.
 
+**`claude -p` reads files that its prompt names, even with `--tools ""`.** Claude Code expands an
+`@path` in the prompt itself and attaches the file's contents, so an issue body containing `@.env`
+would have put its secrets in front of the model. `draft()` in `tools/draft_assertions.py` shows
+what to do before piping outside text to it.
+
 **Never let outside text choose what we fetch.** `get_issues_by_ids()` takes an ID that decides
 which repository we read assertions from, and its `[^#]+` group admits slashes — so check the
 allowlist *before* the call, or the value reaches the GitHub API as a URL path.
@@ -349,6 +363,17 @@ through the generator, so a test uses it only after `validate_source_url()` with
 one of the four public repositories in `TestRow.PUBLIC_SOURCE_REPOSITORIES`: pytest's long
 traceback prints `test_row = TestRow(...)` for every failure (#197).
 
+**A tool that saves issue text can save a sheet link with it**: issues and their old versions
+link to sheets. Pass the output of any tool that may be committed through
+`without_google_links()` in `tools/links.py`, which replaces every Google link (a sheet's ID also
+works in Drive, API, redirect and percent-encoded links) and the configured sheet IDs with
+`GOOGLE-LINK-REMOVED`, then print its `link_warnings()`: one line for each other domain linked
+to, and for links to GitHub that may hold a password or token, to be checked before committing.
+Pass it the whole output rather than only the parts that came from an issue: a model's answer can
+repeat a link. A warning about a link names only its domain, because the
+link itself can hold a secret and the warning ends up in logs and transcripts. Do this before the
+first commit, because removing a link in a later one leaves it in the history.
+
 **Do not read `.env`, and do not print the variables it sets.** Everything a coding agent
 reads goes into a transcript that is stored, replayed and pasted into issues, so `cat .env`,
 `Read`ing it, `grep`ping it, `echo $BABEL_VALIDATION_SHEET_ID` or printing a CSV export URL
@@ -382,7 +407,7 @@ the two halves of the codebase disagreed about where the cache was.
 
 ## Key Dependencies
 
-- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
+- Python >=3.11, pytest, requests, pygithub, pyyaml, filelock, python-dotenv (runtime: `[project] dependencies`); deepdiff, openapi-spec-validator, the pytest plugins, ruff, and marimo, matplotlib, numpy, pandas and seaborn for the notebooks in `log-analysis/` (the `dev` dependency group, which `uv sync`/`uv run` install but the wheel does not)
 - `uv` 0.4.27 or later for Python dependency management (no requirements.txt — uses pyproject.toml): it is the first release that reads PEP 735 `[dependency-groups]`, where the `dev` group is declared. The `revision` at the top of `uv.lock` does not set the minimum: uv only refuses a lockfile with a higher `version` (https://docs.astral.sh/uv/concepts/resolution/#lockfile-versioning), and a newer uv bumping `revision` is harmless churn
 
 ## Testing Patterns
@@ -422,7 +447,15 @@ issue, so they stay here:
   hypothetical — issue #115 was filed with a marker in it and immediately failed the live suite.
   Quote a partial marker instead, dropping the closing `}}`, which the pattern needs to match. A
   one-line ```` ```yaml babel_tests: ``` ```` in prose is already safe: the block pattern requires a
-  newline after the key.
+  newline after the key. This is about *describing* the syntax: a block meant to run as a test of the
+  issue belongs in its description.
+- **To add tests to someone else's issue, follow Babel's rule**,
+  [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue):
+  append them below the author's text, leave that text alone, and don't put back tests that someone
+  removed. The one thing in the author's text that may change is a BabelTest that can't work as
+  written, or whose issue is being closed as a duplicate or not planned. The rule covers every
+  repository in the `Repositories` list, this one included, and is kept there because that is where
+  such issues are filed and where reporters are sent to read about it. Don't copy it here.
 - To check behaviour when no GitHub token is available, run with `GITHUB_TOKEN=` (set but
   empty) rather than unsetting it: `dotenv.load_dotenv()` will not override a key already
   present in `os.environ`, so this defeats the token in the developer's `.env` file
