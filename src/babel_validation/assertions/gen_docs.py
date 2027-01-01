@@ -51,6 +51,10 @@ fail and a closed issue's to pass, whatever the reason it was closed
 ([#228](https://github.com/TranslatorSRI/babel-validation/issues/228)), so move or delete an
 issue's assertions before closing it as a duplicate or as not planned.
 
+Beware when *discussing* the syntax in an issue: a complete `{{BabelTest|...}}` marker is run
+wherever it appears in the description, backticks included, and an unrecognised assertion name
+fails the run rather than being ignored. Quote a partial marker instead, without the closing `}}`.
+
 To add assertions to an issue that someone else filed, append them below its text, as Babel's
 [Tests added to someone else's issue](https://github.com/NCATSTranslator/Babel/blob/main/docs/Triage.md#tests-added-to-someone-elses-issue)
 describes.
