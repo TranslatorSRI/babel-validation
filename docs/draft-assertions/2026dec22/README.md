@@ -1,7 +1,7 @@
 # Can a model draft a report's assertions? A run of 2026-12-22
 
 This is a record of one run of [`draft_assertions`](../../../src/babel_validation/tools/draft_assertions.py)
-(README, "Can a model draft the assertion from the report?"), with a coding agent's reading of each pair. The three JSON
+([what it does](../README.md#can-a-model-draft-the-assertion-from-the-report)), with a coding agent's reading of each pair. The three JSON
 files beside this page are its inputs and outputs, so the counts below can be checked against them, except
 that they were written again a day later ([below](#the-later-files)).
 

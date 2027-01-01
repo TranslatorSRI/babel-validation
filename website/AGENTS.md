@@ -18,7 +18,7 @@ The dashboard fetches `data/report.json` and `data/history.jsonl`, which are git
 `npm run fetch-data` downloads the live site's copies into `website/public/data/` — the
 quickest way to get real data for frontend work. To make them from scratch instead, run
 `pytest --report-jsonl` plus `uv run python -m babel_validation.tools.generate_report`
-(see the root README).
+(see `README.md` here).
 
 Two CI traps you can hit without opening a file here — `npm ci` refusing a lockfile, and the
 root `.gitignore` swallowing any directory named `lib` — are in the root `AGENTS.md`, under

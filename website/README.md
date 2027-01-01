@@ -27,8 +27,16 @@ Nothing here queries NodeNorm or NameRes. The site renders two files that
 - **`data/history.jsonl`** — one summary line per run, appended to the previously published file.
 
 To work against real data locally, `npm run fetch-data` downloads the published copies into
-`public/data/`, which is gitignored. Or generate your own from a test run — see
-`generate_report.py`'s header for the invocation.
+`public/data/`, which is gitignored. Or generate your own from a test run against a couple of
+environments, from the repository root:
+
+```shell
+$ uv run pytest tests/nodenorm/test_nodenorm_from_gsheet.py tests/nameres/test_nameres_from_gsheet.py \
+      --target dev --target prod -n 8 --report-jsonl raw/local.jsonl
+$ uv run python -m babel_validation.tools.generate_report --raw-dir raw \
+      --targets-ini tests/targets.ini --out-dir website/public/data
+$ cd website && npm install && npm run dev
+```
 
 ## Commands
 
