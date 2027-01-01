@@ -93,7 +93,8 @@ export default {
       </a>
     </div>
     <div class="table-responsive">
-      <table class="table table-dense align-middle mb-0">
+      <!-- stack-on-phone: see theme.css. The reason is the point of this table. -->
+      <table class="table table-dense align-middle stack-on-phone mb-0">
         <tbody>
           <template v-for="group in groups" :key="group.key">
             <tr class="table-group">
