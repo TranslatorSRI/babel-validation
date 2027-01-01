@@ -108,6 +108,17 @@ html {
   }
 }
 
+/* An expanded row of the results table is as wide as the table, which on a phone
+   is wider than the screen. Its text stays within the screen and in view while
+   the badges above it scroll sideways. 3rem is the page's and the cell's padding. */
+@media (max-width: 767.98px) {
+  .row-detail {
+    position: sticky;
+    left: 0.5rem;
+    max-width: calc(100vw - 3rem);
+  }
+}
+
 /* A table whose rows are mostly a sentence or two: on a phone, scrolling it
    sideways would mean scrolling once per line to read one, so each row becomes
    a block with its cells one above the other. */

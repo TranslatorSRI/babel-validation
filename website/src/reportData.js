@@ -23,6 +23,14 @@ export const KIND_HEADINGS = {
   blocklist: 'Blocklist',
 };
 
+// What the filter bar calls the tests of one kind when it shows no other.
+export const KIND_NOUNS = {
+  issue: 'GitHub issue tests',
+  gsheet: 'Google Sheet tests',
+  other: 'other tests',
+  blocklist: 'blocklist tests',
+};
+
 export const ALL_KINDS = ['issue', 'gsheet', 'other', 'blocklist'];
 
 export const ALL_OUTCOMES = [
@@ -348,6 +356,117 @@ export function issueResultKey(results, issue) {
     }
   }
   return null;
+}
+
+// --- GitHub issue tests ----------------------------------------------------
+// An issue passes or fails as a whole, and what that means depends on whether
+// the issue is open. Readers arrive at these rows from outside the project, so
+// they get words where the other rows have pytest's outcome names. The filters
+// and the URL keep pytest's names for every kind.
+
+// "open" or "closed" when the run tested it, or null for a report made before
+// the run recorded it.
+export function issueState(result) {
+  return result?.kind === 'issue' && ['open', 'closed'].includes(result.state)
+    ? result.state
+    : null;
+}
+
+// Whether the issue's tests are expected to fail: an open issue's are, unless
+// its entry in tests/expectations.yaml says otherwise. Null if it isn't known.
+function issueExpectedToFail(result) {
+  const entry = expectationOf(result);
+  if (entry) return entry.expect === 'fail';
+  const state = issueState(result);
+  return state ? state === 'open' : null;
+}
+
+// The badge for one outcome of a result.
+export function outcomeLabel(result, outcome) {
+  if (result.kind === 'issue') {
+    if (outcome === 'xpassed') return 'now passes';
+    if (outcome === 'xfailed') {
+      if (issueState(result) === 'open') return 'known bug';
+      if (issueState(result) === 'closed') return 'fix pending';
+    }
+  }
+  return OUTCOME_LABELS[outcome];
+}
+
+// A sentence saying what one outcome of an issue test means, or null where
+// there is nothing to add to the badge.
+export function issueOutcomeMeaning(result, outcome) {
+  const state = issueState(result);
+  if (!state) return null;
+  const expectedToFail = issueExpectedToFail(result);
+  switch (outcome) {
+    case 'xfailed':
+      return state === 'open'
+        ? 'The issue is open and at least one of its tests fails, as expected.'
+        : 'The issue is closed but at least one of its tests still fails, for the reason given below.';
+    case 'xpassed':
+      return state === 'open'
+        ? 'Every test passes although the issue is open. It may be fixed, which someone has to check before closing it.'
+        : 'Every test passes now, so the fix has arrived and the entry saying otherwise can be deleted.';
+    case 'passed':
+      return state === 'open'
+        ? 'Every test passes. The issue is still open for the reason given below.'
+        : 'The issue is closed and every test passes.';
+    case 'failed':
+    case 'error':
+      if (expectedToFail) {
+        return 'The tests could not all be run, because of an outage or a mistake in one of them.';
+      }
+      return state === 'open'
+        ? 'At least one test fails or could not be run, although all of them were expected to pass.'
+        : 'The issue is closed but at least one test fails or could not be run. The fix may not have reached this environment, or the problem may be back.';
+    default:
+      return null;
+  }
+}
+
+// What an issue's tests assert, as the generator published it: `total` counts
+// them all, and `statements` may be fewer. An entry of any other shape is left
+// out, and null means there is nothing to show.
+export function issueAssertions(result) {
+  const asserts = result?.kind === 'issue' ? result.asserts : null;
+  if (!Array.isArray(asserts?.statements)) return null;
+  const statements = asserts.statements
+    .filter((statement) => typeof statement?.text === 'string')
+    .map((statement) => ({
+      text: statement.text,
+      curies: (Array.isArray(statement.curies) ? statement.curies : []).filter(
+        (curie) => typeof curie === 'string'
+      ),
+    }));
+  if (!statements.length) return null;
+  const total = Number.isInteger(asserts.total) ? asserts.total : 0;
+  return { total: Math.max(total, statements.length), statements };
+}
+
+// Babel Explorer showing a statement's CURIEs side by side in the environments
+// that ran the test, or null if it has none. Cut at 20, as a URL has a limit.
+export function curiesExplorerLink(curies, result, targetNames) {
+  if (!curies.length) return null;
+  const params = curies.slice(0, 20).map((curie) => `curie=${encodeURIComponent(curie)}`);
+  for (const target of targetNames) {
+    if (Object.hasOwn(result.outcomes, target)) params.push(`target=${encodeURIComponent(target)}`);
+  }
+  return `https://translatorsri.github.io/babel-explorer/nodenorm/?${params.join('&')}`;
+}
+
+// Everything the search box looks through for one row, in lower case: what the
+// row shows, and for an issue what its tests assert, so that a CURIE finds the
+// issues that test it.
+export function searchText(key, result) {
+  const parts = [rowLabel(key, result), key, result.category ?? ''];
+  if (result.kind === 'issue') {
+    if (typeof result.title === 'string') parts.push(result.title);
+    for (const { text, curies } of issueAssertions(result)?.statements ?? []) {
+      parts.push(text, ...curies);
+    }
+  }
+  return parts.join('\n').toLowerCase();
 }
 
 // What the landing page lists, or null for a report made without the file

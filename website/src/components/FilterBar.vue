@@ -13,6 +13,8 @@
   markup or a URL path.
 -->
 <script>
+import { KIND_NOUNS } from '../reportData.js';
+
 export default {
   props: {
     filters: { type: Object, required: true },
@@ -44,6 +46,13 @@ export default {
   },
   beforeUnmount() {
     this.observer?.disconnect();
+  },
+  computed: {
+    // "GitHub issue tests" if that is the only kind showing, else "tests".
+    noun() {
+      const [kind, ...others] = this.filters.kinds;
+      return (!others.length && KIND_NOUNS[kind]) || 'tests';
+    },
   },
   methods: {
     publishHeight() {
@@ -79,8 +88,8 @@ export default {
       type="search"
       class="form-control form-control-sm"
       style="max-width: 20rem"
-      placeholder="Search test, query or category"
-      aria-label="Search test, query or category"
+      placeholder="Search test, issue, CURIE or category"
+      aria-label="Search test, issue, CURIE or category"
     />
 
     <!-- flex-wrap: the six outcomes are ~365px together, wider than a 360px
@@ -200,9 +209,13 @@ export default {
       Could not access the clipboard — copy the address bar instead; it carries the same filters.
     </div>
     <div v-if="filters.interestingOnly" class="small text-body-secondary w-100">
-      Showing the {{ interesting.toLocaleString('en-US') }} tests that fail, pass unexpectedly, or
-      differ across environments. Switch off “Interesting only” for all
-      {{ total.toLocaleString('en-US') }}.
+      Showing only the {{ noun }} that fail, pass unexpectedly, or differ across environments:
+      {{ interesting.toLocaleString('en-US') }} of {{ total.toLocaleString('en-US') }}.
+      <button
+        type="button"
+        class="btn btn-link btn-sm p-0 align-baseline"
+        @click="filters.interestingOnly = false"
+      >Show all {{ total.toLocaleString('en-US') }} {{ noun }}</button>
     </div>
   </div>
 </template>

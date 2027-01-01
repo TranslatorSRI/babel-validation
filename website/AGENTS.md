@@ -45,6 +45,13 @@ text, and link it only through `expectationIssueLink()`, which needs the generat
 `issue_linked` as well as an id shaped like one. Nothing about an entry may link or identify
 the Google Sheet; a row is its service and row number.
 
+**An issue's row uses words, not pytest's outcome names**: get a badge's text from
+`outcomeLabel()` and the sentence explaining it from `issueOutcomeMeaning()`, which depend on
+the issue's state and its `expectation` ("known bug" for an open issue that fails as expected,
+"fix pending" for a closed one). `issueState()` and `issueAssertions()` return null for a
+report made before the run recorded them. The filters and the URL keep pytest's names. An
+issue's title and assertions are text that anyone with a GitHub account can write.
+
 **Link to an issue's results with `?issue=org/repo#N`**, percent-encoded, as in
 `/results/?issue=NCATSTranslator%2FBabel%231171`. `?test=` takes a test's key, which is its
 pytest node ID and changes when the test does; the page still reads it, and writes it for tests
