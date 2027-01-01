@@ -16,7 +16,9 @@ import {
   ALL_OUTCOMES,
   OUTCOME_LABELS,
   STATUS_SECTIONS,
+  deploymentGroups,
   formatCount,
+  statusMajority,
 } from '../reportData.js';
 
 export default {
@@ -34,6 +36,20 @@ export default {
           this.targetNames.some((t) => this.statusValue(row, t) != null)
         ),
       }));
+    },
+    comparisons() {
+      const shared = [];
+      const majorities = new Map();
+      for (const section of this.sections) {
+        const groups = deploymentGroups(this.report.targets, this.targetNames, section.key);
+        for (const names of groups) {
+          if (names.length > 1) shared.push({ service: section.title, names });
+        }
+        for (const row of section.rows) {
+          if (row.compare) majorities.set(row, statusMajority(this.report.targets, groups, row));
+        }
+      }
+      return { shared, majorities };
     },
     countRows() {
       // Always show the outcomes that carry meaning; the rarer ones only when
@@ -72,28 +88,10 @@ export default {
       const info = this.report.targets[target];
       if (statusRow.danger?.(info)) return 'cell-broken';
       // Only rows the environments should agree on: see `compare` in STATUS_SECTIONS.
-      if (!statusRow.compare) return '';
-      // A service that reports nothing is not an odd one out: the majority is
-      // found among reported values only, and shading the em dash too made it
-      // look like a disagreement, but only on days the others disagreed.
-      if (this.statusValue(statusRow, target) == null) return '';
-      // Highlight the odd ones out when environments disagree, e.g. every
-      // environment on Babel 2025sep1 except exp.
-      const values = this.targetNames.map((t) => this.statusValue(statusRow, t));
-      const distinct = new Set(values.filter((value) => value != null));
-      if (distinct.size <= 1) return '';
-      const tally = new Map();
-      for (const value of values) {
-        if (value != null) tally.set(value, (tally.get(value) ?? 0) + 1);
-      }
-      const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
-      // A tie has no odd one out. Three environments on the new Babel version
-      // and three on the old is exactly what mid-promotion looks like, and
-      // picking a winner by Map insertion order would shade half the row amber
-      // to say nothing.
-      if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return '';
-      const majority = ranked[0][0];
-      return this.statusValue(statusRow, target) === majority ? '' : 'cell-differs';
+      const majority = this.comparisons.majorities.get(statusRow);
+      if (majority == null) return '';
+      const value = this.statusValue(statusRow, target);
+      return value != null && value !== majority ? 'cell-differs' : '';
     },
     database(target, name) {
       return this.report.targets[target].nodenorm_status.databases?.[name] ?? null;
@@ -103,6 +101,13 @@ export default {
 </script>
 
 <template>
+  <p
+    v-for="{ service, names } in comparisons.shared"
+    :key="service + names[0]"
+    class="small text-body-secondary mb-1"
+  >
+    {{ service }} is shared by {{ names.join(', ') }}. It counts once when highlighting differences.
+  </p>
   <table class="table table-dense table-bordered w-auto align-middle mb-0">
     <thead>
       <tr>

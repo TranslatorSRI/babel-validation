@@ -28,6 +28,7 @@ import os
 import re
 import sys
 import time
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -567,6 +568,9 @@ def side_branch_of(section, target, targets):
 
 def build_report(results, counts, github_issues_ran, targets, allowlist, config):
     now = datetime.datetime.now(datetime.UTC)
+    # Targets can share one service but not the other. Take one snapshot per
+    # (status URL, service) and never reuse it across reports.
+    report_status = cache(fetch_status)
     target_sections = {}
     for target in targets:
         section = config[target]
@@ -592,8 +596,8 @@ def build_report(results, counts, github_issues_ran, targets, allowlist, config)
             "nodenorm_status_url": nodenorm_status_url,
             "nameres_docs_url": nameres_docs_url,
             "nameres_status_url": nameres_status_url,
-            "nodenorm_status": fetch_status(nodenorm_status_url, "nodenorm"),
-            "nameres_status": fetch_status(nameres_status_url, "nameres"),
+            "nodenorm_status": report_status(nodenorm_status_url, "nodenorm"),
+            "nameres_status": report_status(nameres_status_url, "nameres"),
             "counts": target_counts,
             "unreachable": total == 0 or target_counts["error"] == total,
         }

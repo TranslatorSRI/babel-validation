@@ -648,6 +648,33 @@ class TestBadInputIsSkippedNotFatal:
 
 
 class TestServiceLinks:
+    def test_shared_status_is_fetched_once_per_report_but_results_stay_per_target(self, monkeypatch):
+        calls = collections.Counter()
+
+        def fetch(url, service):
+            calls[service, url] += 1
+            return {"status": "running", "response_ms": calls[service, url]}
+
+        monkeypatch.setattr(generate_report, "fetch_status", fetch)
+        config = configparser.ConfigParser()
+        config.read_string(
+            "[ci]\nNodeNormURL = https://nn.example/\nNameResURL = https://nr.example/\n"
+            "[branch]\nNodeNormURL = https://nn.example\nNameResURL = https://other.example/\n"
+        )
+        counts = collections.defaultdict(collections.Counter)
+        counts["ci"]["passed"] = 1
+        counts["branch"]["error"] = 1
+        for run in (1, 2):
+            targets = generate_report.build_report({}, counts, True, ["ci", "branch"], ALLOWLIST, config)["targets"]
+            assert calls == {
+                ("nodenorm", "https://nn.example/status"): run,
+                ("nameres", "https://nr.example/status"): run,
+                ("nameres", "https://other.example/status"): run,
+            }
+            assert targets["ci"]["nodenorm_status"] == targets["branch"]["nodenorm_status"]
+            assert not targets["ci"]["unreachable"]
+            assert targets["branch"]["unreachable"]
+
     def test_build_report_links_each_service_by_its_backend(self, monkeypatch):
         monkeypatch.setattr(generate_report, "fetch_status", lambda url, service: {"status": "ok"})
         config = configparser.ConfigParser()

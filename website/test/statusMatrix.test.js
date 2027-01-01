@@ -148,6 +148,55 @@ describe('StatusMatrix', () => {
   });
 });
 
+describe('shared deployments', () => {
+  function services(version, nn, nr) {
+    return {
+      ...target(version, { nameres: { babel_version: version } }),
+      nodenorm_status_url: 'https://' + nn + '.example/status',
+      nameres_status_url: 'https://' + nr + '.example/status',
+    };
+  }
+
+  it('leaves a NodeNorm tie unshaded while counting both distinct NameRes deployments', () => {
+    const wrapper = mountWith({
+      dev: services('new', 'dev-nn', 'dev-nr'),
+      ci: services('new', 'ci-nn', 'ci-nr'),
+      'ci-nameres-es': services('new', 'ci-nn', 'ci-nr-es'),
+      test: services('old', 'test-nn', 'test-nr'),
+      prod: services('old', 'prod-nn', 'prod-nr'),
+    });
+    expect(babelRow(wrapper)).toHaveLength(5);
+    expect(babelRow(wrapper).join(' ')).not.toContain('cell-differs');
+    expect(babelRow(wrapper, 'nameres').map((c) => c.includes('cell-differs'))).toEqual([
+      false, false, false, true, true,
+    ]);
+    expect(wrapper.text()).toContain('NodeNorm is shared by ci, ci-nameres-es');
+  });
+
+  it('does not break a tie with conflicting snapshots of the same deployment', () => {
+    const wrapper = mountWith({
+      ci: services('new', 'ci-nn', 'ci-nr'),
+      branch: services('old', 'ci-nn', 'other-nr'),
+      dev: services('new', 'dev-nn', 'dev-nr'),
+      prod: services('old', 'prod-nn', 'prod-nr'),
+    });
+    expect(babelRow(wrapper).join(' ')).not.toContain('cell-differs');
+  });
+
+  it('shades both columns of a shared NameRes minority', () => {
+    const wrapper = mountWith({
+      dev: services('new', 'dev-nn', 'dev-nr'),
+      ci: services('new', 'ci-nn', 'dev-nr'),
+      test: services('old', 'test-nn', 'test-nr'),
+      prod: services('old', 'prod-nn', 'prod-nr'),
+    });
+    expect(babelRow(wrapper, 'nameres').map((c) => c.includes('cell-differs'))).toEqual([
+      true, true, false, false,
+    ]);
+    expect(babelRow(wrapper).join(' ')).not.toContain('cell-differs');
+  });
+});
+
 describe('an even split', () => {
   it('shades nothing when no value has a majority', () => {
     // Half the environments on the new Babel version and half on the old is

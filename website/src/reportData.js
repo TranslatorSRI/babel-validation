@@ -94,6 +94,34 @@ const RELEASES_SHOWN = 3;
 const dateOnly = (iso) => (typeof iso === 'string' ? iso.slice(0, 10) : null);
 const millis = (ms) => (ms == null ? null : `${formatCount(ms)} ms`);
 
+// Two columns can share NodeNorm but use different NameRes deployments.
+// Without a status URL there is no evidence that two targets share a service.
+export function deploymentGroups(targets, names, service) {
+  const groups = new Map();
+  for (const name of names) {
+    const key = targets[name][`${service}_status_url`] || Symbol(name);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(name);
+  }
+  return [...groups.values()];
+}
+
+export function statusMajority(targets, groups, row) {
+  const tally = new Map();
+  for (const group of groups) {
+    // Older reports polled each column separately. Don't let column order
+    // decide the vote if the deployment changed between those requests.
+    const values = new Set(group.map((name) => row.value(targets[name])).filter((v) => v != null));
+    if (values.size !== 1) continue;
+    const [value] = values;
+    tally.set(value, (tally.get(value) ?? 0) + 1);
+  }
+  const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  // Mid-promotion an even split is routine. Neither side is the odd one out.
+  if (ranked.length < 2 || ranked[0][1] === ranked[1][1]) return null;
+  return ranked[0][0];
+}
+
 function commonRows(service) {
   const status = (t) => t[`${service}_status`];
   return [
