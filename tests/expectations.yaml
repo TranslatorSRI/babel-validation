@@ -335,6 +335,50 @@ github_issues:
       Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
       and any report upstream of it, still has to be checked before it is closed.
     checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#541
+    expect: pass
+    reason: >-
+      Its two BabelTests, for tamoxifen and ribavirin, pass in 2026jul22, on ci and dev. Held open: its
+      third example, levodopa, has no BabelTest. UMLS:C0023570 and MESH:D007980 do share a clique, but
+      ci types it as a protein (Babel#1327).
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1126
+    expect: pass
+    reason: >-
+      Its BabelTests pass on ci only because of which answer NodeNorm gives. NCIT:C128585 and
+      OMIM:190685 are each in two cliques in 2026jul22; NodeNorm ES returns the right one and NodeNorm
+      Redis the wrong one, so this fails on dev. Held open: Babel still has the duplicates.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1203
+    expect: pass
+    reason: >-
+      Its BabelTests all pass in 2026jul22, on ci and dev, because that build has HP's SNOMED CT xrefs.
+      Held open: HP dropped them in its 2026-09-01 release, so these mappings will be lost in the next
+      Babel release unless they are read from somewhere else. If this fails then, the issue has happened
+      as it predicts: delete the entry.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1554
+    expect: pass
+    reason: >-
+      Its BabelTest passes in 2026jul22, on ci and dev, because it asks for the type that UMLS:C3843997
+      has now, biolink:Phenomenon. Held open: the issue asks which type would be right, and that has not
+      been decided.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1585
+    expect: pass
+    reason: >-
+      Its BabelTest passes in 2026jul22, on ci and dev. It checks that ten KEGG compounds keep
+      normalizing whatever is decided. Held open: the issue asks whether they belong in ChemicalRole,
+      and that has not been decided.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1600
+    expect: pass
+    reason: >-
+      Its BabelTests pass on ci only because of which answer NodeNorm gives. Its five MeSH proteins are
+      each in a protein's and a small molecule's clique in 2026jul22; NodeNorm ES returns the protein's
+      and NodeNorm Redis the small molecule's, so this fails on dev. Held open: Babel still puts them in
+      both.
+    checked_on: 2026jul22
   - issue: NCATSTranslator/Babel#1109
     expect: fail
     reason: >-
