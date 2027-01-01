@@ -30,6 +30,9 @@ class NeededHandler(AssertionHandler):
     def why_rejected(self, params: ParamsList, label: str = "") -> str | None:
         return None  # its params are ignored, so none can be wrong
 
+    def describe(self, params: ParamsList) -> str:
+        return "a test still has to be written for this issue"
+
     # Applies to both services, and ignores its params entirely: the assertion
     # records that a test is missing, so there is nothing to evaluate.
     def test_with_nodenorm(

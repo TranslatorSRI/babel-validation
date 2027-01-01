@@ -8,6 +8,7 @@ from babel_validation.core.testrow import TestResult, TestStatus
 from babel_validation.runner import run_assertions
 from babel_validation.services.nameres import CachedNameRes
 from babel_validation.services.nodenorm import CachedNodeNorm
+from babel_validation.tools.issue_assertions import recorded_assertions
 
 
 class OpenIssueMarkerAbsorbsNothing(AssertionError):
@@ -47,6 +48,8 @@ def test_github_issue(
     # decides what to do about it, and is otherwise only in the message. Recorded before the
     # body is parsed, so that an issue whose assertions are rejected has it too.
     record_property("issue_state", "open" if is_open else "closed")
+    # For the dashboard, so that a reader can tell what an issue is about without opening it.
+    record_property("issue_title", github_issue.title)
 
     # An open issue is expected to fail and a closed one to pass, unless tests/expectations.yaml
     # says otherwise: an open issue whose assertions pass but which is being kept open until the
@@ -125,6 +128,11 @@ def test_github_issue(
     if report.error is not None and not expected_to_pass:
         raise report.error
 
+    # What was tested, for the dashboard. pytest copies a test's properties into the record of every
+    # subtest that ends after they are set, so where there are subtests this waits for the last one.
+    if report.tested_nothing or not expected_to_pass:
+        record_property("issue_assertions", recorded_assertions(tests))
+
     # An issue whose assertions produced no results tested nothing, whatever was expected of it,
     # so it fails rather than passing or reading as the expected XFAIL. pytest.fail raises
     # Failed, which is not OpenIssueMarkerAbsorbsNothing, so the marker lets it through.
@@ -167,6 +175,8 @@ def test_github_issue(
 
                 case _:
                     assert False, f"Unknown result from {github_issue_id}: {record.result}"
+
+    record_property("issue_assertions", recorded_assertions(tests))
 
     # Only now, so that the results recorded before it are reported as subtests too.
     if report.error is not None:

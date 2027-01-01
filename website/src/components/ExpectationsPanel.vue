@@ -67,8 +67,9 @@ export default {
     // The results page with this issue's test pinned and expanded, or null if
     // this run has no result for it.
     issueResultsLink(entry) {
-      const key = issueResultKey(this.report.results, entry.issue);
-      return key ? this.resultsLink({ all: '1', test: key }) : null;
+      return issueResultKey(this.report.results, entry.issue)
+        ? this.resultsLink({ all: '1', issue: entry.issue })
+        : null;
     },
     sheetRowsLink(service) {
       // The service's tests all sit under one directory, which the results

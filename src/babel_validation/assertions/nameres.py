@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Iterator
 
-from babel_validation.assertions import NameResTest, ParamsList
+from babel_validation.assertions import NameResTest, ParamsList, in_words
 from babel_validation.core.testrow import TestResult
 from babel_validation.services.nameres import NameResService
 from babel_validation.services.nodenorm import NodeNormService
@@ -30,6 +30,9 @@ class SearchByNameHandler(NameResTest):
     def curie_params(self, params: ParamsList) -> ParamsList:
         # params[0] is a free-text search query; only the expected CURIE is a CURIE.
         return params[1:2]
+
+    def describe(self, params: ParamsList) -> str:
+        return f'searching for "{params[0]}" finds {params[1]}'
 
     def test_params_list(
         self,
@@ -103,6 +106,11 @@ class ShouldNotHaveSynonymHandler(NameResTest):
     def curie_params(self, params: ParamsList) -> ParamsList:
         # Only the first param is a CURIE; the rest are synonyms, which are free text.
         return params[:1]
+
+    def describe(self, params: ParamsList) -> str:
+        curie, *synonyms = params
+        quoted = [f'"{synonym}"' for synonym in synonyms]
+        return f"{curie} does not have the synonym {in_words(quoted, 'or')}"
 
     def test_params_list(
         self,

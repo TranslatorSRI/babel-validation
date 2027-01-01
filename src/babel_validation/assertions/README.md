@@ -402,8 +402,13 @@ babel_tests:
    `conflations=` is mostly let through: if they are not, override `non_text_params()`
    too, as `ResolvesWithType` does.
 
-5. Import it in `__init__.py` and add an instance to `ASSERTION_HANDLERS`. Order does not
+5. Implement `describe()`, which says in words what one params_list asserts ("`CHEBI:15365`
+   resolves with `PUBCHEM.COMPOUND:2244`"). The dashboard shows it beside the issue's results, to
+   readers who may not know the syntax. It gets params of the right number, with any
+   `conflations=` taken out, which is described for it.
+
+6. Import it in `__init__.py` and add an instance to `ASSERTION_HANDLERS`. Order does not
    matter — this file groups handlers by the service they test.
 
-6. Run `uv run python -m babel_validation.assertions.gen_docs` to regenerate `README.md`,
+7. Run `uv run python -m babel_validation.assertions.gen_docs` to regenerate `README.md`,
    and `uv run pytest -m unit` to confirm the checked-in copy is in sync.

@@ -13,6 +13,9 @@
   only exist after the report loads - so they are used solely as string
   equality tests and never reach markup or a URL.
 
+  A GitHub issue's row also shows its title, its state during the run and what
+  its tests assert. All of it is text from the issue, which anyone can write.
+
   A test with an entry in tests/expectations.yaml carries it as its
   `expectation`: a marker beside its label, and the reason in the expanded
   row. Both go through expectationOf(), which gives a blocklist row none.
@@ -26,9 +29,9 @@ import {
   DEFAULT_PAGE_SIZE,
   KIND_HEADINGS,
   KIND_ORDER,
-  OUTCOME_LABELS,
   PAGE_SIZES,
   SIGNATURE_PATTERN,
+  curiesExplorerLink,
   EXPECT_LABELS,
   expectationIssueLink,
   expectationMarker,
@@ -37,13 +40,23 @@ import {
   fetchReport,
   formatCount,
   isInteresting,
+  issueAssertions,
   issueLink,
+  issueOutcomeMeaning,
+  issueResultKey,
+  issueState,
+  outcomeLabel,
   rowLabel,
+  searchText,
   serviceLinks,
   signature,
 } from '../reportData.js';
 
 const NO_CATEGORY = '(none)';
+
+// How many of an issue's assertions an expanded row lists until asked for the
+// rest. In 2026-12, 7 of 215 issues had more.
+const ASSERTIONS_SHOWN = 20;
 
 function emptyFilters() {
   return {
@@ -70,6 +83,10 @@ export default {
       loadError: null,
       filters: emptyFilters(),
       expandedKey: null,
+      // The issue a link asked for with ?issue=, until the report has loaded
+      // and says which test that is. Kept if it says none, to tell the reader.
+      wantedIssue: null,
+      showAllAssertions: false,
       page: 1,
       pageSize: DEFAULT_PAGE_SIZE,
       pageSizes: PAGE_SIZES,
@@ -80,7 +97,6 @@ export default {
       allKinds: ALL_KINDS,
       allOutcomes: ALL_OUTCOMES,
       kindHeadings: KIND_HEADINGS,
-      outcomeLabels: OUTCOME_LABELS,
       expectLabels: EXPECT_LABELS,
     };
   },
@@ -112,6 +128,7 @@ export default {
       this.writeUrl();
     },
     expandedKey() {
+      this.showAllAssertions = false;
       if (!this.urlReady) return;
       this.writeUrl();
     },
@@ -120,12 +137,19 @@ export default {
     targetNames() {
       return sortByDeploymentOrder(Object.keys(this.report?.targets ?? {}));
     },
+    // The tests of the chosen kinds, or all of them: what the counts in the
+    // filter bar are out of.
+    resultsOfKinds() {
+      const { kinds } = this.filters;
+      return Object.values(this.report?.results ?? {}).filter(
+        (result) => !kinds.length || kinds.includes(result.kind)
+      );
+    },
     totalResults() {
-      return Object.keys(this.report?.results ?? {}).length;
+      return this.resultsOfKinds.length;
     },
     totalInteresting() {
-      if (!this.report) return 0;
-      return Object.values(this.report.results).filter(isInteresting).length;
+      return this.resultsOfKinds.filter(isInteresting).length;
     },
     // Facet values are report content, so blocklist rows are excluded here as
     // well as in the table: a dropdown is as public as a cell.
@@ -156,19 +180,14 @@ export default {
           (row) =>
             !this.filters.sig || signature(row.result, this.targetNames) === this.filters.sig
         )
-        .filter(
-          (row) =>
-            !needle ||
-            row.label.toLowerCase().includes(needle) ||
-            row.key.toLowerCase().includes(needle) ||
-            (row.result.category ?? '').toLowerCase().includes(needle)
-        )
+        .filter((row) => !needle || searchText(row.key, row.result).includes(needle))
         .sort(
           (a, b) =>
             (KIND_ORDER[a.result.kind] ?? 9) - (KIND_ORDER[b.result.kind] ?? 9) ||
             (a.result.category ?? '').localeCompare(b.result.category ?? '') ||
             (a.result.row ?? 0) - (b.result.row ?? 0) ||
-            a.key.localeCompare(b.key)
+            // numeric: issue 86 before issue 101.
+            a.key.localeCompare(b.key, 'en', { numeric: true })
         );
     },
     pageCount() {
@@ -207,6 +226,9 @@ export default {
   methods: {
     formatCount,
     issueLink,
+    issueState,
+    issueAssertions,
+    outcomeLabel,
     expectationOf,
     expectationIssueLink,
     expectationMarker,
@@ -223,7 +245,40 @@ export default {
         this.report = await fetchReport(this.dataUrl);
       } catch (e) {
         this.loadError = String(e);
+        return;
       }
+      if (this.wantedIssue) {
+        const key = issueResultKey(this.report.results, this.wantedIssue);
+        if (key) {
+          this.expandedKey = key;
+          this.wantedIssue = null;
+        }
+      }
+      // A link to one test can point far down a long page.
+      if (this.expandedKey) {
+        await this.$nextTick();
+        this.$el.querySelector?.('[aria-expanded="true"]')?.scrollIntoView?.({ block: 'center' });
+      }
+    },
+    // What each outcome of an issue means, once for each: environments that
+    // agree share a line.
+    issueOutcomes(result) {
+      const byOutcome = new Map();
+      for (const target of this.targetNames) {
+        const outcome = Object.hasOwn(result.outcomes, target) ? result.outcomes[target].o : null;
+        const meaning = outcome && issueOutcomeMeaning(result, outcome);
+        if (!meaning) continue;
+        if (!byOutcome.has(outcome)) byOutcome.set(outcome, { outcome, meaning, targets: [] });
+        byOutcome.get(outcome).targets.push(target);
+      }
+      return [...byOutcome.values()];
+    },
+    shownAssertions(result) {
+      const { statements } = issueAssertions(result);
+      return this.showAllAssertions ? statements : statements.slice(0, ASSERTIONS_SHOWN);
+    },
+    curiesExplorerLink(curies, result) {
+      return curiesExplorerLink(curies, result, this.targetNames);
     },
     matchesOutcome(result) {
       // With an environment chosen, the outcome filter applies to that
@@ -261,6 +316,8 @@ export default {
       this.filters.sig = SIGNATURE_PATTERN.test(sig) ? sig : '';
       this.filters.exp = params.get('exp') === '1';
       this.expandedKey = params.get('test');
+      // Only ever compared with the issues in the report, and shown as text.
+      this.wantedIssue = this.expandedKey ? null : (params.get('issue') ?? '').slice(0, 200) || null;
       const page = parseInt(params.get('page') ?? '1', 10);
       if (Number.isInteger(page) && page > 1 && page <= 10000) this.page = page;
       const pageSize = parseInt(params.get('ps') ?? '', 10);
@@ -284,7 +341,15 @@ export default {
       if (this.filters.exp) params.set('exp', '1');
       if (this.page > 1) params.set('page', String(this.page));
       if (this.pageSize !== DEFAULT_PAGE_SIZE) params.set('ps', String(this.pageSize));
-      if (this.expandedKey) params.set('test', this.expandedKey);
+      if (this.expandedKey) {
+        // An issue's link names the issue and not its test, so it is short
+        // enough to read and survives a change to the test's name. hasOwn for
+        // the same reason as in rows().
+        const results = this.report?.results ?? {};
+        const issue = Object.hasOwn(results, this.expandedKey) && results[this.expandedKey].issue;
+        if (issue && issueResultKey(results, issue) === this.expandedKey) params.set('issue', issue);
+        else params.set('test', this.expandedKey);
+      }
       const query = params.toString();
       // Always absolute. replaceState resolves a relative URL against the
       // *document base*, and Layout.astro emits <base href="/babel-validation/">,
@@ -314,6 +379,7 @@ export default {
       return explorerLink(key, result, this.targetNames);
     },
     toggleExpanded(key) {
+      this.wantedIssue = null;
       this.expandedKey = this.expandedKey === key ? null : key;
     },
   },
@@ -354,6 +420,11 @@ export default {
       />
     </div>
 
+    <div v-if="wantedIssue" class="alert alert-warning" data-unknown-issue>
+      This run has no test for the issue {{ wantedIssue }}. Either its description has no BabelTest,
+      or it is not in a repository that is searched for them.
+    </div>
+
     <!-- sticky-head-scroll: see theme.css. On a phone the table scrolls
          sideways inside this card, at the cost of its sticky header. -->
     <div class="card sticky-head-scroll">
@@ -385,6 +456,12 @@ export default {
             >
               <td>
                 {{ row.label }}
+                <span
+                  v-if="issueState(row.result)"
+                  class="badge border text-body-secondary fw-normal ms-1"
+                  title="When the tests were run"
+                  data-issue-state
+                >{{ issueState(row.result) }}</span>
                 <!-- The entry's reason is in the expanded row. The title is an
                      attribute binding, so the reason stays text there too. -->
                 <span
@@ -394,6 +471,9 @@ export default {
                 >
                   {{ expectationMarker(row.result) }}
                 </span>
+                <div v-if="row.result.kind === 'issue' && row.result.title" data-issue-title>
+                  {{ row.result.title }}
+                </div>
               </td>
               <td class="d-none d-lg-table-cell text-body-secondary">{{ row.result.category }}</td>
               <td v-for="target in targetNames" :key="target" class="text-center">
@@ -402,7 +482,7 @@ export default {
                   class="badge outcome"
                   :class="`outcome-${row.result.outcomes[target].o}`"
                 >
-                  {{ outcomeLabels[row.result.outcomes[target].o] }}
+                  {{ outcomeLabel(row.result, row.result.outcomes[target].o) }}
                 </span>
               </td>
             </tr>
@@ -410,7 +490,9 @@ export default {
                  the sheet behind them may not be public. -->
             <tr v-if="expandedKey === row.key && row.result.kind !== 'blocklist'">
               <td :colspan="2 + targetNames.length" class="bg-body-tertiary">
-                <div class="small font-monospace text-body-secondary mb-2">{{ row.key }}</div>
+               <!-- row-detail: see theme.css. It keeps this text on a phone's screen. -->
+               <div class="row-detail">
+                <div class="small font-monospace text-body-secondary text-break mb-2">{{ row.key }}</div>
                 <div class="mb-2 d-flex flex-wrap gap-3">
                   <a v-if="issueLink(row.result)" :href="issueLink(row.result)">
                     Issue {{ row.result.issue }}
@@ -433,6 +515,15 @@ export default {
                     {{ link.label }}
                   </a>
                 </div>
+                <ul v-if="issueOutcomes(row.result).length" class="list-unstyled mb-2" data-issue-outcomes>
+                  <li v-for="group in issueOutcomes(row.result)" :key="group.outcome">
+                    <span class="badge outcome me-1" :class="`outcome-${group.outcome}`">
+                      {{ outcomeLabel(row.result, group.outcome) }}
+                    </span>
+                    on {{ group.targets.length === targetNames.length ? 'every environment' : group.targets.join(', ') }}:
+                    {{ group.meaning }}
+                  </li>
+                </ul>
                 <div v-if="expectationOf(row.result)" class="mb-2" data-expectation-note>
                   <strong>
                     Overridden in <code>tests/expectations.yaml</code>:
@@ -453,12 +544,44 @@ export default {
                     {{ expectationOf(row.result).reason }}
                   </blockquote>
                 </div>
+                <div v-if="issueAssertions(row.result)" class="mb-2" data-issue-assertions>
+                  <strong>What is tested</strong>
+                  <span v-if="issueAssertions(row.result).total > 1" class="text-body-secondary">
+                    ({{ formatCount(issueAssertions(row.result).total) }} checks, which pass or fail
+                    together: one that fails is enough for the issue to fail)
+                  </span>
+                  <ul class="mb-1">
+                    <li v-for="(statement, n) in shownAssertions(row.result)" :key="n" class="text-break">
+                      {{ statement.text }}
+                      <a
+                        v-if="curiesExplorerLink(statement.curies, row.result)"
+                        :href="curiesExplorerLink(statement.curies, row.result)"
+                        class="small text-nowrap"
+                      >Babel Explorer</a>
+                    </li>
+                  </ul>
+                  <button
+                    v-if="shownAssertions(row.result).length < issueAssertions(row.result).statements.length"
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @click="showAllAssertions = true"
+                  >
+                    Show all {{ formatCount(issueAssertions(row.result).statements.length) }}
+                  </button>
+                  <div
+                    v-else-if="issueAssertions(row.result).total > issueAssertions(row.result).statements.length"
+                    class="text-body-secondary"
+                  >
+                    The issue has the rest.
+                  </div>
+                </div>
                 <template v-for="target in targetNames" :key="target">
                   <div v-if="row.result.outcomes[target]?.msg" class="mb-2">
                     <strong>{{ target }}:</strong>
                     <pre class="failure-message">{{ row.result.outcomes[target].msg }}</pre>
                   </div>
                 </template>
+               </div>
               </td>
             </tr>
           </template>

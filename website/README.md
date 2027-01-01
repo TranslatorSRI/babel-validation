@@ -13,7 +13,7 @@ with a small theme layer in `src/styles/theme.css`.
 | Page | What it answers |
 | --- | --- |
 | `/` | Is anything wrong right now? Run banner, per-environment cards, promotion-drift patterns, the overridden expectations (issues held open although their BabelTests pass, closed issues expected to fail, each with its reason), and the environment detail matrix. |
-| `/results/` | Which tests, exactly? The full matrix behind a sticky filter bar, filterable by outcome, category, source and environment, and to the tests with an overridden expectation, with the filter state in the URL so a view can be shared. An overridden test is marked, and its expanded row gives the reason. |
+| `/results/` | Which tests, exactly? The full matrix behind a sticky filter bar, filterable by outcome, category, source and environment, and to the tests with an overridden expectation, with the filter state in the URL so a view can be shared. An overridden test is marked, and its expanded row gives the reason. A GitHub issue's row has the issue's title, whether it was open, and in words what was tested and what the result means; `?issue=org/repo#N` (percent-encoded) links to one. |
 | `/history/` | What changed since yesterday? A diff against the previous run, then one row per run. |
 
 ## Where the data comes from
