@@ -59,6 +59,15 @@ MAX_MESSAGE_CHARS = 500
 # is under 450 characters), and the dashboard shows it whole. The cut is only a
 # bound on what one entry can add to report.json.
 MAX_REASON_CHARS = 1000
+# GitHub allows an issue title 256 characters.
+MAX_TITLE_CHARS = 300
+# What an issue's assertions may add to the raw JSONL, which issue_assertions.py
+# writes, and to report.json. In 2026-12 all 200-odd issues' assertions together
+# came to about 60 KB, so these only bound what one hostile issue can add.
+MAX_STATEMENTS = 200
+MAX_STATEMENT_CHARS = 500
+MAX_CURIES_PER_STATEMENT = 100
+MAX_CURIE_CHARS = 200
 
 # Worst outcome wins when a nodeid has several records (phases, subtests).
 OUTCOME_SEVERITY = {
@@ -474,6 +483,7 @@ def build_results(records, targets, allowlist, expectations=None):
         by_key.setdefault(key, []).append(record)
 
     results = {}
+    details = {}  # result key -> issue_details(), for the GitHub issue tests
     counts = {target: {outcome: 0 for outcome in OUTCOME_SEVERITY} for target in list(targets) + ["?"]}
     github_issues_ran = False
 
@@ -515,9 +525,19 @@ def build_results(records, targets, allowlist, expectations=None):
             for record in by_key[key]:
                 props.update(record.get("props") or {})
             result.update(annotate_result(key, rest, props, allowlist))
+            if result["kind"] == "issue":
+                details[key] = issue_details(props)
             expectation = result_expectation(key, result, props, expectations, allowlist)
             if expectation:
                 result["expectation"] = expectation
+
+    # Imported here because links.py needs the assertions package, which needs
+    # core/testrow.py, which needs this module. In one call, because each one
+    # reads .env to learn which sheet IDs to look for.
+    from babel_validation.tools.links import without_google_links
+
+    for key, issue in without_google_links(details).items():
+        results[key].update(issue)
 
     return results, counts, github_issues_ran
 
@@ -567,6 +587,59 @@ def annotate_result(key, rest, props, allowlist):
         return result
 
     return {"kind": "other"}
+
+
+def issue_details(props):
+    """
+    What a GitHub issue test recorded about its issue, for the report: the
+    "title" and "state" ("open" or "closed") the issue had during the run, and
+    what it "asserts", as {"total", "statements": [{"text", "curies"}]} (see
+    issue_assertions.py). Anything missing or malformed is left out.
+
+    All of it is text that whoever wrote the issue chose. The title and the
+    statements are escaped and cut like any other text; a CURIE is published
+    only if it is shaped like one, since the website puts it into links. The
+    caller still has to pass the result through without_google_links().
+    """
+    details = {}
+    title = props.get("issue_title")
+    if isinstance(title, str) and title.strip():
+        details["title"] = sanitize(title, MAX_TITLE_CHARS)
+    if props.get("issue_state") in ("open", "closed"):
+        details["state"] = props["issue_state"]
+    recorded = props.get("issue_assertions")
+    written = recorded.get("statements") if isinstance(recorded, dict) else None
+    statements = []
+    for statement in (written if isinstance(written, list) else [])[:MAX_STATEMENTS]:
+        if not isinstance(statement, dict) or not isinstance(statement.get("text"), str):
+            continue
+        curies = statement.get("curies")
+        statements.append(
+            {
+                # One more than the recorder's limit, which leaves room for its "…".
+                "text": sanitize(statement["text"], MAX_STATEMENT_CHARS + 1),
+                "curies": [c for c in (curies if isinstance(curies, list) else []) if _is_curie(c)][
+                    :MAX_CURIES_PER_STATEMENT
+                ],
+            }
+        )
+    if statements:
+        total = _trimmed_int(recorded.get("total"))
+        details["asserts"] = {"total": max(total or 0, len(statements)), "statements": statements}
+    return details
+
+
+# What the assertions accept as a CURIE (AssertionHandler._CURIE_RE).
+CURIE_RE = re.compile(r"[A-Za-z][A-Za-z0-9._-]*:[^\s]+")
+
+
+def _is_curie(value):
+    return (
+        isinstance(value, str)
+        and len(value) <= MAX_CURIE_CHARS
+        and value.isprintable()
+        and CURIE_RE.fullmatch(value) is not None
+    )
 
 
 def _expect(entry):

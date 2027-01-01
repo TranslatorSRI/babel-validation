@@ -69,7 +69,7 @@ def github_issue_id():
 
 @pytest.fixture
 def github_issue():
-    return SimpleNamespace(state=STATE, html_url="https://github.com/test-org/test-repo/issues/1")
+    return SimpleNamespace(state=STATE, title="A title", html_url="https://github.com/test-org/test-repo/issues/1")
 
 
 @pytest.fixture
@@ -115,6 +115,22 @@ def expectations():
 )
 def test_issue_outcome(pytester, state, behaviour, outcome, output):
     run_issue(pytester, state, behaviour, None, outcome, output)
+
+
+@pytest.mark.parametrize(
+    "state, behaviour", [("open", "fails"), ("closed", "passes"), ("closed", "fails"), ("open", "empty")]
+)
+def test_what_was_tested_is_recorded_once(pytester, state, behaviour):
+    """The dashboard's title and assertions are on the test's own record, and the assertions, which
+    can be long, are not repeated on the record of every subtest."""
+    pytester.makeconftest(CONFTEST.format(behaviour=behaviour, state=state, expect=None))
+    pytester.makepyfile(test_inner="from tests.github_issues.test_github_issues import test_github_issue\n")
+    reports = pytester.inline_run("-p", "no:cacheprovider").getreports("pytest_runtest_logreport")
+    calls = [dict(report.user_properties) for report in reports if report.when == "call"]
+    assert calls and all(props["issue_title"] == "A title" for props in calls)
+    assert [props["issue_assertions"] for props in calls if "issue_assertions" in props] == [
+        {"total": 1, "statements": [{"text": "MONDO:0005015 resolves", "curies": ["MONDO:0005015"]}]}
+    ]
 
 
 def run_issue(pytester, state, behaviour, expect, outcome, output):
