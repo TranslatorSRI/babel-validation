@@ -323,12 +323,6 @@ github_issues:
       and any report upstream of it, still has to be checked before it is closed. This one asks for a
       bad MONDO exactMatch to be reported to MONDO, which the tests cannot show.
     checked_on: 2026jul22
-  - issue: NCATSTranslator/Babel#1125
-    expect: pass
-    reason: >-
-      Its BabelTests all pass in 2026jul22, on ci and dev. Held open: whether the whole issue is fixed,
-      and any report upstream of it, still has to be checked before it is closed.
-    checked_on: 2026jul22
   - issue: NCATSTranslator/Babel#1242
     expect: pass
     reason: >-
@@ -381,5 +375,130 @@ github_issues:
     expect: fail
     reason: >-
       Fixed by Babel#1348, merged 2026-12-05, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#70
+    expect: fail
+    reason: >-
+      Fixed by Babel#1504, merged 2026-12-19, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#269
+    expect: fail
+    reason: >-
+      Fixed by Babel#1332, merged 2026-12-15, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#567
+    expect: fail
+    reason: >-
+      Fixed by Babel#1580, merged 2026-12-28, after 2026jul22 was built. Expected to pass from the next
+      Babel release. On ci, MESH:C422952 fails for another reason as well: NodeNorm ES returns null for
+      it, though NodeNorm Redis resolves it, as it does for a CURIE in two compendia
+      (biothings/NodeNormalizationAPI#62).
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#621
+    expect: fail
+    reason: >-
+      Fixed by Babel#1535, merged 2026-12-28, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1054
+    expect: fail
+    reason: >-
+      Fixed by Babel#1466, merged 2026-12-21, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1125
+    expect: fail
+    reason: >-
+      Fixed by Babel#1535, merged 2026-12-28, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1152
+    expect: fail
+    reason: >-
+      Fixed by Babel#1499, merged 2026-12-19, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1165
+    expect: fail
+    reason: >-
+      Fixed by Babel#1213, merged 2026-12-17, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1169
+    expect: fail
+    reason: >-
+      Fixed by Babel#1492, merged 2026-12-19, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1207
+    expect: fail
+    reason: >-
+      Fixed by Babel#1213, merged 2026-12-17, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1352
+    expect: fail
+    reason: >-
+      Fixed by Babel#1356, merged 2026-12-23, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1368
+    expect: fail
+    reason: >-
+      Fixed by Babel#1369, merged 2026-12-17, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1381
+    expect: fail
+    reason: >-
+      Fixed by Babel#1382, merged 2026-12-17, after 2026jul22 was built. Expected to pass from the next
+      Babel release. That is for the three genes missing from 2026jul22. On ci, ENSEMBL:YOR125C fails
+      for another reason: it is in two compendia, and NodeNorm ES returns null for such a CURIE
+      (biothings/NodeNormalizationAPI#62). If only YOR125C still fails on the next release, look there
+      and not at Babel#1382.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1384
+    expect: fail
+    reason: >-
+      Fixed by Babel#1385, merged 2026-12-22, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1394
+    expect: fail
+    reason: >-
+      Fixed by Babel#1395, merged 2026-12-28, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1430
+    expect: fail
+    reason: >-
+      Fixed by Babel#1420, merged 2026-12-15, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1489
+    expect: fail
+    reason: >-
+      Fixed by Babel#1461, merged 2026-12-18, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1493
+    expect: fail
+    reason: >-
+      Fixed by Babel#1495, merged 2026-12-21, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1525
+    expect: fail
+    reason: >-
+      Fixed by Babel#1515, merged 2026-12-19, after 2026jul22 was built. Expected to pass from the next
+      Babel release.
+    checked_on: 2026jul22
+  - issue: NCATSTranslator/Babel#1527
+    expect: fail
+    reason: >-
+      Fixed by Babel#1466, merged 2026-12-21, after 2026jul22 was built. Expected to pass from the next
       Babel release.
     checked_on: 2026jul22
