@@ -36,6 +36,11 @@ but it is not in the release `ci` serves".
 - One file covers every target, with `ci` as the reference. Per-target entries were left out
   deliberately: a difference between `ci` and another target is the thing the suite is meant to
   show, not something to record away.
+- The [dashboard](https://translatorsri.github.io/babel-validation/) shows the entries. Its
+  first page lists the issues held open with passing assertions, which is the list of issues
+  waiting to be verified and closed, and the closed issues expected to fail, each with its
+  reason; the results page marks every overridden test and gives the reason beside it. So a
+  reason is read by people who have never opened the file.
 
 ## Next
 
@@ -47,8 +52,6 @@ but it is not in the release `ci` serves".
   NCATSTranslator/Babel#1294). If each records the pull request that fixed it, then "the fix is
   merged but not built yet", which is five of the first nine issue entries here, could be
   computed from a target's `babel_version` instead of being written by hand.
-- **The dashboard shows the entries**: which issues are held open with passing assertions, and
-  the reason beside each overridden row.
 
 ## Later
 

@@ -158,6 +158,22 @@ export default {
       </label>
     </div>
 
+    <div class="form-check form-switch mb-0">
+      <input
+        id="overridden-only"
+        v-model="filters.exp"
+        class="form-check-input"
+        type="checkbox"
+      />
+      <label
+        class="form-check-label small text-nowrap"
+        for="overridden-only"
+        title="Only tests with an entry in tests/expectations.yaml"
+      >
+        Overridden only
+      </label>
+    </div>
+
     <button
       v-if="filters.sig"
       type="button"

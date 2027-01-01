@@ -36,6 +36,15 @@ from report text. The root `AGENTS.md`'s rule that anything aggregating over `re
 excludes blocklist rows covers the filter bar's category and source dropdowns too: a facet is
 as public as a cell.
 
+**Read a result's `expectation` through `expectationOf()`** (`src/reportData.js`), never as
+`result.expectation`. It is the entry of `tests/expectations.yaml` that applies to the test,
+and the helper returns none for a blocklist row and for an entry whose `expect` is not `pass`
+or `fail`, so a marker, a tooltip, the expanded row and the `?exp=1` filter all leave
+blocklist rows out the same way. An entry's `issue` can be in any repository: show it as
+text, and link it only through `expectationIssueLink()`, which needs the generator's
+`issue_linked` as well as an id shaped like one. Nothing about an entry may link or identify
+the Google Sheet; a row is its service and row number.
+
 **A query parameter must never index a JSON-parsed object directly.** `report.results` and
 each result's `outcomes` are plain objects, so they inherit `Object.prototype`: `?test=`,
 `?env=` or any other URL-supplied key can name `constructor`, `toString` or `valueOf` and

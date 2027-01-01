@@ -160,7 +160,9 @@ $ uv run python -m babel_validation.tools.release_triage --jsonl data/ci.jsonl -
 ```
 
 The second command sorts everything that failed or unexpectedly passed by what to do about it,
-and proposes the entries. [`docs/release-triage.md`](./docs/release-triage.md) is the whole
+and proposes the entries. The [dashboard](#the-dashboard-website) lists the entries: the
+issues held open although their assertions pass, the closed ones expected to fail, and the
+reason beside every overridden test. [`docs/release-triage.md`](./docs/release-triage.md) is the whole
 procedure, and [`docs/test-data/README.md`](./docs/test-data/README.md) explains why
 expectations are kept in this repository.
 
